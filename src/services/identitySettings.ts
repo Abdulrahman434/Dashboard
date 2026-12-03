@@ -37,8 +37,8 @@ export const defaultIdentitySettings: IdentitySettings = {
   termsUrl: '',
   termsPdf: null,
   termsPdfName: '',
-  primaryColor: '#4EBEE3',
-  secondaryColor: '#16274D',
+  primaryColor: '#16274D',
+  secondaryColor: '#4EBEE3',
   englishFont: 'Poppins',
   arabicFont: 'Baloo Bhaijaan 2',
 };
