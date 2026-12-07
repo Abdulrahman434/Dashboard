@@ -1,14 +1,17 @@
 import { useState, useEffect } from 'react';
-import { Image as ImageIcon, Plus, Trash2, Settings, Upload, X, Monitor, MonitorOff, Tablet } from 'lucide-react';
+import { Image as ImageIcon, Plus, Trash2, Settings, Upload, X, Monitor, MonitorOff, Tablet, Info } from 'lucide-react';
+import PillTabs from './PillTabs';
 import { toast } from 'sonner@2.0.3';
 import { SingleSelectDropdown } from './UnifiedDropdown';
 import { UnifiedVisibilityModal } from './UnifiedVisibilityModal';
+import { WallpaperTimeline, timelinesUsingWallpaper, CONFIG_KEY, type TimeSlot } from './WallpaperTimeline';
 
 interface Wallpaper {
   id: string;
   image: string;
   visibleTerminals: string[]; // Array of terminal IDs
   isDefault: boolean;
+  timeSlot?: TimeSlot; // legacy, migrated into careinn_wallpaper_timelines on first load
 }
 
 // Mock terminals data (matching CareInn15 structure)
@@ -118,6 +121,9 @@ export default function WallpaperPage() {
   const [editWallpaperId, setEditWallpaperId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [terminals] = useState<Terminal[]>(generateMockTerminals());
+  const [tab, setTab] = useState<'library' | 'timeline'>('library');
+  const [addTimelineSignal, setAddTimelineSignal] = useState(0);
+
 
   // Load wallpapers from localStorage (metadata) and IndexedDB (images)
   useEffect(() => {
@@ -186,7 +192,16 @@ export default function WallpaperPage() {
     toast.success('Wallpaper added successfully');
   };
 
+  /** Wallpapers used by a timeline cannot be deleted until they are replaced there. */
+  const blockIfInTimeline = (ids: string[]) => {
+    const used = ids.flatMap(id => timelinesUsingWallpaper(id));
+    if (!used.length) return false;
+    toast.error(`In use by ${[...new Set(used)].join(', ')}. Replace it in the timeline first.`);
+    return true;
+  };
+
   const handleDelete = async (id: string) => {
+    if (blockIfInTimeline([id])) return;
     try {
       // Delete from IndexedDB
       await deleteFromIndexedDB(`wallpaper_${id}`);
@@ -247,6 +262,7 @@ export default function WallpaperPage() {
   };
 
   const handleDeleteSelected = async () => {
+    if (blockIfInTimeline(selectedRows)) return;
     try {
       const selectedCount = selectedRows.length;
       
@@ -280,52 +296,89 @@ export default function WallpaperPage() {
   }
 
   return (
-    <div className="h-full overflow-auto p-8">
-      <div 
-        className="flex items-center justify-between mb-6"
-      >
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-[#4EBEE3]/10 rounded-lg flex items-center justify-center">
-            <ImageIcon size={20} className="text-[#4EBEE3]" strokeWidth={2} />
+    <div className="h-full flex flex-col font-['Poppins',sans-serif]">
+      <div className="bg-white border-b border-gray-200">
+        <div className="px-6 pt-4 pb-0">
+          <div className="flex items-center justify-between gap-4 mb-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 shrink-0 bg-[#4EBEE3]/10 rounded-lg flex items-center justify-center">
+                <ImageIcon size={18} className="text-[#4EBEE3]" strokeWidth={2} />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-[19px] leading-tight font-semibold text-[#16274D]">Wallpaper</h1>
+                <p className="text-[13px] text-[#6B7280] truncate">Background wallpapers for the patient screen: the library and the daily timeline.</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              {tab === 'library' ? (
+                <>
+                  {hasSelectedRows && (
+                    <button
+                      onClick={handleDeleteSelected}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-[#EF4444] hover:bg-[#DC2626] text-white rounded-lg transition-colors text-[14px] font-medium"
+                    >
+                      <Trash2 size={16} strokeWidth={2} />
+                      Delete
+                    </button>
+                  )}
+                  {wallpapers.length > 0 && (
+                    <button
+                      onClick={() => setIsConfigureModalOpen(true)}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-white border-2 border-[#4EBEE3] text-[#4EBEE3] hover:bg-[#4EBEE3]/5 rounded-lg transition-colors text-[14px] font-medium"
+                    >
+                      <Settings size={16} strokeWidth={2} />
+                      Configure
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setIsAddModalOpen(true)}
+                    className="flex items-center gap-2 px-4 py-2.5 bg-[#4EBEE3] hover:bg-[#3DA5CA] text-white rounded-lg transition-colors text-[14px] font-medium"
+                  >
+                    <Plus size={16} strokeWidth={2} />
+                    Add Wallpaper
+                  </button>
+                </>
+              ) : (
+                <button
+                  onClick={() => setAddTimelineSignal(n => n + 1)}
+                  className="flex items-center gap-2 px-4 py-2.5 bg-[#4EBEE3] hover:bg-[#3DA5CA] text-white rounded-lg transition-colors text-[14px] font-medium"
+                >
+                  <Plus size={16} strokeWidth={2} />
+                  Add Timeline
+                </button>
+              )}
+            </div>
           </div>
-          <div>
-            <h2 className="text-[24px] font-semibold text-[#16274D] font-['Poppins',sans-serif]">
-              Wallpaper
-            </h2>
-            <p className="text-[14px] text-[#6B7280] font-['Poppins',sans-serif]">
-              Manage background wallpapers for different user groups
-            </p>
-          </div>
+          <PillTabs
+            tabs={[
+              { id: 'library', label: 'Library' },
+              { id: 'timeline', label: 'Timeline' },
+            ]}
+            activeTab={tab}
+            onChange={id => setTab(id as 'library' | 'timeline')}
+          />
         </div>
-        {wallpapers.length > 0 && (
-          <div className="flex items-center gap-3">
-            {hasSelectedRows && (
-              <button
-                onClick={handleDeleteSelected}
-                className="flex items-center gap-2 px-5 py-3 bg-[#EF4444] hover:bg-[#DC2626] text-white rounded-lg transition-colors font-['Poppins',sans-serif] text-[14px] font-medium shadow-sm"
-              >
-                <Trash2 size={16} strokeWidth={2} />
-                Delete
-              </button>
-            )}
-            <button
-              onClick={() => setIsConfigureModalOpen(true)}
-              className="flex items-center gap-2 px-4 py-3 bg-white border-2 border-[#4EBEE3] text-[#4EBEE3] hover:bg-[#4EBEE3]/5 rounded-lg transition-colors shadow-sm"
-            >
-              <Settings size={18} strokeWidth={2} />
-              <span className="text-[14px] font-medium font-['Poppins',sans-serif]">Configure</span>
-            </button>
-            <button
-              onClick={() => setIsAddModalOpen(true)}
-              className="flex items-center gap-2 px-4 py-3 bg-[#4EBEE3] hover:bg-[#4EBEE3]/90 text-white rounded-lg transition-colors shadow-sm hover:shadow-md"
-            >
-              <Plus size={18} strokeWidth={2} />
-              <span className="text-[14px] font-medium font-['Poppins',sans-serif]">Add Wallpaper</span>
-            </button>
-          </div>
-        )}
       </div>
 
+      <div className="flex-1 overflow-auto px-6 py-4">
+        <div className="flex items-start gap-2.5 rounded-lg bg-[#4EBEE3]/10 px-4 py-3 mb-4 text-[#16274D]">
+          <Info size={16} className="text-[#4EBEE3] mt-0.5 shrink-0" />
+          {tab === 'library' ? (
+            <div>
+              <p className="text-[14px] font-semibold">All wallpapers, and who sees them</p>
+              <p className="text-[13px] text-[#1E6F8C]">Upload wallpapers here. Groups without a timeline rotate these as a slideshow using Configure.</p>
+            </div>
+          ) : (
+            <div>
+              <p className="text-[14px] font-semibold">Wallpapers that change through the day</p>
+              <p className="text-[13px] text-[#1E6F8C]">Each group can follow one timeline. A timeline replaces the library slideshow for its groups. Wallpapers are picked from the Library.</p>
+            </div>
+          )}
+        </div>
+        {tab === 'timeline' ? (
+          <WallpaperTimeline wallpapers={wallpapers} addSignal={addTimelineSignal} />
+        ) : (
+        <>
       {wallpapers.length === 0 ? (
         // Empty State - White Container like Terminal Tour Guide and Location pages
         <div 
@@ -357,8 +410,9 @@ export default function WallpaperPage() {
           </div>
         </div>
       ) : (
-        // Table View
-        <div 
+        <>
+        {/* Table View */}
+        <div
           className="bg-white rounded-xl border border-[#4EBEE3]/30 shadow-sm overflow-hidden"
         >
           <div className="overflow-x-auto">
@@ -400,9 +454,9 @@ export default function WallpaperPage() {
                         />
                       </td>
                       <td className="py-4 px-6">
-                        <img 
-                          src={wallpaper.image} 
-                          alt="Wallpaper" 
+                        <img
+                          src={wallpaper.image}
+                          alt="Wallpaper"
                           onClick={() => setPreviewImage(wallpaper.image)}
                           className="h-16 w-24 object-cover rounded-lg border border-[#E5E7EB] cursor-pointer hover:opacity-80 transition-opacity"
                         />
@@ -449,7 +503,11 @@ export default function WallpaperPage() {
             </table>
           </div>
         </div>
+        </>
       )}
+        </>
+        )}
+      </div>
 
       {/* Add Wallpaper Modal */}
       {isAddModalOpen && (
@@ -804,7 +862,11 @@ function ConfigureModal({ onClose }: ConfigureModalProps) {
       }
 
       // Save configuration metadata to localStorage (without the large image data)
+      // Merge so Day timeline settings (mode, fade) are kept
+      let existing: Record<string, unknown> = {};
+      try { existing = JSON.parse(localStorage.getItem(CONFIG_KEY) || '{}'); } catch { /* ignore */ }
       const configData = {
+        ...existing,
         slideshowTimer,
         addScreenSaver,
         screenSaverTimeout,

@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moments Schema</title>
+<style>
+:root{
+  --bg:#f6f8f8;--surface:#ffffff;--ink:#14232b;--muted:#5b6b73;--line:#dde5e8;
+  --teal:#0f8f8a;--teal-soft:#e3f4f3;--coral:#d9623b;--coral-soft:#fbe9e2;
+  --violet:#5b55c9;--violet-soft:#ecebfb;--code:#f0f3f4;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f1619;--surface:#162126;--ink:#e6eef0;--muted:#93a4ab;--line:#26363d;
+    --teal:#3cc4bd;--teal-soft:#123331;--coral:#f08a64;--coral-soft:#3a2219;
+    --violet:#9c97f0;--violet-soft:#232245;--code:#1c2a30;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:40px 16px 80px}
+h1{font-size:30px;margin:0 0 6px}
+h2{font-size:21px;margin:48px 0 12px;padding-top:8px;border-top:1px solid var(--line)}
+h3{font-size:16px;margin:26px 0 8px;font-family:ui-monospace,Consolas,monospace}
+p.lead{color:var(--muted);margin:0 0 24px;max-width:760px}
+.chip{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:999px;margin-left:8px;vertical-align:middle;font-family:system-ui}
+.sa{background:var(--violet-soft);color:var(--violet)}
+.ho{background:var(--teal-soft);color:var(--teal)}
+.rt{background:var(--coral-soft);color:var(--coral)}
+.new{background:var(--coral);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.lane{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px}
+.lane h4{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.05em}
+.lane.sa-l{border-top:4px solid var(--violet)}.lane.ho-l{border-top:4px solid var(--teal)}.lane.rt-l{border-top:4px solid var(--coral)}
+.box{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:var(--code);border-radius:8px;padding:7px 10px;margin:6px 0}
+.box small{display:block;font-family:system-ui;color:var(--muted);font-size:12px}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+.flow span{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.flow b{color:var(--muted)}
+.tbl{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:var(--code)}
+tr:last-child td{border-bottom:0}
+td:first-child{font-family:ui-monospace,Consolas,monospace;white-space:nowrap}
+tr.group td{background:var(--code);font-family:system-ui;font-weight:600;font-size:12px;color:var(--muted);text-transform:uppercase}
+code,pre{font-family:ui-monospace,Consolas,monospace}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:13px}
+pre{background:var(--code);border-radius:10px;padding:14px;overflow-x:auto;font-size:13px;line-height:1.5}
+.note{background:var(--teal-soft);border-left:4px solid var(--teal);padding:10px 14px;border-radius:6px;margin:14px 0}
+.warn{background:var(--coral-soft);border-left:4px solid var(--coral);padding:10px 14px;border-radius:6px;margin:14px 0}
+ul{padding-left:20px}
+</style>
+</head>
+<body>
+<main>
+<h1>Moments — Database Schema</h1>
+<p class="lead">Final schema for the Moments section of the CareInn dashboard. HIS triggers are prepared by the CareInn Super Admin team; the hospital operation team only activates moments and edits what they are allowed to edit.</p>
+
+<h2>1. Who owns what</h2>
+<div class="grid">
+  <div class="lane sa-l"><h4 style="color:var(--violet)">Super Admin (CareInn)</h4>
+    <div class="box">card_types<small>Card designs, layouts, fields, full trigger rules</small></div>
+    <div class="box">hospital_integrations<small>What each hospital's HIS supports</small></div>
+    <div class="box">external_feeds<small>Outside APIs (e.g. tourism)</small></div>
+  </div>
+  <div class="lane ho-l"><h4 style="color:var(--teal)">Hospital CMS</h4>
+    <div class="box">moments<small>Activate automatic moments, create scheduled ones</small></div>
+    <div class="box">careinn_wallpapers<small>Existing Wallpaper page + <b>timeSlot</b> (see section 4)</small></div>
+    <div class="box">moment_settings<small>Adhan location, quiet hours</small></div>
+  </div>
+  <div class="lane rt-l"><h4 style="color:var(--coral)">Runtime (system-written)</h4>
+    <div class="box">external_items<small>Items pulled from feeds</small></div>
+    <div class="box">journey_status<small>Patient journey current step</small></div>
+    <div class="box">moment_log<small>Shown / tapped / dismissed</small></div>
+  </div>
+</div>
+
+<div class="flow"><span>CareInn builds card type</span><b>→</b><span>Maps it per hospital</span><b>→</b><span>Hospital sees it in “Automatic moments”</span><b>→</b><span>Switches it on</span><b>→</b><span>Runs on screens</span></div>
+
+<div class="note"><b>Hospital CMS has two tabs.</b> <b>Automatic moments</b> (HIS, Adhan, external feeds — ready-made, on/off only) and <b>Scheduled moments</b> (meals, recurring messages, announcements — created by the hospital). The hospital never sees an HL7 code.</div>
+
+<h2>2. Super Admin tables</h2>
+
+<h3>card_types <span class="chip sa">Super Admin</span></h3>
+<div class="tbl"><table>
+<tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+<tr><td>id</td><td>uuid</td><td>Primary key</td></tr>
+<tr><td>key</td><td>text, unique</td><td><code>meal</code>, <code>prayer</code>, <code>care-team</code>, <code>patient-journey</code></td></tr>
+<tr><td>name_en / name_ar / name_ur</td><td>text</td><td>Shown to hospital admins</td></tr>
+<tr><td>category</td><td>enum</td><td><code>automatic</code> | <code>scheduled</code> — decides the CMS tab</td></tr>
+<tr><td>slot</td><td>enum</td><td><code>moment</code> only — backgrounds moved to the Wallpaper page</td></tr>
+<tr><td>layout</td><td>enum</td><td><code>image-left-gradient</code> | <code>image-full-dark</code> | <code>people</code> | <code>countdown</code> | <code>journey-stepper</code></td></tr>
+<tr><td>source</td><td>enum</td><td><code>manual-schedule</code> | <code>recurrence</code> | <code>adhan-api</code> | <code>his</code> | <code>external-feed</code></td></tr>
+<tr><td>definition</td><td>JSON</td><td>Fields, default timing, journey steps and the <b>full trigger rule</b> (see below)</td></tr>
+<tr><td>hospital_editable</td><td>text[]</td><td>What the hospital may change, e.g. <code>["active","priority","wards","title"]</code></td></tr>
+<tr><td>platforms_allowed</td><td>text[]</td><td><code>bedside</code>, <code>tv</code>, <code>signage</code> (signage blocked for personal cards)</td></tr>
+<tr><td>status</td><td>enum</td><td><code>draft</code> | <code>published</code></td></tr>
+<tr><td>version</td><td>int</td><td>Bumped on each publish</td></tr>
+<tr><td>created_at / updated_at</td><td>timestamp</td><td></td></tr>
+</table></div>
+
+<p>Example <code>definition</code> for an HIS card type — written by CareInn only:</p>
+<pre>{
+  "fields": [
+    { "key": "title",    "type": "text", "required": true },
+    { "key": "subtitle", "type": "text" },
+    { "key": "image",    "type": "image" }
+  ],
+  "trigger": {
+    "his_event": "A16",
+    "delay": "0m",
+    "period": { "mode": "until_event", "value": "A03" },
+    "cancel_on": ["A13"],
+    "conditions": { "patientClass": ["IP"] }
+  }
+}</pre>
+
+<h3>hospital_integrations <span class="chip sa">Super Admin</span> <span class="chip new">New</span></h3>
+<p>Records what each hospital's HIS actually sends, so one card type works across hospitals.</p>
+<div class="tbl"><table>
+<tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+<tr><td>hospital_id</td><td>fk</td><td rowspan="1">Composite key with card_type_id</td></tr>
+<tr><td>card_type_id</td><td>fk → card_types</td><td></td></tr>
+<tr><td>available</td><td>bool</td><td>Only <code>true</code> rows appear in the hospital CMS</td></tr>
+<tr><td>event_mapping</td><td>JSON</td><td>Override, e.g. <code>{"pre-op":"A09:OR","recovery":"A10:PACU"}</code></td></tr>
+<tr><td>conditions_override</td><td>JSON</td><td>Hospital-specific ward codes, patient classes</td></tr>
+<tr><td>fallback</td><td>enum</td><td><code>nurse</code> (nurse taps the status) | <code>none</code></td></tr>
+<tr><td>notes</td><td>text</td><td>Integration notes for the team</td></tr>
+<tr><td>updated_at</td><td>timestamp</td><td></td></tr>
+</table></div>
+
+<h3>external_feeds <span class="chip sa">Super Admin</span></h3>
+<div class="tbl"><table>
+<tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+<tr><td>id</td><td>uuid</td><td></td></tr>
+<tr><td>hospital_id</td><td>fk, nullable</td><td>Null = available to all hospitals</td></tr>
+<tr><td>name</td><td>text</td><td>e.g. “Ministry of Tourism events”</td></tr>
+<tr><td>card_type_id</td><td>fk → card_types</td><td>How items are shown</td></tr>
+<tr><td>endpoint_url / webhook_secret</td><td>text</td><td>Pull or push</td></tr>
+<tr><td>field_mapping</td><td>JSON</td><td>Their fields → our fields</td></tr>
+<tr><td>active / last_sync_at / last_error</td><td>bool / timestamp / text</td><td></td></tr>
+</table></div>
+
+<h2>3. Hospital CMS tables</h2>
+
+<h3>moments <span class="chip ho">Hospital</span></h3>
+<p>HIS fields were <b>removed</b> from this table — they now live in <code>card_types.definition</code> and <code>hospital_integrations</code>.</p>
+<div class="tbl"><table>
+<tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+<tr class="group"><td colspan="3">All moments</td></tr>
+<tr><td>id</td><td>uuid</td><td></td></tr>
+<tr><td>hospital_id</td><td>fk</td><td></td></tr>
+<tr><td>card_type_id</td><td>fk → card_types</td><td></td></tr>
+<tr><td>active</td><td>bool</td><td>The on/off switch</td></tr>
+<tr><td>priority</td><td>enum</td><td><code>high</code> | <code>normal</code> | <code>low</code></td></tr>
+<tr><td>platforms</td><td>text[]</td><td>Within the card type's <code>platforms_allowed</code></td></tr>
+<tr><td>wards</td><td>text[]</td><td>Empty = all wards</td></tr>
+<tr><td>title_en / _ar / _ur</td><td>text, nullable</td><td>Null = card type default</td></tr>
+<tr><td>subtitle_en / _ar / _ur</td><td>text, nullable</td><td></td></tr>
+<tr><td>image_url</td><td>text, nullable</td><td></td></tr>
+<tr><td>cta</td><td>JSON, nullable</td><td><code>{type:"screen", target:"visitor-info", label:{en,ar,ur}}</code></td></tr>
+<tr class="group"><td colspan="3">Scheduled moments only (manual / recurrence)</td></tr>
+<tr><td>time</td><td>time</td><td>e.g. 12:30</td></tr>
+<tr><td>days_of_week</td><td>int[]</td><td>0–6</td></tr>
+<tr><td>start_date / end_date</td><td>date, nullable</td><td></td></tr>
+<tr><td>show_before_min / show_for_min</td><td>int</td><td>e.g. 10 / 20</td></tr>
+<tr><td>max_per_day</td><td>int</td><td></td></tr>
+<tr class="group"><td colspan="3">Audit</td></tr>
+<tr><td>created_by / updated_at</td><td>fk / timestamp</td><td></td></tr>
+</table></div>
+
+<h3>moment_settings <span class="chip ho">Hospital</span></h3>
+<div class="tbl"><table>
+<tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+<tr><td>hospital_id</td><td>pk / fk</td><td>One row per hospital</td></tr>
+<tr><td>adhan_city / lat / lng</td><td>text / float</td><td>For the Adhan API</td></tr>
+<tr><td>adhan_method</td><td>text</td><td>e.g. Umm al-Qura</td></tr>
+<tr><td>quiet_hours_start / end</td><td>time</td><td>No moments during quiet hours</td></tr>
+<tr><td>default_show_for_min</td><td>int</td><td></td></tr>
+<tr><td>signage_allowed</td><td>bool</td><td>Master switch</td></tr>
+</table></div>
+
+<h2>4. Wallpaper — Day timeline <span class="chip ho">Hospital</span> <span class="chip new">Changed</span></h2>
+<p>Day backgrounds are <b>not</b> part of Moments. They use the existing <b>Features Manager → Wallpaper</b> page, which now has a <b>Day timeline</b> mode. Two existing keys get new fields; no new tables.</p>
+<h3>careinn_wallpapers (per wallpaper)</h3>
+<div class="tbl"><table>
+<tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+<tr><td>id / image / isDefault</td><td>existing</td><td>Unchanged</td></tr>
+<tr><td>visibleTerminals</td><td>existing</td><td>Unchanged — which terminals show it</td></tr>
+<tr><td>timeSlot</td><td>enum, <b>new</b></td><td><code>any</code> | <code>fajr</code> | <code>sunrise</code> | <code>dhuhr</code> | <code>asr</code> | <code>maghrib</code> | <code>isha</code>. 2–3 wallpapers in one slot rotate.</td></tr>
+</table></div>
+<h3>careinn_wallpaper_config</h3>
+<div class="tbl"><table>
+<tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+<tr><td>slideshowTimer / screensaver*</td><td>existing</td><td>Unchanged</td></tr>
+<tr><td>mode</td><td>enum, <b>new</b></td><td><code>slideshow</code> (today) | <code>timeline</code></td></tr>
+<tr><td>fadeMinutes</td><td>int, <b>new</b></td><td>Default <b>10</b> (1–15)</td></tr>
+<tr><td>fadeMode</td><td>enum, <b>new</b></td><td><code>centered</code> (half before, half after the prayer) | <code>after</code></td></tr>
+</table></div>
+<p>Prayer times come from the Aladhan API, cached per day in <code>careinn_prayer_times_cache</code>. Occasions (Ramadan, Eid) can be added later as a date range on a wallpaper.</p>
+
+<h2>5. Runtime tables</h2>
+
+<h3>external_items <span class="chip rt">Runtime</span></h3>
+<div class="tbl"><table>
+<tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+<tr><td>id</td><td>uuid</td><td></td></tr>
+<tr><td>feed_id</td><td>fk → external_feeds</td><td></td></tr>
+<tr><td>external_id</td><td>text</td><td>Their ID, used to avoid duplicates</td></tr>
+<tr><td>title_en / title_ar</td><td>text</td><td></td></tr>
+<tr><td>description_en / description_ar</td><td>text</td><td></td></tr>
+<tr><td>start_at / end_at</td><td>timestamp</td><td></td></tr>
+<tr><td>city / image_url / link_url</td><td>text</td><td></td></tr>
+<tr><td>cancelled / updated_at</td><td>bool / timestamp</td><td></td></tr>
+</table></div>
+
+<h3>journey_status <span class="chip rt">Runtime</span></h3>
+<div class="tbl"><table>
+<tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+<tr><td>id</td><td>uuid</td><td></td></tr>
+<tr><td>hospital_id / device_id</td><td>fk</td><td>Which screens show it</td></tr>
+<tr><td>patient_ref</td><td>text</td><td>Visit / encounter ID only — never the name</td></tr>
+<tr><td>card_type_id</td><td>fk</td><td><code>patient-journey</code></td></tr>
+<tr><td>current_step</td><td>text</td><td><code>pre-op</code>, <code>in-surgery</code>, <code>recovery</code>, <code>returning</code></td></tr>
+<tr><td>source</td><td>enum</td><td><code>his</code> | <code>nurse</code></td></tr>
+<tr><td>started_at / updated_at / ended_at</td><td>timestamp</td><td></td></tr>
+</table></div>
+
+<h3>moment_log <span class="chip rt">Runtime · phase 2</span></h3>
+<div class="tbl"><table>
+<tr><th>Column</th><th>Type</th><th>Notes</th></tr>
+<tr><td>id</td><td>uuid</td><td></td></tr>
+<tr><td>moment_id</td><td>fk → moments</td><td></td></tr>
+<tr><td>device_id</td><td>fk</td><td></td></tr>
+<tr><td>platform</td><td>enum</td><td><code>bedside</code> | <code>tv</code> | <code>signage</code></td></tr>
+<tr><td>shown_at</td><td>timestamp</td><td></td></tr>
+<tr><td>action</td><td>enum</td><td><code>shown</code> | <code>tapped</code> | <code>dismissed</code></td></tr>
+</table></div>
+
+<h2>6. Not stored (live data)</h2>
+<ul>
+  <li><b>Prayer times</b> — fetched daily from the Adhan API and cached on the device.</li>
+  <li><b>Patient name, nurse, care team</b> — live from HIS; moments store tokens such as <code>{patientName}</code>.</li>
+  <li><b>Background fade progress</b> — calculated from the clock on the device, so it survives restarts.</li>
+</ul>
+
+<div class="warn"><b>Interim storage:</b> the dashboard currently persists to <code>localStorage</code> (<code>careinn_*</code> keys, marked <code>// TODO(backend)</code>). Each table above maps to one key until the real backend is in place.</div>
+</main>
+</body>
+</html>

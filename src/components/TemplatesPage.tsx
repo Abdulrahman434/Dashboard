@@ -3,11 +3,13 @@ import { Eye, Check, X, Palette, FileText } from 'lucide-react';
 import PillTabs from './PillTabs';
 import imgTemplate1 from 'figma:asset/f769ef7183e837fc09a89b05e1f616ca5c218e23.png';
 import imgTemplate2 from 'figma:asset/0d17d5493f56eee9f0ea25a8f66106a8e836f6e9.png';
+import { DEVICE_TYPES, DEVICE_TEMPLATES, type DeviceType } from '../data/deviceTemplates';
 
 interface Template {
   id: string;
   name: string;
   category: 'Kids' | 'Adults' | 'VIP' | 'Nurse Station';
+  device?: DeviceType; // undefined = legacy bedside placeholder
   thumbnail: string;
   description: string;
 }
@@ -97,6 +99,7 @@ const themeOptions: ThemeOption[] = [
 
 export default function TemplatesPage() {
   const [activeTab, setActiveTab] = useState('Kids');
+  const [activeDevice, setActiveDevice] = useState<DeviceType>('bedside');
   const [appliedTemplates, setAppliedTemplates] = useState<Set<string>>(new Set());
   const [previewTemplate, setPreviewTemplate] = useState<Template | null>(null);
   const [themeModalTemplate, setThemeModalTemplate] = useState<Template | null>(null);
@@ -109,7 +112,19 @@ export default function TemplatesPage() {
     { id: 'Nurse Station', label: 'Nurse Station' }
   ];
 
-  const filteredTemplates = templates.filter(t => t.category === activeTab);
+  const showDevices = activeTab !== 'Nurse Station';
+  // Device layouts are offered to every patient audience; each audience applies its own.
+  const deviceTemplates: Template[] = DEVICE_TEMPLATES.map(d => ({
+    ...d,
+    id: `${activeTab}:${d.id}`,
+    category: activeTab as Template['category'],
+  }));
+  const filteredTemplates = showDevices
+    ? [
+        ...deviceTemplates.filter(t => t.device === activeDevice),
+        ...templates.filter(t => t.category === activeTab && activeDevice === 'bedside'),
+      ]
+    : templates.filter(t => t.category === activeTab);
 
   const handleApplyTemplate = (templateId: string) => {
     setAppliedTemplates(prev => new Set(prev).add(templateId));
@@ -164,6 +179,24 @@ export default function TemplatesPage() {
 
       {/* Templates Grid */}
       <div className="p-8">
+        {showDevices && (
+          <div className="inline-flex rounded-lg border-2 border-[#4EBEE3] overflow-hidden mb-6" role="group" aria-label="Device type">
+            {DEVICE_TYPES.map(d => (
+              <button
+                key={d.id}
+                onClick={() => setActiveDevice(d.id)}
+                className={`px-5 py-2 font-['Poppins',sans-serif] text-[13px] font-medium transition-colors ${
+                  activeDevice === d.id ? 'bg-[#4EBEE3] text-white' : 'bg-white text-[#4EBEE3] hover:bg-[#4EBEE3]/5'
+                }`}
+              >
+                {d.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {filteredTemplates.length === 0 && (
+          <p className="text-[14px] text-[#6B7280] font-['Poppins',sans-serif]">No layouts for this device type yet.</p>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredTemplates.map((template) => (
             <div
