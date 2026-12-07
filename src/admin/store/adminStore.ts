@@ -1,0 +1,163 @@
+/**
+ * Admin store — single pub/sub store persisted to localStorage.
+ *
+ * Interim only: TODO(backend) replace `mutate` with API calls. The backend
+ * must enforce the same rules (organization isolation, permissions, unique
+ * group-per-device rules, dependency checks) — the checks here are UX only.
+ */
+import { useSyncExternalStore } from 'react';
+import { buildSeed } from './seed';
+import type { AdminDb, ID, Role } from './types';
+
+const KEY = 'careinn_admin_db_v1';
+const SESSION_KEY = 'careinn_admin_session';
+
+let db: AdminDb = load();
+const listeners = new Set<() => void>();
+
+function load(): AdminDb {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+    if (raw && raw.version === 1) return raw;
+  } catch { /* ignore */ }
+  const seed = buildSeed();
+  try { localStorage.setItem(KEY, JSON.stringify(seed)); } catch { /* ignore */ }
+  return seed;
+}
+
+function emit() {
+  try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* quota — keep in memory */ }
+  listeners.forEach(l => l());
+}
+
+export function useAdminDb(): AdminDb {
+  return useSyncExternalStore(
+    cb => { listeners.add(cb); return () => listeners.delete(cb); },
+    () => db,
+  );
+}
+
+export const getDb = () => db;
+
+export const uid = (prefix: string) => `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+
+// ── Session (who is acting) ──────────────────────────────────────────────────
+export interface AdminSession { email: string; role: Role }
+
+export function getSession(): AdminSession {
+  try {
+    const s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+    if (s?.email && s?.role) return s;
+  } catch { /* ignore */ }
+  const user = (() => { try { return JSON.parse(localStorage.getItem('careinn-user-info') || 'null'); } catch { return null; } })();
+  return { email: user?.email || 'admin@careinn.demo', role: 'super-admin' };
+}
+
+export function setSessionRole(role: Role) {
+  localStorage.setItem(SESSION_KEY, JSON.stringify({ ...getSession(), role }));
+  db = { ...db }; // new snapshot so subscribers re-render with the new permissions
+  listeners.forEach(l => l());
+}
+
+export type Permission =
+  | 'org.manage' | 'license.manage' | 'device.manage' | 'device.reassign' | 'content.manage'
+  | 'software.manage' | 'deploy' | 'infra.manage' | 'users.manage' | 'patient.config' | 'logs.view';
+
+const ROLE_PERMS: Record<Role, Permission[] | '*'> = {
+  'super-admin': '*',
+  'org-admin': ['device.manage', 'content.manage', 'deploy', 'infra.manage', 'users.manage', 'patient.config', 'logs.view'],
+  'it-admin': ['device.manage', 'deploy', 'infra.manage', 'logs.view'],
+  'content-manager': ['content.manage'],
+  support: ['logs.view', 'device.manage'],
+  'read-only': [],
+};
+
+export const ROLE_LABELS: Record<Role, string> = {
+  'super-admin': 'Super Administrator',
+  'org-admin': 'Organization Administrator',
+  'it-admin': 'IT Administrator',
+  'content-manager': 'Content Manager',
+  support: 'Technical Support',
+  'read-only': 'Read-Only User',
+};
+
+export function can(p: Permission, role: Role = getSession().role) {
+  const perms = ROLE_PERMS[role];
+  return perms === '*' || perms.includes(p);
+}
+
+// ── Mutations ────────────────────────────────────────────────────────────────
+export interface AuditInput {
+  action: string;
+  resource: string;
+  orgId?: ID | null;
+  detail?: string;
+}
+
+/**
+ * Apply a change and record it in the audit log. `fn` receives a draft copy.
+ * Returns false (and logs a failure) if the session lacks the permission.
+ */
+export function mutate(perm: Permission, audit: AuditInput, fn: (draft: AdminDb) => void): boolean {
+  const session = getSession();
+  const entry = {
+    id: uid('log'),
+    at: new Date().toISOString(),
+    actor: session.email,
+    orgId: audit.orgId ?? null,
+    action: audit.action,
+    resource: audit.resource,
+    detail: audit.detail ? redact(audit.detail) : undefined,
+  };
+  if (!can(perm, session.role)) {
+    db = { ...db, audit: [{ ...entry, result: 'failure' as const, detail: `Denied: ${ROLE_LABELS[session.role]} lacks ${perm}` }, ...db.audit] };
+    emit();
+    return false;
+  }
+  const draft: AdminDb = structuredClone(db);
+  fn(draft);
+  draft.audit = [{ ...entry, result: 'success' as const }, ...draft.audit].slice(0, 2000);
+  db = draft;
+  emit();
+  return true;
+}
+
+/** Mask anything that looks like a secret before it reaches the log. */
+function redact(s: string) {
+  return s.replace(/(key|token|secret|password)\s*[:=]\s*\S+/gi, '$1: ••••');
+}
+
+export function resetDemoData() {
+  const fresh = buildSeed();
+  fresh.audit = [{ id: uid('log'), at: new Date().toISOString(), actor: getSession().email, orgId: null, action: 'Demo data reset', resource: 'Admin store', result: 'success' }, ...fresh.audit];
+  db = fresh;
+  emit();
+}
+
+// ── Selectors ────────────────────────────────────────────────────────────────
+export const orgName = (d: AdminDb, id: ID | null) =>
+  id ? d.organizations.find(o => o.id === id)?.name ?? 'Unknown' : 'Unassigned';
+
+export function orgDeviceStats(d: AdminDb, orgId: ID) {
+  const devs = d.devices.filter(x => x.orgId === orgId);
+  const allowed = d.subscriptions.filter(s => s.orgId === orgId).reduce((n, s) => n + s.allowedDevices, 0);
+  const expiries = d.subscriptions.filter(s => s.orgId === orgId).map(s => s.expiryDate).sort();
+  return {
+    total: devs.length,
+    registered: devs.filter(x => x.registered).length,
+    online: devs.filter(x => x.online).length,
+    allowed,
+    expiry: expiries[0] ?? null,
+  };
+}
+
+export const daysUntil = (date: string | null) =>
+  date ? Math.ceil((new Date(date).getTime() - Date.now()) / 86_400_000) : null;
+
+export function subscriptionStatus(expiry: string | null): 'active' | 'expiring' | 'expired' | 'none' {
+  const n = daysUntil(expiry);
+  if (n === null) return 'none';
+  if (n < 0) return 'expired';
+  if (n <= 30) return 'expiring';
+  return 'active';
+}

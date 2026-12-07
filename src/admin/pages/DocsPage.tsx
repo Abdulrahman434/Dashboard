@@ -1,0 +1,130 @@
+/**
+ * CareInn Documentation — static in-app guide to the Central Administration portal.
+ */
+import type { ReactNode } from 'react';
+import { BookOpen, ArrowRight } from 'lucide-react';
+import { PageHeader, PageBody, Card, StatusBadge } from '../ui';
+
+function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
+  return (
+    <div className="overflow-x-auto border border-gray-100 rounded-lg">
+      <table className="w-full text-[13px]">
+        <thead className="bg-[#F8FAFC] text-[#16274D]"><tr>{head.map(h => <th key={h} className="px-4 py-2 text-start font-semibold">{h}</th>)}</tr></thead>
+        <tbody className="divide-y divide-gray-100 text-[#16274D]">
+          {rows.map((r, i) => <tr key={i} className="align-top">{r.map((c, j) => <td key={j} className="px-4 py-2">{c}</td>)}</tr>)}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const P = ({ children }: { children: ReactNode }) => <p className="text-[14px] text-[#374151] leading-relaxed mb-3 last:mb-0">{children}</p>;
+
+function Flow({ steps }: { steps: ReactNode[] }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 mb-3">
+      {steps.map((s, i) => (
+        <span key={i} className="inline-flex items-center gap-2">
+          {s}{i < steps.length - 1 && <ArrowRight size={14} className="text-gray-400 rtl:rotate-180" />}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+const SECTIONS = [
+  { id: 'modules', title: 'Module map' },
+  { id: 'global', title: 'Global resources and assignments' },
+  { id: 'config', title: 'Configuration hierarchy' },
+  { id: 'sync', title: 'Sync lifecycle' },
+  { id: 'deploy', title: 'Deployment statuses' },
+  { id: 'backend', title: 'Backend status' },
+];
+
+export default function DocsPage() {
+  return (
+    <div className="h-full flex flex-col">
+      <PageHeader icon={<BookOpen size={18} />} title="CareInn Documentation" subtitle="How the Central Administration portal is organized" />
+      <PageBody>
+        <div className="grid grid-cols-1 xl:grid-cols-[220px_1fr] gap-4 items-start">
+          <nav aria-label="Contents" className="bg-white rounded-xl border border-gray-200 shadow-sm p-3 xl:sticky xl:top-0">
+            <div className="text-[11px] uppercase tracking-wider text-[#6B7280] px-2 mb-1">Contents</div>
+            {SECTIONS.map(s => (
+              <button key={s.id} onClick={() => document.getElementById(`doc-${s.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                className="block w-full text-start px-2 py-1.5 rounded-md text-[13px] text-[#16274D] hover:bg-[#4EBEE3]/10">{s.title}</button>
+            ))}
+          </nav>
+
+          <div className="space-y-4 min-w-0">
+            <div id="doc-modules"><Card title="Module map">
+              <P>The portal has two levels. <b>Central administration</b> manages everything shared across hospitals. Each <b>organization workspace</b> (open a site from Sites) configures one hospital and only reads or writes that hospital's records.</P>
+              <Table head={['Level', 'Module', 'Purpose']} rows={[
+                ['Central', 'Performance Indicator', 'Fleet, license and content totals across organizations.'],
+                ['Central', 'Sites', 'Create organizations and open their workspaces.'],
+                ['Central', 'Device Inventory', 'All terminals, registration, organization assignment.'],
+                ['Central', 'Asset Manager / Asset Builder', 'Global apps, APKs, PDFs and web links, and the default category layout.'],
+                ['Central', 'Channels, Templates & Themes, Third-Party Services', 'Global catalogs that organizations are assigned from.'],
+                ['Central', 'Service Manager / CareInn Installer', 'Software versions and deployments to devices.'],
+                ['Central', 'On-Premise Services, Control Panel', 'Servers, global configuration defaults and portal controls.'],
+                ['Central', 'Logs Manager', 'Audit trail of every administrative action.'],
+                ['Organization', 'Workspace sections', 'Subscription, devices, groups, content assignments, configuration overrides, patient display settings and users for one hospital.'],
+              ]} />
+            </Card></div>
+
+            <div id="doc-global"><Card title="Global resources and organization assignments">
+              <P>Assets, channels, templates, third-party services and software versions exist <b>once</b>, globally. An organization uses them through an <b>assignment</b> that can be switched on or off for that organization.</P>
+              <P>Removing an assignment never deletes the global record. Deleting a global record that is still assigned to organizations is blocked, or requires an explicit confirmation that shows how many organizations are affected.</P>
+              <P>Groups, tour steps, servers and configuration overrides belong to a single organization. Moving a device to another organization clears its group memberships for that reason.</P>
+            </Card></div>
+
+            <div id="doc-config"><Card title="Configuration hierarchy">
+              <Flow steps={[<StatusBadge tone="navy">Global default</StatusBadge>, <StatusBadge tone="blue">Organization</StatusBadge>, <StatusBadge tone="blue">Group</StatusBadge>, <StatusBadge tone="green">Device</StatusBadge>]} />
+              <P>Each setting resolves from the most specific level that has a value. A device override wins over its group, a group over its organization, and an organization over the global default set in Control Panel.</P>
+              <P>Changing a global default only affects organizations that have not overridden that setting.</P>
+            </Card></div>
+
+            <div id="doc-sync"><Card title="Sync lifecycle">
+              <Flow steps={[<StatusBadge tone="gray">Saved</StatusBadge>, <StatusBadge tone="amber">Pending</StatusBadge>, <StatusBadge tone="blue">Delivered</StatusBadge>, <StatusBadge tone="green">Applied</StatusBadge>]} />
+              <Table head={['State', 'Meaning']} rows={[
+                [<StatusBadge tone="gray">Saved</StatusBadge>, 'The change is stored in the portal.'],
+                [<StatusBadge tone="amber">Pending</StatusBadge>, 'Waiting for the device to connect and fetch it.'],
+                [<StatusBadge tone="blue">Delivered</StatusBadge>, 'The device received the change.'],
+                [<StatusBadge tone="green">Applied</StatusBadge>, 'The device confirmed it is running with the change.'],
+                [<StatusBadge tone="red">Failed</StatusBadge>, 'The device reported an error while applying it.'],
+              ]} />
+              <P>Only a device can move a change past Pending. The portal never marks a change as delivered or applied on its own.</P>
+            </Card></div>
+
+            <div id="doc-deploy"><Card title="Deployment statuses">
+              <Table head={['Status', 'Meaning']} rows={[
+                [<StatusBadge tone="gray">Pending</StatusBadge>, 'Deployment created, not yet sent to the device.'],
+                [<StatusBadge tone="gray">Queued</StatusBadge>, 'Scheduled or waiting its turn (pilot first, then the rest).'],
+                [<StatusBadge tone="amber">Waiting connection</StatusBadge>, 'The device is offline; it will receive the update when it reconnects.'],
+                [<StatusBadge tone="blue">Downloading</StatusBadge>, 'The device reported it is downloading the package.'],
+                [<StatusBadge tone="blue">Installing</StatusBadge>, 'The device reported it is installing.'],
+                [<StatusBadge tone="green">Successful</StatusBadge>, 'The device reported the new version is running.'],
+                [<StatusBadge tone="red">Failed</StatusBadge>, 'The device reported an error; see the detail.'],
+                [<StatusBadge tone="gray">Cancelled</StatusBadge>, 'Cancelled by an administrator before it completed.'],
+              ]} />
+            </Card></div>
+
+            <div id="doc-backend"><Card title="Backend status">
+              <P>No backend is connected yet. Every area below stores its data in this browser (localStorage) for demonstration only.</P>
+              <Table head={['Area', 'Current storage', 'TODO(backend)']} rows={[
+                ['Organizations & subscriptions', <StatusBadge tone="amber">Demo / localStorage</StatusBadge>, 'CRUD API with unique code checks and license enforcement.'],
+                ['Device inventory', <StatusBadge tone="amber">Demo / localStorage</StatusBadge>, 'Device registration, heartbeats (online/last seen) and reassignment API.'],
+                ['Assets, categories, channels, templates', <StatusBadge tone="amber">Demo / localStorage</StatusBadge>, 'Global catalog + organization assignment tables, file storage for uploads.'],
+                ['Third-party services', <StatusBadge tone="amber">Demo / localStorage</StatusBadge>, 'Secret store for credentials; server-side connection tests.'],
+                ['Software & deployments', <StatusBadge tone="amber">Demo / localStorage</StatusBadge>, 'APK storage and a device bridge that reports deployment progress.'],
+                ['Configuration & sync', <StatusBadge tone="amber">Demo / localStorage</StatusBadge>, 'Config resolution service and device acknowledgments for sync states.'],
+                ['Servers / on-premise services', <StatusBadge tone="amber">Demo / localStorage</StatusBadge>, 'Health checks run from the backend.'],
+                ['Users & roles', <StatusBadge tone="amber">Demo / localStorage</StatusBadge>, 'Identity provider, invitations and server-side permission checks.'],
+                ['Audit log', <StatusBadge tone="amber">Demo / localStorage</StatusBadge>, 'Append-only audit storage written by the backend.'],
+              ]} />
+            </Card></div>
+          </div>
+        </div>
+      </PageBody>
+    </div>
+  );
+}

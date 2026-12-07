@@ -5,6 +5,8 @@ import AnalyticsPrintView from './components/AnalyticsPrintView';
 import { Toaster } from './components/ui/sonner';
 import { SIPProvider } from './contexts/SIPContext';
 import { initializeDevices } from './services/deviceInitializer';
+import AdminApp from './admin/AdminApp';
+import { isAdminPath } from './admin/router';
 import './styles/chart-animations.css';
 
 // Extend Window interface for our custom property
@@ -230,6 +232,16 @@ export default function App() {
     return (
       <>
         <DashboardLogin onLogin={handleLogin} />
+        <Toaster />
+      </>
+    );
+  }
+
+  // Central administration portal lives at /admin (same login, own layout)
+  if (isAdminPath()) {
+    return (
+      <>
+        <AdminApp onLogout={handleLogout} />
         <Toaster />
       </>
     );
