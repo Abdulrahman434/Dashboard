@@ -1,0 +1,93 @@
+/**
+ * Device command channel — proof of concept on Supabase Realtime.
+ *
+ * One Realtime channel per site ("careinn-devices:<orgId>"):
+ *  - presence  : each device tracks { serial, app, version, volume, brightness, ip, mode, at } → Online / Last seen
+ *  - broadcast : "command" (admin → device, { id, serial, type, params })
+ *                "result"  (device → admin, { id, serial, ok, data?, error? })
+ * No tables are needed. Configure with VITE_POC_SUPABASE_URL and VITE_POC_SUPABASE_ANON_KEY in .env.local.
+ * Demo devices only — never route real patient screens through the POC.
+ */
+import { useEffect, useState } from 'react';
+import { createClient, type RealtimeChannel, type SupabaseClient } from '@jsr/supabase__supabase-js';
+
+const URL_ = (import.meta as unknown as { env: Record<string, string | undefined> }).env.VITE_POC_SUPABASE_URL as string | undefined;
+const KEY = (import.meta as unknown as { env: Record<string, string | undefined> }).env.VITE_POC_SUPABASE_ANON_KEY as string | undefined;
+export const deviceLinkConfigured = !!(URL_ && KEY);
+
+let client: SupabaseClient | null = null;
+const sb = () => (client ??= createClient(URL_!, KEY!));
+
+export interface DeviceState { serial: string; app?: string; version?: string; volume?: number; brightness?: number; ip?: string; mode?: string; at: string }
+export interface CommandResult { id: string; serial: string; ok: boolean; data?: string; error?: string }
+export type CommandType = 'screenshot' | 'refresh' | 'restart-app' | 'clear-cache' | 'reboot' | 'set-volume' | 'set-brightness';
+
+const channels = new Map<string, { ch: RealtimeChannel; ready: Promise<void>; listeners: Set<(r: CommandResult) => void>; presence: Set<() => void> }>();
+
+export const channelName = (orgId: string) => `careinn-devices:${orgId}`;
+
+function site(orgId: string) {
+  let s = channels.get(orgId);
+  if (s) return s;
+  const ch = sb().channel(channelName(orgId), { config: { broadcast: { self: false } } });
+  const listeners = new Set<(r: CommandResult) => void>();
+  const presence = new Set<() => void>();
+  ch.on('broadcast', { event: 'result' }, m => listeners.forEach(l => l(m.payload as CommandResult)));
+  ch.on('presence', { event: 'sync' }, () => presence.forEach(p => p()));
+  const ready = new Promise<void>((res, rej) => ch.subscribe(st => {
+    if (st === 'SUBSCRIBED') res();
+    else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') rej(new Error(`Realtime ${st}`));
+  }));
+  s = { ch, ready, listeners, presence };
+  channels.set(orgId, s);
+  return s;
+}
+
+/** Live device states of a site, keyed by serial. Empty when the POC is not configured. */
+export function useLiveDevices(orgId: string) {
+  const [map, setMap] = useState<Record<string, DeviceState>>({});
+  useEffect(() => {
+    if (!deviceLinkConfigured) return;
+    const s = site(orgId);
+    const read = () => {
+      const next: Record<string, DeviceState> = {};
+      Object.values(s.ch.presenceState<DeviceState>()).flat().forEach(p => { next[p.serial] = p; });
+      setMap(next);
+    };
+    s.presence.add(read); read();
+    return () => { s.presence.delete(read); };
+  }, [orgId]);
+  return map;
+}
+
+/** Send a command and wait for the device's result (or time out). */
+export async function sendCommand(orgId: string, serial: string, type: CommandType, params: Record<string, unknown> = {}, timeoutMs = 20_000): Promise<CommandResult> {
+  const s = site(orgId);
+  await s.ready;
+  const id = crypto.randomUUID();
+  return new Promise((resolve) => {
+    const done = (r: CommandResult) => { if (r.id !== id) return; clearTimeout(t); s.listeners.delete(done); resolve(r); };
+    const t = setTimeout(() => { s.listeners.delete(done); resolve({ id, serial, ok: false, error: 'No answer from the device (timed out)' }); }, timeoutMs);
+    s.listeners.add(done);
+    s.ch.send({ type: 'broadcast', event: 'command', payload: { id, serial, type, params } });
+  });
+}
+
+/** Device side: join the site channel, publish state, and run commands addressed to this serial. */
+export function connectDevice(orgId: string, state: () => DeviceState, run: (type: CommandType, params: Record<string, unknown>) => Promise<string | void>) {
+  const ch = sb().channel(channelName(orgId), { config: { presence: { key: state().serial } } });
+  ch.on('broadcast', { event: 'command' }, async m => {
+    const c = m.payload as { id: string; serial: string; type: CommandType; params: Record<string, unknown> };
+    if (c.serial !== state().serial) return;
+    try {
+      const data = await run(c.type, c.params ?? {});
+      ch.send({ type: 'broadcast', event: 'result', payload: { id: c.id, serial: c.serial, ok: true, data: data || undefined } });
+    } catch (e) {
+      ch.send({ type: 'broadcast', event: 'result', payload: { id: c.id, serial: c.serial, ok: false, error: String((e as Error)?.message ?? e) } });
+    }
+    ch.track({ ...state(), at: new Date().toISOString() });
+  });
+  ch.subscribe(st => { if (st === 'SUBSCRIBED') ch.track({ ...state(), at: new Date().toISOString() }); });
+  const beat = setInterval(() => ch.track({ ...state(), at: new Date().toISOString() }), 15_000);
+  return () => { clearInterval(beat); ch.unsubscribe(); };
+}

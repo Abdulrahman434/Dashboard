@@ -5,6 +5,7 @@ import { Btn, DataTable, FilterSelect, IconBtn, Modal, StatusBadge, fmtAgo, type
 import { mutate } from '../../../store/adminStore';
 import type { Device } from '../../../store/types';
 import { orgDevices, type OrgTabProps } from '../../shared';
+import { deviceLinkConfigured, sendCommand, useLiveDevices, type CommandType } from '../../../lib/deviceLink';
 
 const connection = (d: Device) => (d.online ? 'online' : d.lastSeen ? 'offline' : 'never');
 
@@ -27,7 +28,12 @@ export default function LiveAssets({ org, db }: OrgTabProps) {
     return () => clearInterval(t);
   }, []);
 
-  const devices = orgDevices(db, org.id);
+  // POC: devices connected to the live channel override the stored online / last-seen values.
+  const live = useLiveDevices(org.id);
+  const devices = orgDevices(db, org.id).map(d => {
+    const l = live[d.serial];
+    return l ? { ...d, online: true, lastSeen: l.at || new Date().toISOString(), ip: l.ip || d.ip, live: true } : d;
+  });
   const rows = devices.filter(d => (!conn || connection(d) === conn) && (!reg || (reg === 'yes') === d.registered));
 
   const columns: Column<Device>[] = [
@@ -54,29 +60,39 @@ export default function LiveAssets({ org, db }: OrgTabProps) {
             <FilterSelect label="Registration" value={reg} onChange={setReg} options={[{ value: 'yes', label: 'Registered' }, { value: 'no', label: 'Unregistered' }]} />
           </>
         } />
-      {control && <RemoteControl device={control} orgId={org.id} onClose={() => setControl(null)} />}
+      {control && <RemoteControl device={devices.find(x => x.id === control.id) ?? control} live={live[control.serial]} orgId={org.id} onClose={() => setControl(null)} />}
     </>
   );
 }
 
 const COMMANDS = [
-  { id: 'screenshot', label: 'Take screenshot', icon: Camera },
-  { id: 'refresh', label: 'Reload content', icon: RefreshCw },
-  { id: 'restart-app', label: 'Restart app', icon: RotateCcw },
-  { id: 'clear-cache', label: 'Clear cache', icon: Eraser },
-  { id: 'reboot', label: 'Reboot device', icon: Power, confirm: true },
+  { id: 'screenshot' as CommandType, label: 'Take screenshot', icon: Camera },
+  { id: 'refresh' as CommandType, label: 'Reload content', icon: RefreshCw },
+  { id: 'restart-app' as CommandType, label: 'Restart app', icon: RotateCcw },
+  { id: 'clear-cache' as CommandType, label: 'Clear cache', icon: Eraser },
+  { id: 'reboot' as CommandType, label: 'Reboot device', icon: Power, confirm: true },
 ] as const;
 
-function RemoteControl({ device: d, orgId, onClose }: { device: Device; orgId: string; onClose: () => void }) {
-  const [volume, setVolume] = useState(50);
-  const [brightness, setBrightness] = useState(70);
+function RemoteControl({ device: d, live, orgId, onClose }: { device: Device; live?: { volume?: number; brightness?: number }; orgId: string; onClose: () => void }) {
+  const [volume, setVolume] = useState(live?.volume ?? 50);
+  const [brightness, setBrightness] = useState(live?.brightness ?? 70);
+  const [shot, setShot] = useState<string | null>(null);
   const [sent, setSent] = useState<{ label: string; at: string }[]>([]);
 
-  const send = (label: string, detail = '') => {
+  const send = async (label: string, type: CommandType, params: Record<string, unknown> = {}) => {
+    const detail = params.value !== undefined ? `${params.value}%` : '';
     const ok = mutate('device.manage', { action: `Remote command: ${label}`, resource: `Device ${d.serial}`, orgId, detail }, () => {});
     if (!ok) return toast.error('You do not have permission to control devices.');
-    setSent(s => [{ label: detail ? `${label} — ${detail}` : label, at: new Date().toISOString() }, ...s].slice(0, 8));
-    toast.success(d.online ? `${label} sent to ${d.serial}` : `${label} queued — runs when ${d.serial} reconnects`);
+    const entry = detail ? `${label} — ${detail}` : label;
+    if (!deviceLinkConfigured || !live) {
+      setSent(s => [{ label: `${entry} (queued)`, at: new Date().toISOString() }, ...s].slice(0, 8));
+      return toast.success(`${label} queued — runs when ${d.serial} reconnects`);
+    }
+    const r = await sendCommand(orgId, d.serial, type, params);
+    setSent(s => [{ label: `${entry} — ${r.ok ? 'done' : `failed: ${r.error}`}`, at: new Date().toISOString() }, ...s].slice(0, 8));
+    if (!r.ok) return toast.error(`${label} failed: ${r.error}`);
+    if (type === 'screenshot' && r.data) setShot(r.data);
+    toast.success(`${label} done on ${d.serial}`);
   };
 
   const Row = ({ k, v }: { k: string; v: React.ReactNode; key?: React.Key }) => (
@@ -100,7 +116,7 @@ function RemoteControl({ device: d, orgId, onClose }: { device: Device; orgId: s
           <div className="grid grid-cols-3 gap-2">
             {COMMANDS.map(c => (
               <Btn key={c.id} variant={c.id === 'reboot' ? 'danger' : 'secondary'} perm="device.manage" className="justify-start whitespace-nowrap h-[34px] text-[13px]"
-                onClick={() => { if ('confirm' in c && !window.confirm(`Reboot ${d.serial}? The screen goes dark for about a minute.`)) return; send(c.label); }}>
+                onClick={() => { if ('confirm' in c && !window.confirm(`Reboot ${d.serial}? The screen goes dark for about a minute.`)) return; send(c.label, c.id); }}>
                 <c.icon size={15} />{c.label}
               </Btn>
             ))}
@@ -109,12 +125,18 @@ function RemoteControl({ device: d, orgId, onClose }: { device: Device; orgId: s
             <label key={label} className="flex items-center gap-3 mt-3 text-[13px] text-[#16274D]">
               <Icon size={15} /><span className="w-[72px]">{label}</span>
               <input type="range" min={0} max={100} value={val} className="flex-1 accent-[#4EBEE3]"
-                onChange={e => set(+e.target.value)} onMouseUp={() => send(`Set ${label.toLowerCase()}`, `${val}%`)} onTouchEnd={() => send(`Set ${label.toLowerCase()}`, `${val}%`)} />
+                onChange={e => set(+e.target.value)} onMouseUp={() => send(`Set ${label.toLowerCase()}`, label === 'Volume' ? 'set-volume' : 'set-brightness', { value: val })} onTouchEnd={() => send(`Set ${label.toLowerCase()}`, label === 'Volume' ? 'set-volume' : 'set-brightness', { value: val })} />
               <span className="w-9 text-end">{val}%</span>
             </label>
           ))}
         </div>
       </div>
+      {shot && (
+        <div className="mt-5">
+          <div className="text-[12px] font-semibold uppercase text-[#6B7280] mb-1">Latest screenshot</div>
+          <img src={shot} alt={`Screenshot of ${d.serial}`} className="w-full rounded-lg border border-gray-200" />
+        </div>
+      )}
       <div className="mt-5">
         <div className="text-[12px] font-semibold uppercase text-[#6B7280] mb-1 flex items-center gap-1.5"><SlidersHorizontal size={13} />Sent this session</div>
         {sent.length ? sent.map((s, i) => <Row key={i} k={s.label} v={fmtAgo(s.at)} />) : <p className="text-[13px] text-[#6B7280] py-1.5">No commands sent yet.</p>}

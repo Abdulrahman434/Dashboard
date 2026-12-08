@@ -5,3 +5,6 @@ node_modules
 src/.claude/
 build/
 dist/
+
+# Local secrets (Supabase POC keys)
+.env.local
