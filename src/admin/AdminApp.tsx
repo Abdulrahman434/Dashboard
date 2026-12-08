@@ -7,7 +7,7 @@ import { useState, type ReactNode } from 'react';
 import {
   Gauge, Building2, MonitorSmartphone, Package, LayoutGrid, Tv, Palette, Plug, HardDriveDownload,
   Rocket, Server, SlidersHorizontal, ScrollText, BookOpen, ChevronLeft, ChevronRight, LogOut, Languages,
-  ArrowLeftRight,
+  ArrowLeftRight, Home, Database, ShoppingBag,
 } from 'lucide-react';
 import { navigate, useAdminPath } from './router';
 import { cx } from './ui';
@@ -16,8 +16,12 @@ import OverviewPage from './pages/OverviewPage';
 import OrganizationsPage from './pages/OrganizationsPage';
 import DevicesPage from './pages/DevicesPage';
 import AssetsPage from './pages/AssetsPage';
-import AssetBuilderPage from './pages/AssetBuilderPage';
-import ChannelsPage from './pages/ChannelsPage';
+import HomePage from './pages/HomePage';
+// Same screens as the hospital dashboard (dashboard.careinn.com) — reused, not redesigned.
+import ChannelsPage from '../components/ChannelsPage';
+import ContentLibraryPage from '../components/ContentLibraryPage';
+import ApplicationsManagerPage from '../components/ApplicationsManagerPage';
+import EmptyState from '../components/EmptyState';
 import TemplatesPage from './pages/TemplatesPage';
 import ThirdPartyPage from './pages/ThirdPartyPage';
 import SoftwarePage from './pages/SoftwarePage';
@@ -36,7 +40,8 @@ interface NavGroup { en: string; ar: string; items: NavItem[] }
 
 const NAV: NavGroup[] = [
   { en: 'Overview', ar: 'نظرة عامة', items: [
-    { id: '', en: 'Performance Indicator', ar: 'مؤشرات الأداء', icon: Gauge, render: () => <OverviewPage /> },
+    { id: '', en: 'Home', ar: 'الرئيسية', icon: Home, render: () => null },
+    { id: 'performance', en: 'Performance Indicator', ar: 'مؤشرات الأداء', icon: Gauge, render: () => <OverviewPage /> },
   ] },
   { en: 'Organizations', ar: 'الجهات', items: [
     { id: 'organizations', en: 'Sites', ar: 'المواقع', icon: Building2, render: () => <OrganizationsPage /> },
@@ -45,11 +50,13 @@ const NAV: NavGroup[] = [
     { id: 'devices', en: 'Device Inventory', ar: 'مخزون الأجهزة', icon: MonitorSmartphone, render: () => <DevicesPage /> },
   ] },
   { en: 'Content & Services', ar: 'المحتوى والخدمات', items: [
+    { id: 'assets-hub', en: 'Assets', ar: 'الأصول', icon: Database, render: () => <Legacy><ContentLibraryPage /></Legacy> },
     { id: 'assets', en: 'Asset Manager', ar: 'مدير الأصول', icon: Package, render: () => <AssetsPage /> },
-    { id: 'builder', en: 'Asset Builder', ar: 'منشئ الخدمات', icon: LayoutGrid, render: () => <AssetBuilderPage /> },
-    { id: 'channels', en: 'Channels', ar: 'القنوات', icon: Tv, render: () => <ChannelsPage /> },
+    { id: 'builder', en: 'Asset Builder', ar: 'منشئ الخدمات', icon: LayoutGrid, render: () => <Legacy><ApplicationsManagerPage /></Legacy> },
+    { id: 'channels', en: 'Channels', ar: 'القنوات', icon: Tv, render: () => <Legacy><ChannelsPage /></Legacy> },
     { id: 'templates', en: 'Templates & Themes', ar: 'القوالب والسمات', icon: Palette, render: () => <TemplatesPage /> },
     { id: 'third-party', en: 'Third-Party Services', ar: 'خدمات الطرف الثالث', icon: Plug, render: () => <ThirdPartyPage /> },
+    { id: 'store', en: 'Store Manager', ar: 'مدير المتجر', icon: ShoppingBag, render: () => <Legacy><EmptyState title="Store Manager" /></Legacy> },
   ] },
   { en: 'Software Management', ar: 'إدارة البرمجيات', items: [
     { id: 'software', en: 'Service Manager', ar: 'مدير الإصدارات', icon: HardDriveDownload, render: () => <SoftwarePage /> },
@@ -66,6 +73,11 @@ const NAV: NavGroup[] = [
     { id: 'docs', en: 'CareInn Documentation', ar: 'توثيق كير إن', icon: BookOpen, render: () => <DocsPage /> },
   ] },
 ];
+
+/** Hosts a hospital-dashboard screen unchanged (white page, own header and scrolling). */
+function Legacy({ children }: { children: ReactNode }) {
+  return <div dir="ltr" className="flex-1 min-h-0 overflow-auto bg-white">{children}</div>;
+}
 
 const LANG_KEY = 'careinn_admin_lang';
 
@@ -160,7 +172,7 @@ export default function AdminApp({ onLogout }: { onLogout: () => void }) {
           </div>
         </header>
         <div className="flex-1 min-h-0 flex flex-col">
-          {inOrg ? <OrgWorkspace orgId={seg[1]} section={seg[2] ?? 'overview'} /> : active.render()}
+          {inOrg ? <OrgWorkspace orgId={seg[1]} section={seg[2] ?? 'overview'} /> : active.id === '' ? <HomePage isRTL={isRTL} /> : active.render()}
         </div>
       </main>
     </div>
