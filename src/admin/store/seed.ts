@@ -167,8 +167,16 @@ export function buildSeed(): AdminDb {
   }));
 
   const configDefs: AdminDb['configDefs'] = [
-    { key: 'kioskMode', label: 'Kiosk mode', description: 'Locks the terminal to the CareInn app. Patients cannot leave to Android.', kind: 'boolean', defaultValue: true },
-    { key: 'floatingButton', label: 'Floating home button', description: 'Shows a floating button that returns to the CareInn home screen from any app.', kind: 'boolean', defaultValue: true },
+    { key: 'kioskMode', label: 'Kiosk Mode', description: 'Locks the terminal to the CareInn app. Patients cannot leave to Android.', kind: 'boolean', defaultValue: true },
+    { key: 'floatingButton', label: 'Floating Button', description: 'Shows a floating button that returns to the CareInn home screen from any app.', kind: 'boolean', defaultValue: true },
+    { key: 'serviceAvailability', label: 'Service Availability', description: 'Shows whether each service is currently available.', kind: 'boolean', defaultValue: true },
+    { key: 'hl7ForService', label: 'HL7 Protocol For Service', description: 'Sends service requests to the HIS over HL7.', kind: 'boolean', defaultValue: false },
+    { key: 'eBridge', label: 'E-Bridge', description: 'Connects the terminal to E-Bridge.', kind: 'boolean', defaultValue: false },
+    { key: 'prayerWidget', label: 'Prayer Widget', description: 'Shows prayer times on the home screen.', kind: 'boolean', defaultValue: true },
+    { key: 'servicesWidget', label: 'Services', description: 'Shows the services section.', kind: 'boolean', defaultValue: true },
+    { key: 'weatherWidget', label: 'Weather', description: 'Shows the weather on the home screen.', kind: 'boolean', defaultValue: true },
+    { key: 'notificationsBell', label: 'Notifications Bell', description: 'Shows the notifications bell.', kind: 'boolean', defaultValue: true },
+    { key: 'syncButton', label: 'Sync Button', description: 'Shows the manual sync button.', kind: 'boolean', defaultValue: true },
     { key: 'allowExternalApps', label: 'External apps', description: 'Allows apps from the asset library to open on the terminal.', kind: 'boolean', defaultValue: true },
     { key: 'screenOffMinutes', label: 'Screen off after (minutes)', description: 'Turns the screen off after this many idle minutes. 0 keeps it on.', kind: 'number', defaultValue: 30 },
     { key: 'nightPowerMode', label: 'Night power mode', description: 'How the terminal behaves overnight.', kind: 'select', options: ['Keep on', 'Dim', 'Screen off'], defaultValue: 'Dim' },

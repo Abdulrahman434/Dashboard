@@ -24,6 +24,13 @@ function load(): AdminDb {
         const sw = buildSeed().software.find(x => x.id === 'sw-163');
         if (sw) raw.software.unshift(sw);
       }
+      // add device settings introduced later, and keep labels in sync
+      const seedDefs = buildSeed().configDefs;
+      seedDefs.forEach((def, i) => {
+        const have = raw.configDefs.find((x: { key: string }) => x.key === def.key);
+        if (!have) raw.configDefs.splice(Math.min(i, raw.configDefs.length), 0, def);
+        else have.label = def.label;
+      });
       const careinn163 = raw.software.find((x: { id: string }) => x.id === 'sw-163');
       if (careinn163 && !careinn163.downloadUrl) careinn163.downloadUrl = '/apps/careinn_1.6.3.apk';
       return raw;
