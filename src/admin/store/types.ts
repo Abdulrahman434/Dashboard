@@ -259,6 +259,9 @@ export type Role =
 
 export interface PortalUser {
   id: ID;
+  username?: string;
+  /** Demo only until the backend owns accounts; becomes the dashboard.careinn.com admin login. */
+  password?: string;
   email: string;
   name: string;
   orgIds: ID[]; // empty for central roles

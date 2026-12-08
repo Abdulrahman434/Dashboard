@@ -341,7 +341,7 @@ export function ConfirmDialog({ title, message, confirmLabel = 'Confirm', danger
 export interface FormField<T> {
   name: keyof T & string;
   label: string;
-  kind?: 'text' | 'number' | 'select' | 'textarea' | 'checkbox' | 'date' | 'url' | 'multiselect';
+  kind?: 'text' | 'number' | 'select' | 'textarea' | 'checkbox' | 'date' | 'url' | 'multiselect' | 'password';
   options?: { value: string; label: string }[];
   required?: boolean;
   placeholder?: string;
@@ -415,7 +415,7 @@ export function FormDrawer<T extends Record<string, any>>({ title, initial, fiel
                   <Toggle label={f.label} checked={!!v[f.name]} onChange={c => set({ [f.name]: c } as Partial<T>)} />
                 </span>
               ) : (
-                <input type={f.kind === 'number' ? 'number' : f.kind === 'date' ? 'date' : f.kind === 'url' ? 'url' : 'text'}
+                <input type={f.kind === 'number' ? 'number' : f.kind === 'date' ? 'date' : f.kind === 'url' ? 'url' : f.kind === 'password' ? 'password' : 'text'}
                   value={v[f.name] ?? ''} dir={f.dir} disabled={f.disabled} placeholder={f.placeholder}
                   onChange={e => set({ [f.name]: f.kind === 'number' ? (e.target.value === '' ? '' : Number(e.target.value)) : e.target.value } as Partial<T>)}
                   className={inputCls} />
