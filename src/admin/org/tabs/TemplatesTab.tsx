@@ -60,7 +60,7 @@ export default function TemplatesTab({ org, db }: OrgTabProps) {
   };
 
   return (
-    <>
+    <>
       <div className="flex items-center gap-2">
         <FilterSelect label="Device type" value={type} onChange={setType} options={DEVICE_TYPES.map(t => ({ value: t, label: DEVICE_TYPE_LABEL[t] }))} />
       </div>
@@ -111,7 +111,7 @@ export default function TemplatesTab({ org, db }: OrgTabProps) {
               {groups.map(g => (
                 <li key={g.id}>
                   <label className="flex items-center gap-3 py-1.5 text-[13px] text-[#16274D] cursor-pointer">
-                    <input type="checkbox" className="w-4 h-4 accent-[#4EBEE3]" checked={groupEdit.sel.includes(g.id)}
+                    <input type="checkbox" className="admin-check" checked={groupEdit.sel.includes(g.id)}
                       onChange={() => setGroupEdit(s => s && ({ ...s, sel: s.sel.includes(g.id) ? s.sel.filter(x => x !== g.id) : [...s.sel, g.id] }))} />
                     <span className="font-medium">{g.name}</span><span className="text-[#6B7280]">{g.code}</span>
                     {!g.active && <StatusBadge tone="gray">Inactive group</StatusBadge>}

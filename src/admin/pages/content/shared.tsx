@@ -70,7 +70,7 @@ export function CheckList<T>({ items, selected, onChange, render, keyOf, emptyTe
         const on = selected.includes(k);
         return (
           <label key={k} className={cx('flex items-center gap-3 px-3 py-2 cursor-pointer text-[13px] text-[#16274D]', on && 'bg-[#4EBEE3]/5')}>
-            <input type="checkbox" className="w-4 h-4 accent-[#4EBEE3]" checked={on}
+            <input type="checkbox" className="admin-check" checked={on}
               onChange={() => onChange(on ? selected.filter(x => x !== k) : [...selected, k])} />
             {render(it)}
           </label>

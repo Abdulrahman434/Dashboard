@@ -165,3 +165,16 @@ export async function sendSignal(orgId: string, body: Omit<Signal, 'from'>) {
   await s.ready;
   s.ch.send({ type: 'broadcast', event: 'rtc', payload: { ...body, from: 'admin' } });
 }
+
+export interface VisitRow {
+  at: string; source: string | null; path: string | null; referrer: string | null; ua: string | null;
+  lang: string | null; tz: string | null; screen: string | null;
+  country: string; city: string; network: string; ip_masked: string | null;
+}
+
+/** Latest visits with details (IP masked). Null when the visit_recent function is not installed. */
+export async function fetchVisits(days = 30, limit = 200): Promise<VisitRow[] | null> {
+  if (!deviceLinkConfigured) return null;
+  const r = await rest('rpc/visit_recent', { method: 'POST', body: JSON.stringify({ days, lim: limit }) });
+  return r.ok ? r.json() : null;
+}

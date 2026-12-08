@@ -14,7 +14,7 @@ export default function DetectedDevices({ org, db }: { org: Organization; db: Ad
   const { rows, reload } = useRegistry(org.id);
   const [busy, setBusy] = useState<string | null>(null);
   const known = new Set(db.devices.map(d => d.serial.toLowerCase()));
-  const detected = rows.filter(r => r.status === 'detected' && !known.has(r.serial.toLowerCase()));
+  const detected = rows.filter(r => r.status === 'detected' && r.info.app !== 'browser-test' && !/^CT-TEST-/i.test(r.serial) && !known.has(r.serial.toLowerCase()));
   if (!detected.length) return null;
 
   const register = async (r: RegistryDevice) => {

@@ -182,7 +182,7 @@ function StepDevices({ state, set, setState }:
               <thead className="bg-[#F8FAFC] border-b border-gray-200 sticky top-0">
                 <tr>
                   <th className="w-10 px-4 py-2.5">
-                    <input type="checkbox" aria-label="Select all shown" className="w-4 h-4 accent-[#4EBEE3]" checked={allOn}
+                    <input type="checkbox" aria-label="Select all shown" className="admin-check" checked={allOn}
                       onChange={() => set({ selected: allOn ? state.selected.filter(x => !rowIds.includes(x)) : [...new Set([...state.selected, ...rowIds])] })} />
                   </th>
                   {['Device ID', 'Connection', 'Type', 'PoC (group)', 'Room', 'Bed', 'Building', 'Current version', 'Patient'].map(h =>
@@ -193,7 +193,7 @@ function StepDevices({ state, set, setState }:
                 {rows.map(d => (
                   <tr key={d.id} className={cx('hover:bg-[#F8FAFC] cursor-pointer', state.selected.includes(d.id) && 'bg-[#4EBEE3]/5')} onClick={() => toggle(d.id)}>
                     <td className="px-4 py-2" onClick={e => e.stopPropagation()}>
-                      <input type="checkbox" aria-label={`Select ${d.deviceId}`} className="w-4 h-4 accent-[#4EBEE3]" checked={state.selected.includes(d.id)} onChange={() => toggle(d.id)} />
+                      <input type="checkbox" aria-label={`Select ${d.deviceId}`} className="admin-check" checked={state.selected.includes(d.id)} onChange={() => toggle(d.id)} />
                     </td>
                     <td className="px-4 py-2 font-mono text-[12px]">{d.deviceId}</td>
                     <td className="px-4 py-2">{d.online ? <StatusBadge tone="green" dot>Online</StatusBadge> : <StatusBadge tone="gray" dot>Offline</StatusBadge>}</td>

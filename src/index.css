@@ -6,3 +6,14 @@
 @layer base {
   html, body, #root { min-height: 100vh; height: 100%; margin: 0; }
 }
+/* Admin portal: clearly outlined checkboxes (native ones are too faint). */
+input[type="checkbox"].admin-check {
+  appearance: none; -webkit-appearance: none;
+  width: 18px; height: 18px; flex-shrink: 0; cursor: pointer;
+  border: 2px solid #94A3B8; border-radius: 5px; background: #fff;
+}
+input[type="checkbox"].admin-check:hover { border-color: #4EBEE3; }
+input[type="checkbox"].admin-check:checked {
+  border-color: #4EBEE3; background: #4EBEE3 no-repeat center / 12px
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}

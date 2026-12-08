@@ -3,7 +3,7 @@
  * (#4EBEE3 primary, #16274D navy, Poppins) so both portals feel like one product.
  */
 import { useMemo, useState, type ReactNode } from 'react';
-import { ArrowUpDown, Search, X, Inbox, AlertTriangle, Loader2, Lock } from 'lucide-react';
+import { ArrowUpDown, Search, X, Inbox, AlertTriangle, Loader2, Lock, Check, Minus } from 'lucide-react';
 import TablePagination from '../components/TablePagination';
 import { can, type Permission } from './store/adminStore';
 
@@ -41,6 +41,21 @@ export function IconBtn({ label, onClick, children, tone = 'primary', disabled, 
     <button aria-label={label} title={denied ? 'No permission' : label} onClick={onClick} disabled={disabled || denied}
       className={cx('p-1.5 rounded-md transition-colors disabled:opacity-35 disabled:cursor-not-allowed', colors[tone])}>
       {children}
+    </button>
+  );
+}
+
+// ── Checkbox ───
+/** Clearly outlined checkbox (native boxes are too faint on white tables). */
+export function Checkbox({ checked, onChange, label, indeterminate, disabled }:
+  { checked: boolean; onChange: (v: boolean) => void; label: string; indeterminate?: boolean; disabled?: boolean }) {
+  const on = checked || indeterminate;
+  return (
+    <button type="button" role="checkbox" aria-checked={indeterminate ? 'mixed' : checked} aria-label={label} disabled={disabled}
+      onClick={e => { e.stopPropagation(); onChange(!checked); }}
+      className={cx('w-[18px] h-[18px] shrink-0 rounded-[5px] border-2 flex items-center justify-center transition-colors disabled:opacity-40',
+        on ? 'bg-[#4EBEE3] border-[#4EBEE3] text-white' : 'bg-white border-[#94A3B8] hover:border-[#4EBEE3]')}>
+      {indeterminate ? <Minus size={12} strokeWidth={3.5} /> : checked && <Check size={12} strokeWidth={3.5} />}
     </button>
   );
 }
@@ -261,9 +276,9 @@ export function DataTable<T>({ rows, columns, rowKey, search, toolbar, bulk, sel
             <tr className="text-[#16274D]">
               {selectable && (
                 <th className="w-10 px-4 py-3">
-                  <input type="checkbox" aria-label="Select all" checked={allChecked}
-                    onChange={() => setSelected(allChecked ? selected.filter(k => !visibleKeys.includes(k)) : [...new Set([...selected, ...visibleKeys])])}
-                    className="w-4 h-4 accent-[#4EBEE3]" />
+                  <Checkbox label="Select all" checked={allChecked}
+                    indeterminate={!allChecked && visibleKeys.some(k => selected.includes(k))}
+                    onChange={() => setSelected(allChecked ? selected.filter(k => !visibleKeys.includes(k)) : [...new Set([...selected, ...visibleKeys])])} />
                 </th>
               )}
               {columns.map(c => (
@@ -286,9 +301,8 @@ export function DataTable<T>({ rows, columns, rowKey, search, toolbar, bulk, sel
                   className={cx('hover:bg-[#F8FAFC]', onRowClick && 'cursor-pointer')}>
                   {selectable && (
                     <td className="px-4 py-2.5" onClick={e => e.stopPropagation()}>
-                      <input type="checkbox" aria-label="Select row" checked={selected.includes(k)}
-                        onChange={() => setSelected(s => (s.includes(k) ? s.filter(x => x !== k) : [...s, k]))}
-                        className="w-4 h-4 accent-[#4EBEE3]" />
+                      <Checkbox label="Select row" checked={selected.includes(k)}
+                        onChange={() => setSelected(s => (s.includes(k) ? s.filter(x => x !== k) : [...s, k]))} />
                     </td>
                   )}
                   {columns.map(c => <td key={c.key} className={cx('px-4 py-2.5 align-middle', c.className)}>{c.render(r)}</td>)}

@@ -238,7 +238,7 @@ function InventoryPicker({ db, orgId, onClose }: { db: AdminDb; orgId: string; o
             {visible.map(d => (
               <li key={d.id}>
                 <label className="flex items-center gap-3 py-2 text-[13px] cursor-pointer">
-                  <input type="checkbox" className="w-4 h-4 accent-[#4EBEE3]" checked={sel.includes(d.id)}
+                  <input type="checkbox" className="admin-check" checked={sel.includes(d.id)}
                     onChange={() => setSel(s => (s.includes(d.id) ? s.filter(x => x !== d.id) : [...s, d.id]))} />
                   <span className="font-medium font-mono text-[#16274D]">{d.serial}</span>
                   <span className="text-[#6B7280]">{d.typeKnown === false ? 'Waiting for app' : DEVICE_TYPE_LABEL[d.type]}</span>

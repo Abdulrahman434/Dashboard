@@ -10,7 +10,7 @@ import { useAdminDb, mutate, uid, orgName, can } from '../store/adminStore';
 import { setRegistryStatus, useRegistry, type RegistryDevice } from '../lib/deviceLink';
 import type { AdminDb, Device, DeviceType, Product } from '../store/types';
 import {
-  PageHeader, PageBody, Btn, IconBtn, DataTable, StatusBadge, FilterSelect, FormDrawer, ConfirmDialog, Modal, EmptyState,
+  PageHeader, PageBody, Btn, IconBtn, DataTable, StatusBadge, FilterSelect, FormDrawer, ConfirmDialog, Modal, EmptyState, Checkbox,
   inputCls, fmtAgo, fmtDate, DEVICE_TYPE_LABEL, type Column, type FormField,
 } from '../ui';
 
@@ -63,7 +63,8 @@ export default function DevicesPage() {
   const reported = useMemo(() => {
     const known = new Set(db.devices.map(d => d.serial.toLowerCase()));
     const orgIds = new Set(db.organizations.map(o => o.id));
-    return registry.filter(r => r.status !== 'ignored' && !known.has(r.serial.toLowerCase())).map((r): Device => ({
+    // Web visitors (browser tests) and test rows are not devices.
+    return registry.filter(r => r.status !== 'ignored' && r.info.app !== 'browser-test' && !/^CT-TEST-/i.test(r.serial) && !known.has(r.serial.toLowerCase())).map((r): Device => ({
       id: `reg-${r.serial}`, deviceId: r.serial, serial: r.serial, type: 'bedside', model: [r.info.manufacturer, r.info.model].filter(Boolean).join(' '),
       androidVersion: '', careinnVersion: r.info.appVersion || r.info.uiVersion || '', ip: r.info.ip ?? '',
       orgId: r.site && orgIds.has(r.site) ? r.site : null, registered: false,
@@ -112,9 +113,7 @@ export default function DevicesPage() {
     { key: 'org', header: 'Organization', sort: d => orgName(db, d.orgId), render: d => d.orgId ? orgName(db, d.orgId) : <span className="text-[#6B7280]">Unassigned</span> },
     { key: 'reg', header: 'Registered', sort: d => (d.orgId && d.registered ? 1 : 0), render: d => (
       <span onClick={e => e.stopPropagation()} className="flex">
-        <input type="checkbox" aria-label={`Register ${d.deviceId}`} checked={!!(d.orgId && d.registered)}
-          onChange={e => setRegistered(d, e.target.checked)}
-          className="w-[18px] h-[18px] accent-[#4EBEE3] cursor-pointer" />
+        <Checkbox label={`Register ${d.deviceId}`} checked={!!(d.orgId && d.registered)} onChange={v => setRegistered(d, v)} />
       </span>) },
     { key: 'conn', header: 'Connectivity', sort: d => d.lastSeen ?? '', render: d => (
       <div><StatusBadge tone={d.online ? 'green' : 'red'} dot>{d.online ? 'Online' : 'Offline'}</StatusBadge><div className="text-[11px] text-[#6B7280] mt-0.5">{fmtAgo(d.lastSeen)}</div></div>) },
