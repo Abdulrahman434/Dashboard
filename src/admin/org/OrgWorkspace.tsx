@@ -26,7 +26,7 @@ type TabRender = (org: Organization, db: AdminDb) => ReactNode;
 const SECTIONS: { id: string; label: string; render: TabRender }[] = [
   { id: 'overview', label: 'Overview', render: (o, d) => <OverviewTab org={o} db={d} /> },
   { id: 'subscription', label: 'Subscription', render: (o, d) => <SubscriptionTab org={o} db={d} /> },
-  { id: 'versions', label: 'Asset Version', render: (o, d) => <VersionsTab org={o} db={d} /> },
+  { id: 'versions', label: 'App Version', render: (o, d) => <VersionsTab org={o} db={d} /> },
   { id: 'devices', label: 'Devices', render: (o, d) => <DevicesTab org={o} db={d} /> },
   { id: 'services', label: 'Services', render: (o, d) => <ServicesTab org={o} db={d} /> },
   { id: 'channels', label: 'Channels', render: (o, d) => <ChannelsTab org={o} db={d} /> },

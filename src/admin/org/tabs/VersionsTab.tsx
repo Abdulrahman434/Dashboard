@@ -42,7 +42,7 @@ export function VersionSummaryList({ db, orgId }: { db: AdminDb; orgId: string }
             <div className="text-[#6B7280]">{r.versions.map(v => `${v.version} (${v.devices.length})`).join(' · ')}</div>
           </div>
           <div className="text-end">
-            <div className="text-[12px] text-[#6B7280]">Latest stable {r.latest ?? '—'}</div>
+            <div className="text-[12px] text-[#6B7280]">Latest {r.latest ?? '—'}</div>
             {r.outdated.length
               ? <StatusBadge tone="amber">{r.outdated.length} need update</StatusBadge>
               : <StatusBadge tone="green">Up to date</StatusBadge>}
@@ -67,9 +67,6 @@ export default function VersionsTab({ org, db }: OrgTabProps) {
 
   return (
     <>
-      <InfoBanner title="Versions as last reported by each device">
-        Licensing is managed separately in Subscription. Latest stable comes from the Service Manager (CareInn for bedside, TV and signage; Nurse Station for nurse stations).
-      </InfoBanner>
       <div className="flex flex-wrap items-center justify-end gap-3">
         <div className="flex items-center gap-3">
           {lastRequest && (
@@ -85,7 +82,7 @@ export default function VersionsTab({ org, db }: OrgTabProps) {
         <Card key={r.type} pad={false} title={DEVICE_TYPE_LABEL[r.type]}
           actions={
             <div className="flex items-center gap-2 text-[12px]">
-              <span className="text-[#6B7280]">Latest stable: <b className="text-[#16274D]">{r.latest ?? 'none published'}</b></span>
+              <span className="text-[#6B7280]">Latest: <b className="text-[#16274D]">{r.latest ?? 'none published'}</b></span>
               {r.outdated.length > 0
                 ? <button onClick={() => setOpen({ title: `${DEVICE_TYPE_LABEL[r.type]} — needing update`, devices: r.outdated })}>
                     <StatusBadge tone="amber">{r.outdated.length} need update</StatusBadge>
@@ -110,10 +107,10 @@ export default function VersionsTab({ org, db }: OrgTabProps) {
                     <td className="px-5 py-2.5 font-medium">{v.version}</td>
                     <td className="px-5 py-2.5">{v.devices.length}</td>
                     <td className="px-5 py-2.5">
-                      {!r.latest ? <StatusBadge tone="gray">No stable reference</StatusBadge>
+                      {!r.latest ? <StatusBadge tone="gray">No reference</StatusBadge>
                         : cmp < 0 ? <StatusBadge tone="amber">Needs update</StatusBadge>
-                        : cmp === 0 ? <StatusBadge tone="green">Latest stable</StatusBadge>
-                        : <StatusBadge tone="blue">Newer than stable</StatusBadge>}
+                        : cmp === 0 ? <StatusBadge tone="green">Latest</StatusBadge>
+                        : <StatusBadge tone="blue">Newer than latest</StatusBadge>}
                     </td>
                   </tr>
                 );

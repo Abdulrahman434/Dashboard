@@ -17,7 +17,7 @@ export default function OverviewTab({ org, db }: OrgTabProps) {
         <Kpi label="Earliest expiry" value={<span className="text-[18px]">{fmtDate(s.expiry)}</span>} onClick={() => go('subscription')} />
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <Card title="Asset Version" actions={<Btn variant="ghost" className="h-[30px] text-[12px]" onClick={() => go('versions')}>Open</Btn>}>
+        <Card title="App Version" actions={<Btn variant="ghost" className="h-[30px] text-[12px]" onClick={() => go('versions')}>Open</Btn>}>
           <VersionSummaryList db={db} orgId={org.id} />
         </Card>
         <Card title="Subscription" pad={false} actions={<Btn variant="ghost" className="h-[30px] text-[12px]" onClick={() => go('subscription')}>Open</Btn>}>

@@ -33,13 +33,13 @@ export function SubscriptionTable({ db, orgId, onEdit, compact }: { db: AdminDb;
         <thead className="bg-[#F8FAFC] border-b border-gray-200 text-[#16274D]">
           <tr>
             <th className="px-4 py-2.5 text-start font-semibold">Product</th>
-            <th className="px-4 py-2.5 text-start font-semibold">Status</th>
+            {!compact && <th className="px-4 py-2.5 text-start font-semibold">Status</th>}
             <th className="px-4 py-2.5 text-start font-semibold">Licensed</th>
             <th className="px-4 py-2.5 text-start font-semibold">Registered</th>
-            <th className="px-4 py-2.5 text-start font-semibold">Available</th>
+            {!compact && <th className="px-4 py-2.5 text-start font-semibold">Available</th>}
             {!compact && <th className="px-4 py-2.5 text-start font-semibold">Start</th>}
             <th className="px-4 py-2.5 text-start font-semibold">Expiry</th>
-            <th className="px-4 py-2.5 text-start font-semibold">Usage</th>
+            {!compact && <th className="px-4 py-2.5 text-start font-semibold">Usage</th>}
             {onEdit && <th className="px-4 py-2.5" />}
           </tr>
         </thead>
@@ -49,18 +49,18 @@ export function SubscriptionTable({ db, orgId, onEdit, compact }: { db: AdminDb;
             return (
               <tr key={r.type}>
                 <td className="px-4 py-2.5 font-medium">{DEVICE_TYPE_LABEL[r.type]}</td>
-                <td className="px-4 py-2.5"><SubStatusBadge status={subscriptionStatus(r.sub?.expiryDate ?? null)} /></td>
+                {!compact && <td className="px-4 py-2.5"><SubStatusBadge status={subscriptionStatus(r.sub?.expiryDate ?? null)} /></td>}
                 <td className="px-4 py-2.5">{r.sub ? r.licensed.toLocaleString() : '—'}</td>
                 <td className="px-4 py-2.5">{r.registered.toLocaleString()}</td>
-                <td className={`px-4 py-2.5 ${r.available < 0 ? 'text-red-600 font-medium' : ''}`}>
+                {!compact && <td className={`px-4 py-2.5 ${r.available < 0 ? 'text-red-600 font-medium' : ''}`}>
                   {r.sub ? (r.available < 0 ? `Over by ${Math.abs(r.available)}` : r.available.toLocaleString()) : '—'}
-                </td>
+                </td>}
                 {!compact && <td className="px-4 py-2.5">{fmtDate(r.sub?.startDate)}</td>}
                 <td className="px-4 py-2.5">
                   {fmtDate(r.sub?.expiryDate)}
                   {days !== null && <div className="text-[11px] text-[#6B7280]">{days < 0 ? `${Math.abs(days)} days ago` : `in ${days} days`}</div>}
                 </td>
-                <td className="px-4 py-2.5">{r.sub ? <Meter value={r.registered} max={r.licensed} /> : '—'}</td>
+                {!compact && <td className="px-4 py-2.5">{r.sub ? <Meter value={r.registered} max={r.licensed} /> : '—'}</td>}
                 {onEdit && (
                   <td className="px-4 py-2.5 text-end">
                     {r.sub
