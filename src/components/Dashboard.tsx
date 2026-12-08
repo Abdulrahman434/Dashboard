@@ -12,6 +12,7 @@ import LocationPage from './LocationPage';
 import TerminalTourGuidePage from './TerminalTourGuidePage';
 import WallpaperPage from './WallpaperPage';
 import WelcomeNotePage from './WelcomeNotePage';
+import MomentsPage from './moments/MomentsPage';
 import NewsFeedPage from './NewsFeedPage';
 import NotificationsPage from './NotificationsPage';
 import NotificationsPageCalendar from './NotificationsPageCalendar';
@@ -204,6 +205,8 @@ export default function Dashboard({ onLogout }: DashboardProps) {
         return <WallpaperPage />;
       case 'greeting-message':
         return <WelcomeNotePage />;
+      case 'moments':
+        return <MomentsPage />;
       case 'news-feed':
         return <NewsFeedPage />;
       case 'alerts':

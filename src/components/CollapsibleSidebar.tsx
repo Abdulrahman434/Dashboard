@@ -91,7 +91,7 @@ import {
   GitBranch,
   Package
 } from 'lucide-react';
-import { Fingerprint } from 'lucide-react';
+import { Fingerprint, Sparkles } from 'lucide-react';
 import imgCareInnLogo from "figma:asset/1527704e7ade377192f897bbb5d87c3293623da3.png";
 import { useNurseStations } from '../hooks/useNurseStations';
 import { useCareSuiteTeams } from '../hooks/useCareSuite';
@@ -145,6 +145,7 @@ const navigationItems: MenuItem[] = [
     subItems: [
       { id: 'wallpaper-library', label: 'Wallpaper', icon: Image },
       { id: 'greeting-message', label: 'Welcome Note', icon: MessageCircle },
+      { id: 'moments', label: 'Moments', icon: Sparkles },
       { id: 'news-feed', label: 'News Feed', icon: Rss },
       { id: 'alerts', label: 'Notifications', icon: Bell },
       { id: 'accreditation', label: 'Accreditation', icon: Award },
