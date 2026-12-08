@@ -62,7 +62,7 @@ export default function DocsPage() {
                 ['Central', 'Performance Indicator', 'Fleet, license and content totals across organizations.'],
                 ['Central', 'Sites', 'Create organizations and open their workspaces.'],
                 ['Central', 'Device Inventory', 'All terminals, registration, organization assignment.'],
-                ['Central', 'Asset Manager / Asset Builder', 'Global apps, APKs, PDFs and web links, and the default category layout.'],
+                ['Central', 'Asset Manager', 'Global apps, APKs, PDFs and web links, and the categories each is active in.'],
                 ['Central', 'Channels, Templates & Themes, Third-Party Services', 'Global catalogs that organizations are assigned from.'],
                 ['Central', 'Service Manager / CareInn Installer', 'Software versions and deployments to devices.'],
                 ['Central', 'On-Premise Services, Control Panel', 'Servers, global configuration defaults and portal controls.'],

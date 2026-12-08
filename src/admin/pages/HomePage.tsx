@@ -6,7 +6,6 @@ import { navigate } from '../router';
 import performance from '../assets/home/performance.png';
 import assetsHub from '../assets/home/assets-hub.png';
 import assetManager from '../assets/home/asset-manager.png';
-import assetBuilder from '../assets/home/asset-builder.png';
 import channels from '../assets/home/channels.png';
 import sites from '../assets/home/sites.png';
 import controlPanel from '../assets/home/control-panel.png';
@@ -25,7 +24,6 @@ const ROWS: Tile[][] = [
     { id: 'performance', en: 'Performance Indicator', ar: 'مؤشرات الأداء', img: performance },
     { id: 'assets-hub', en: 'Assets', ar: 'الأصول', img: assetsHub },
     { id: 'assets', en: 'Asset Manager', ar: 'مدير الأصول', img: assetManager },
-    { id: 'assets/builder', en: 'Asset Builder', ar: 'منشئ الخدمات', img: assetBuilder },
     { id: 'channels', en: 'Channels', ar: 'القنوات', img: channels },
   ],
   [
