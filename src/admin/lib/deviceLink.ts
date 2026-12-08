@@ -18,7 +18,7 @@ export const deviceLinkConfigured = !!(URL_ && KEY);
 let client: SupabaseClient | null = null;
 const sb = () => (client ??= createClient(URL_!, KEY!));
 
-export interface DeviceState { serial: string; app?: string; version?: string; volume?: number; brightness?: number; ip?: string; mode?: string; at: string }
+export interface DeviceState { serial: string; app?: string; version?: string; volume?: number; brightness?: number; ip?: string; mode?: string; at: string; /** Site channel the device is connected on. */ site?: string }
 export interface CommandResult { id: string; serial: string; ok: boolean; data?: string; error?: string }
 export type CommandType = 'screenshot' | 'refresh' | 'restart-app' | 'clear-cache' | 'reboot' | 'set-volume' | 'set-brightness' | 'open-url' | 'open-app' | 'go-home' | 'live-start' | 'live-stop';
 
@@ -124,6 +124,13 @@ export async function setRegistryStatus(serial: string, status: RegistryDevice['
   return r.ok;
 }
 
+/** Point a reported device at another site in the shared registry. */
+export async function setRegistrySite(serial: string, siteId: string | null): Promise<boolean> {
+  if (!deviceLinkConfigured) return false;
+  const r = await rest(`devices?serial=eq.${encodeURIComponent(serial)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ site: siteId }) });
+  return r.ok;
+}
+
 /** Re-reads the registry every 20 s. */
 export function useRegistry(site: string) {
   const [rows, setRows] = useState<RegistryDevice[]>([]);
@@ -188,7 +195,7 @@ export function useLiveAcross(orgIds: string[]) {
     const sites = orgIds.map(site);
     const read = () => {
       const next: Record<string, DeviceState> = {};
-      sites.forEach(s => Object.values(s.ch.presenceState<DeviceState>()).flat().forEach(p => { next[p.serial] = p; }));
+      sites.forEach((s, i) => Object.values(s.ch.presenceState<DeviceState>()).flat().forEach(p => { next[p.serial] = { ...p, site: orgIds[i] }; }));
       setMap(next);
     };
     sites.forEach(s => s.presence.add(read)); read();

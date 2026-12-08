@@ -4,7 +4,7 @@ import { DataTable, FilterSelect, IconBtn, StatusBadge, fmtAgo, type Column } fr
 import type { Device } from '../../../store/types';
 import { orgDevices, type OrgTabProps } from '../../shared';
 import RemoteControl from './RemoteControl';
-import { useLiveDevices, useRegistry } from '../../../lib/deviceLink';
+import { useLiveAcross, useRegistry } from '../../../lib/deviceLink';
 
 const connection = (d: Device) => (d.online ? 'online' : d.lastSeen ? 'offline' : 'never');
 
@@ -27,11 +27,14 @@ export default function LiveAssets({ org, db }: OrgTabProps) {
   }, []);
 
   // POC: devices connected to the live channel override the stored online / last-seen values.
-  const live = useLiveDevices(org.id);
+  // A device moved in the inventory may still connect on its old site's channel, so listen on every site.
+  const live = useLiveAcross(db.organizations.map(o => o.id));
   // Registered terminals only: this site's devices, plus ones registered from another browser.
-  const { rows: registry } = useRegistry(org.id);
+  // The inventory assignment wins over the site the device reported.
+  const { rows: registry } = useRegistry('*');
+  const inInventory = new Set(db.devices.map(d => d.serial.toLowerCase()));
   const stored = orgDevices(db, org.id).filter(d => d.registered);
-  const fromRegistry: Device[] = registry.filter(r => r.status === 'registered' && !stored.some(d => d.serial === r.serial)).map(r => ({
+  const fromRegistry: Device[] = registry.filter(r => r.site === org.id && r.status === 'registered' && !inInventory.has(r.serial.toLowerCase())).map(r => ({
     id: `reg-${r.serial}`, deviceId: r.serial, serial: r.serial, type: 'bedside', model: r.info.model || '', androidVersion: '',
     careinnVersion: r.info.uiVersion || '', ip: r.info.ip || '', orgId: org.id, registered: true, online: false,
     proxyRegistered: false, lastSeen: r.last_seen, building: '', floor: '', room: '', bed: '',
@@ -64,7 +67,7 @@ export default function LiveAssets({ org, db }: OrgTabProps) {
               options={[{ value: 'online', label: 'Online' }, { value: 'offline', label: 'Offline' }, { value: 'never', label: 'Never connected' }]} />
           </>
         } />
-      {control && <RemoteControl device={devices.find(x => x.id === control.id) ?? control} live={live[control.serial]} orgId={org.id} onClose={() => setControl(null)} />}
+      {control && <RemoteControl device={devices.find(x => x.id === control.id) ?? control} live={live[control.serial]} orgId={live[control.serial]?.site ?? org.id} onClose={() => setControl(null)} />}
     </>
   );
 }

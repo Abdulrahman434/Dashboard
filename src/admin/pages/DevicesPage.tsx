@@ -7,7 +7,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { MonitorSmartphone, Plus, ArrowLeftRight, Trash2, Info } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import { useAdminDb, mutate, uid, orgName, can } from '../store/adminStore';
-import { setRegistryStatus, useLiveAcross, useRegistry } from '../lib/deviceLink';
+import { setRegistrySite, setRegistryStatus, useLiveAcross, useRegistry } from '../lib/deviceLink';
 import type { AdminDb, Device, DeviceType, Product } from '../store/types';
 import {
   PageHeader, PageBody, Btn, IconBtn, DataTable, StatusBadge, FilterSelect, FormDrawer, ConfirmDialog, Modal, EmptyState, Checkbox,
@@ -100,6 +100,7 @@ export default function DevicesPage() {
       else { const x = draft.devices.find(y => y.id === d.id); if (x) { x.orgId = orgId; x.groupIds = []; if (!orgId) x.registered = false; } }
     });
     if (!ok) return toast.error('You do not have permission to change the site');
+    setRegistrySite(d.serial, orgId).then(reload);
     toast.success(`${d.deviceId} moved to ${orgName(db, orgId)}`);
   };
 
