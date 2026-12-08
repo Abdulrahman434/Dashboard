@@ -7,7 +7,7 @@ import { useState, type ReactNode } from 'react';
 import {
   Gauge, Building2, MonitorSmartphone, Package, LayoutGrid, Tv, Palette, Plug,
   Rocket, Server, SlidersHorizontal, ScrollText, BookOpen, ChevronLeft, ChevronRight, LogOut, Languages,
-  ArrowLeftRight, Home, ShoppingBag,
+  ArrowLeftRight, Home, ShoppingBag, Globe2,
 } from 'lucide-react';
 import { navigate, useAdminPath } from './router';
 import { cx } from './ui';
@@ -26,6 +26,7 @@ import InstallerPage from './pages/InstallerPage';
 import InfrastructurePage from './pages/InfrastructurePage';
 import ControlPanelPage from './pages/ControlPanelPage';
 import LogsPage from './pages/LogsPage';
+import VisitorsPage from './pages/VisitorsPage';
 import DocsPage from './pages/DocsPage';
 import OrgWorkspace from './org/OrgWorkspace';
 import logo from 'figma:asset/1527704e7ade377192f897bbb5d87c3293623da3.png';
@@ -62,6 +63,7 @@ const NAV: NavGroup[] = [
   ] },
   { en: 'Monitoring & Logs', ar: 'المراقبة والسجلات', items: [
     { id: 'logs', en: 'Logs Manager', ar: 'مدير السجلات', icon: ScrollText, render: () => <LogsPage /> },
+    { id: 'visitors', en: 'Web Visitors', ar: 'زوار الويب', icon: Globe2, render: () => <VisitorsPage /> },
   ] },
   { en: 'Documentation', ar: 'التوثيق', items: [
     { id: 'docs', en: 'CareInn Documentation', ar: 'توثيق كير إن', icon: BookOpen, render: () => <DocsPage /> },

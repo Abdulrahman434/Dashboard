@@ -44,3 +44,12 @@
 
 ## Next step after the POC
 Add the same `connectDevice` handler to the Android kiosk app, so a real terminal joins the channel through its WebView bridge.
+
+## Update — device registry and web visitors
+- **Tables:** `docs/supabase-poc.sql` (already run on the careinn-device-poc project) creates `devices` and `visits` and the `visit_summary()` function.
+- **Only the APK reports.** The bedside app (CT repo, `src/app/lib/remoteLink.ts`) starts the link only inside the CareInn APK. For a browser test, open it with `?remote-test=<serial>`.
+- **Detected devices.** On connect, each APK device upserts its serial, model, manufacturer, IP, app and UI version into `devices` with status `detected`. **Register Assets** lists these under "Detected devices" with **Register** and **Ignore**.
+- **Web visitors.** The bedside app (`src/app/lib/visitLog.ts`) logs one row per browser session: country, city and network from ipwho.is, plus IP, browser and page. It never logs on localhost unless `?visit-test` is added.
+  - The admin page **Monitoring & Logs → Web Visitors** shows visitors, visits, countries, visits per day, and a list by country, city and network.
+  - IPs are not shown in the portal. Open them in Supabase → Table editor → `visits`.
+- **Privacy:** visitor IPs are personal data. Add a short privacy notice to the public site before going live.

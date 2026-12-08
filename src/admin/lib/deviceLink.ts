@@ -91,3 +91,58 @@ export function connectDevice(orgId: string, state: () => DeviceState, run: (typ
   const beat = setInterval(() => ch.track({ ...state(), at: new Date().toISOString() }), 15_000);
   return () => { clearInterval(beat); ch.unsubscribe(); };
 }
+
+/* ─── Shared registry (Supabase "devices" table) and visitor totals ─── */
+
+export interface RegistryDevice {
+  serial: string; site: string | null; status: 'detected' | 'registered' | 'ignored';
+  info: { model?: string; manufacturer?: string; androidId?: string; ip?: string; app?: string; appVersion?: string; uiVersion?: string; screen?: string; language?: string };
+  first_seen: string; last_seen: string;
+}
+
+const rest = (path: string, init: RequestInit = {}) => fetch(`${URL_}/rest/v1/${path}`, {
+  ...init,
+  headers: { apikey: KEY!, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) },
+});
+
+/** Devices that reported from the APK for this site, newest first. */
+export async function fetchRegistry(site: string): Promise<RegistryDevice[]> {
+  if (!deviceLinkConfigured) return [];
+  const r = await rest(`devices?site=eq.${encodeURIComponent(site)}&order=last_seen.desc`);
+  return r.ok ? r.json() : [];
+}
+
+/** Mark a reported device registered / ignored in the shared registry (no-op if it never reported). */
+export async function setRegistryStatus(serial: string, status: RegistryDevice['status']): Promise<boolean> {
+  if (!deviceLinkConfigured) return false;
+  const r = await rest(`devices?serial=eq.${encodeURIComponent(serial)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ status }) });
+  return r.ok;
+}
+
+/** Re-reads the registry every 20 s. */
+export function useRegistry(site: string) {
+  const [rows, setRows] = useState<RegistryDevice[]>([]);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!deviceLinkConfigured) return;
+    let alive = true;
+    const load = () => fetchRegistry(site).then(r => { if (alive) setRows(r); }).catch(() => {});
+    load();
+    const t = setInterval(load, 20_000);
+    return () => { alive = false; clearInterval(t); };
+  }, [site, tick]);
+  return { rows, reload: () => setTick(n => n + 1) };
+}
+
+export interface VisitSummary {
+  total: number; visitors: number;
+  places: { country: string; city: string; network: string; visits: number; visitors: number; last_visit: string }[];
+  by_day: { day: string; visits: number }[];
+}
+
+/** Visitor totals for the last `days` days (aggregates only — no IPs reach the portal). */
+export async function fetchVisitSummary(days = 30): Promise<VisitSummary | null> {
+  if (!deviceLinkConfigured) return null;
+  const r = await rest('rpc/visit_summary', { method: 'POST', body: JSON.stringify({ days }) });
+  return r.ok ? r.json() : null;
+}

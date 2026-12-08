@@ -8,6 +8,8 @@ import {
 } from '../../../ui';
 import type { AdminDb, Device, DeviceType } from '../../../store/types';
 import { DEVICE_TYPES, orgDevices, orgGroups, type OrgTabProps } from '../../shared';
+import { setRegistryStatus } from '../../../lib/deviceLink';
+import DetectedDevices from './DetectedDevices';
 
 interface LocForm { building: string; floor: string; room: string; bed: string; groupIds: string[] }
 interface NewForm { serial: string }
@@ -118,6 +120,7 @@ export default function RegisterAssets({ org, db }: OrgTabProps) {
 
   return (
     <>
+      <DetectedDevices org={org} db={db} />
       <DataTable rows={rows} columns={columns} rowKey={d => d.id} selectable itemLabel="devices"
         search={d => `${d.serial} ${d.room} ${d.ip}`}
         emptyTitle={devices.length ? 'No devices match the filters' : 'No devices in this organization'}
@@ -183,6 +186,7 @@ export default function RegisterAssets({ org, db }: OrgTabProps) {
               });
             });
             if (!ok) return toast.error('You do not have permission to manage devices.');
+            setRegistryStatus(serial, 'registered'); // if it already reported from the APK
             toast.success(`${serial} registered — its type is set when it connects`);
             setCreating(false);
           }}
