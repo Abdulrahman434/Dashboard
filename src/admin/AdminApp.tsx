@@ -76,7 +76,7 @@ function Legacy({ children }: { children: ReactNode }) {
 const LANG_KEY = 'careinn_admin_lang';
 
 export default function AdminApp({ onLogout }: { onLogout: () => void }) {
-  useAdminDb(); // re-render on role/session change
+  const db = useAdminDb(); // re-render on role/session change
   const seg = useAdminPath();
   const [collapsed, setCollapsed] = useState(false);
   const [lang, setLang] = useState<Lang>(() => (localStorage.getItem(LANG_KEY) === 'ar' ? 'ar' : 'en'));
@@ -153,7 +153,7 @@ export default function AdminApp({ onLogout }: { onLogout: () => void }) {
               <>
                 <button onClick={() => navigate('/admin/organizations')} className="hover:text-[#4EBEE3]">{isRTL ? 'المواقع' : 'Sites'}</button>
                 <span>/</span>
-                <span className="text-[#16274D] font-medium">{isRTL ? 'مساحة الجهة' : 'Organization workspace'}</span>
+                <span className="text-[#16274D] font-medium">{db.organizations.find(o => o.id === seg[1])?.name ?? (isRTL ? 'مساحة الجهة' : 'Organization workspace')}</span>
               </>
             ) : (
               <span className="text-[#16274D] font-medium">{isRTL ? active.ar : active.en}</span>
