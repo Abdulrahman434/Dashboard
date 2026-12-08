@@ -31,7 +31,7 @@ export default function LiveAssets({ org, db }: OrgTabProps) {
   // POC: devices connected to the live channel override the stored online / last-seen values.
   const live = useLiveDevices(org.id);
   // Registered terminals only: this site's devices, plus ones registered from another browser.
-  const registry = useRegistry(org.id);
+  const { rows: registry } = useRegistry(org.id);
   const stored = orgDevices(db, org.id).filter(d => d.registered);
   const fromRegistry: Device[] = registry.filter(r => r.status === 'registered' && !stored.some(d => d.serial === r.serial)).map(r => ({
     id: `reg-${r.serial}`, deviceId: r.serial, serial: r.serial, type: 'bedside', model: r.info.model || '', androidVersion: '',

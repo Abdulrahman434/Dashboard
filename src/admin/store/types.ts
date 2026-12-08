@@ -305,4 +305,8 @@ export interface AdminDb {
   groups: Group[];
   users: PortalUser[];
   audit: AuditLog[];
+  /** Per-organization on/off switches (services, allowed stream types), keyed like 'service:games'. */
+  orgToggles: OrgToggle[];
 }
+
+export interface OrgToggle { orgId: ID; key: string; active: boolean }
