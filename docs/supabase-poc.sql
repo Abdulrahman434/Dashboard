@@ -59,3 +59,18 @@ grant execute on function public.visit_summary(int) to anon;
 -- The project was created without automatic API grants, so grant table access explicitly.
 grant select, insert, update on public.devices to anon;
 grant insert on public.visits to anon;
+
+-- Moments: what each site's screens show, published by the dashboard (one row per site).
+create table if not exists public.moments_published (
+  site text primary key,
+  payload jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.moments_published enable row level security;
+drop policy if exists "poc moments read" on public.moments_published;
+drop policy if exists "poc moments insert" on public.moments_published;
+drop policy if exists "poc moments update" on public.moments_published;
+create policy "poc moments read" on public.moments_published for select to anon using (true);
+create policy "poc moments insert" on public.moments_published for insert to anon with check (true);
+create policy "poc moments update" on public.moments_published for update to anon using (true) with check (true);
+grant select, insert, update on public.moments_published to anon;

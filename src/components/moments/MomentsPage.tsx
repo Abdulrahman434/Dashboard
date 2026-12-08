@@ -17,6 +17,7 @@ import { CTA_TARGETS, DAYS, PLATFORMS, PRIORITIES, WARDS, platformLabel, sampleC
 import { Chips, Field, ImageField, PreviewPanel, Section, Segmented, Select, Tokens, TriInput, cx, inputCls, useBrand } from '../../moments/fields';
 import { simContext, simulate, type SimState } from '../../moments/resolve';
 import { availableTypes, currentHospitalId, currentUser, newMoment, settingsFor, uid, updateMoments, useMomentsDb } from '../../moments/store';
+import { usePublishState } from '../../moments/publish';
 import type { CardType, Lang, Moment, MomentSettings, Platform, Priority, Tri } from '../../moments/types';
 
 const thLeft = "py-3 px-4 text-left text-[12px] font-semibold text-[#16274D] font-['Poppins',sans-serif]";
@@ -109,6 +110,7 @@ export default function MomentsPage() {
   const types = availableTypes(db, hospital);
   const auto = types.filter(t => t.category === 'automatic');
   const sched = db.moments.filter(m => m.hospital_id === hospital && types.some(t => t.id === m.card_type_id && t.category === 'scheduled'));
+  const pub = usePublishState();
   const autoOn = auto.filter(t => db.moments.some(m => m.hospital_id === hospital && m.card_type_id === t.id && m.active)).length;
 
   const switchTab = (v: string) => { setTab(v); setSelected([]); };
@@ -135,7 +137,9 @@ export default function MomentsPage() {
           <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-[#4EBEE3]/10 shrink-0"><Sparkles size={20} className="text-[#4EBEE3]" strokeWidth={2} /></div>
           <div className="flex-1">
             <h1 className="text-[24px] font-semibold text-[#16274D]">Moments</h1>
-            <p className="text-[14px] text-[#6B7280]">{autoOn} of {auto.length} automatic on · {sched.length} scheduled</p>
+            <p className="text-[14px] text-[#6B7280]">{autoOn} of {auto.length} automatic on · {sched.length} scheduled
+              {pub.error ? <span className="text-[#b9770b]"> · Screens not updated: {pub.error}</span>
+                : pub.at ? <span> · Screens updated {new Date(pub.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span> : null}</p>
           </div>
           <div className="flex items-center gap-2 flex-wrap justify-end">
             {selected.length > 0 && (tab === 'automatic' || tab === 'scheduled') && (

@@ -8,6 +8,7 @@ import corridor from '../assets/login-corridor.jpg';
 import room from './img/patient-room.png';
 import lunch from './img/lunch.webp';
 import { tri } from './catalog';
+import { schedulePublish } from './publish';
 import type { CardType, HospitalIntegration, Moment, MomentSettings, MomentsDb } from './types';
 
 const KEYS = {
@@ -184,9 +185,12 @@ function save(prev: MomentsDb) {
     try { localStorage.setItem(KEYS[k], JSON.stringify(db[k])); } catch { /* quota — keep in memory */ }
   });
   listeners.forEach(l => l());
+  schedulePublish(db);
 }
 
 if (typeof window !== 'undefined') {
+  // Screens get the current moments once per session too, not only after an edit.
+  schedulePublish(db);
   // The admin portal and the hospital dashboard are often open side by side.
   window.addEventListener('storage', e => {
     if (e.key && (Object.values(KEYS) as string[]).includes(e.key)) { db = load(); listeners.forEach(l => l()); }
