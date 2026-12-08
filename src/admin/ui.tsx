@@ -348,7 +348,7 @@ export interface FormField<T> {
   disabled?: boolean;
 }
 
-/** Side drawer with a simple form. Validates required fields before calling onSave. */
+/** Centered popup with a simple form (no side drawers in this project). Validates required fields before calling onSave. */
 export function FormDrawer<T extends Record<string, any>>({ title, initial, fields, onSave, onClose, validate, saveLabel = 'Save', extra }: {
   title: string;
   initial: T;
@@ -373,8 +373,8 @@ export function FormDrawer<T extends Record<string, any>>({ title, initial, fiel
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
-      <aside role="dialog" aria-label={title} className="w-full max-w-md h-full bg-white shadow-2xl flex flex-col font-['Poppins',sans-serif]" onClick={e => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
+      <div role="dialog" aria-label={title} className="w-full max-w-lg max-h-[90vh] bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden font-['Poppins',sans-serif]" onClick={e => e.stopPropagation()}>
         <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
           <h3 className="text-[18px] font-semibold text-[#16274D]">{title}</h3>
           <button onClick={onClose} aria-label="Close" className="p-1.5 hover:bg-gray-100 rounded-lg"><X size={18} className="text-gray-600" /></button>
@@ -427,7 +427,7 @@ export function FormDrawer<T extends Record<string, any>>({ title, initial, fiel
           <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
           <Btn onClick={submit}>{saveLabel}</Btn>
         </div>
-      </aside>
+      </div>
     </div>
   );
 }

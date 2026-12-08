@@ -3,13 +3,13 @@
  * onboarding steps). Secrets are never kept in the browser — only `hasSecret`.
  */
 import { useState } from 'react';
-import { Plug, Plus, Pencil, Trash2, Activity, Loader2 } from 'lucide-react';
+import { Plug, Plus, Pencil, Trash2, Activity, Loader2, CheckCircle2, XCircle, Copy } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import PillTabs from '../../components/PillTabs';
 import { mutate, uid, useAdminDb, can } from '../store/adminStore';
 import type { ThirdPartyService } from '../store/types';
 import {
-  Btn, ConfirmDialog, DataTable, FormDrawer, IconBtn, InfoBanner, PageBody, PageHeader, StatusBadge, Toggle, fmtAgo,
+  Btn, ConfirmDialog, DataTable, FormDrawer, IconBtn, Modal, PageBody, PageHeader, StatusBadge, fmtAgo,
   type Column, type FormField,
 } from '../ui';
 import { isHttpUrl, plural, probeUrl } from './content/shared';
@@ -39,6 +39,7 @@ function ServicesTab({ adding, onAddDone }: { adding: boolean; onAddDone: () => 
   const [editing, setEditing] = useState<ThirdPartyService | null>(null);
   const [deleting, setDeleting] = useState<ThirdPartyService | null>(null);
   const [testing, setTesting] = useState<string[]>([]);
+  const [report, setReport] = useState<Report | null>(null);
   const deny = () => toast.error('You do not have permission to change services.');
   const orgCount = (id: string) => db.orgServices.filter(x => x.serviceId === id).length;
   const open = adding ? 'new' : editing;
@@ -80,31 +81,30 @@ function ServicesTab({ adding, onAddDone }: { adding: boolean; onAddDone: () => 
   const test = async (s: ThirdPartyService) => {
     if (!can('infra.manage')) return deny();
     setTesting(t => [...t, s.id]);
-    const ok = isHttpUrl(s.endpoint) && await probeUrl(s.endpoint, 6000);
+    const urls = candidateUrls(s.endpoint);
+    const results: ProbeResult[] = await Promise.all(urls.map(async url => {
+      const t0 = performance.now();
+      const ok = await probeUrl(url, 6000);
+      return { url, ok, ms: Math.round(performance.now() - t0) };
+    }));
     setTesting(t => t.filter(x => x !== s.id));
-    mutate('infra.manage', { action: 'Service connection tested', resource: `Service: ${s.name}`, detail: ok ? 'Reachable (browser probe)' : 'Unreachable (browser probe)' }, d => {
+    const main = results[0];
+    const ok = !!main?.ok;
+    const active = results.filter(r => r.ok).length;
+    mutate('infra.manage', { action: 'Service connection tested', resource: `Service: ${s.name}`,
+      detail: `${ok ? 'Endpoint reachable' : 'Endpoint unreachable'} · ${active}/${results.length} endpoints answered` }, d => {
       const x = d.services.find(y => y.id === s.id);
       if (!x) return;
       x.connection = ok ? 'ok' : 'failed';
       if (ok) x.lastSuccess = new Date().toISOString();
     });
-    ok ? toast.success(`${s.name}: endpoint reachable`) : toast.error(`${s.name}: endpoint not reachable from this browser`);
+    setReport({ service: s, at: new Date().toISOString(), results });
   };
 
   const columns: Column<ThirdPartyService>[] = [
     { key: 'name', header: 'Name', sort: s => s.name.toLowerCase(), render: s => <span className="font-medium">{s.name}</span> },
-    { key: 'type', header: 'Type', sort: s => s.type, render: s => s.type || '—' },
     { key: 'endpoint', header: 'Endpoint', render: s => <span className="block max-w-[220px] truncate font-mono text-[12px]" title={s.endpoint}>{s.endpoint}</span> },
     { key: 'auth', header: 'Auth', render: s => AUTH_LABEL[s.authType] },
-    { key: 'secret', header: 'Secret', render: s => s.authType === 'none' ? <span className="text-[#6B7280]">—</span>
-      : s.hasSecret ? <span className="text-[12px]">•••••• <span className="text-[#6B7280]">(stored on server)</span></span>
-      : <StatusBadge tone="amber">Not set</StatusBadge> },
-    { key: 'enabled', header: 'Enabled', sort: s => (s.enabled ? 1 : 0), render: s => (
-      <Toggle label={`Enabled: ${s.name}`} checked={s.enabled} disabled={!can('infra.manage')}
-        onChange={v => mutate('infra.manage', { action: v ? 'Service enabled' : 'Service disabled', resource: `Service: ${s.name}` }, d => {
-          const x = d.services.find(y => y.id === s.id); if (x) x.enabled = v;
-        }) || deny()} />
-    ) },
     { key: 'conn', header: 'Connection', sort: s => s.connection, render: s => testing.includes(s.id)
       ? <StatusBadge tone="gray"><Loader2 size={11} className="animate-spin" />Testing</StatusBadge>
       : s.connection === 'ok' ? <StatusBadge tone="green" dot>Reachable</StatusBadge>
@@ -127,28 +127,23 @@ function ServicesTab({ adding, onAddDone }: { adding: boolean; onAddDone: () => 
   const hadSecret = open && open !== 'new' ? open.hasSecret : false;
   const fields: FormField<SvcForm>[] = [
     { name: 'name', label: 'Name', required: true },
-    { name: 'type', label: 'Type', placeholder: 'Weather, Prayer times, News…' },
     { name: 'endpoint', label: 'Endpoint URL', kind: 'url', required: true, placeholder: 'https://api.example.com/…' },
     { name: 'authType', label: 'Authentication', kind: 'select', required: true, options: Object.entries(AUTH_LABEL).map(([value, label]) => ({ value, label })) },
     { name: 'secret', label: hadSecret ? 'Replace secret' : 'Secret', placeholder: hadSecret ? '•••••• (stored on server) — type to replace' : 'Enter API key / password / client secret',
       show: v => v.authType !== 'none', hint: 'Write-only. The value is sent to the server secret store and never shown again. TODO(backend): secret store — the value is discarded in this demo.' },
     { name: 'clearSecret', label: 'Remove stored secret', kind: 'checkbox', show: v => hadSecret && v.authType !== 'none' && !v.secret },
-    { name: 'enabled', label: 'Enabled', kind: 'checkbox' },
   ];
 
   return (
     <>
-      <InfoBanner title="About “Test connection”">
-        The test runs from this browser (no-cors), so it only shows whether the endpoint answers at all — it cannot check credentials or the response.
-        The real test must run server-side with the stored secret. TODO(backend).
-      </InfoBanner>
       <DataTable rows={db.services} columns={columns} rowKey={s => s.id} itemLabel="services"
-        search={s => `${s.name} ${s.type} ${s.endpoint}`} emptyTitle="No third-party services" emptyHint="Add an integration such as weather or prayer times." />
+        search={s => `${s.name} ${s.endpoint}`} emptyTitle="No third-party services" emptyHint="Add an integration such as weather or prayer times." />
 
       {open && (
         <FormDrawer title={open === 'new' ? 'Add service' : 'Edit service'} initial={initial} fields={fields}
           validate={v => (isHttpUrl(v.endpoint) ? null : 'Endpoint must be a valid http:// or https:// URL.')} onSave={save} onClose={close} />
       )}
+      {report && <ReportModal report={report} onClose={() => setReport(null)} onRetest={() => { const sv = db.services.find(x => x.id === report.service.id); setReport(null); if (sv) test(sv); }} />}
       {deleting && (() => {
         const n = orgCount(deleting.id);
         return (
@@ -161,3 +156,70 @@ function ServicesTab({ adding, onAddDone }: { adding: boolean; onAddDone: () => 
   );
 }
 
+
+type ProbeResult = { url: string; ok: boolean; ms: number };
+type Report = { service: ThirdPartyService; at: string; results: ProbeResult[] };
+
+/** The configured endpoint first, then common health / API paths on the same host. */
+function candidateUrls(endpoint: string): string[] {
+  const list = [endpoint.trim()];
+  try {
+    const u = new URL(endpoint.trim());
+    const base = u.origin;
+    const firstSeg = u.pathname.split('/').filter(Boolean)[0];
+    [base + '/', base + '/health', base + '/status', base + '/api', firstSeg ? `${base}/${firstSeg}` : '', base + '/v1']
+      .filter(Boolean).forEach(x => { if (!list.includes(x)) list.push(x); });
+  } catch { /* invalid URL: only the endpoint itself is reported */ }
+  return list;
+}
+
+function ReportModal({ report, onClose, onRetest }: { report: Report; onClose: () => void; onRetest: () => void }) {
+  const { service, results, at } = report;
+  const main = results[0];
+  const active = results.filter(r => r.ok);
+  const text = [
+    `Connection report — ${service.name}`,
+    `Tested: ${new Date(at).toLocaleString()}`,
+    `Endpoint: ${service.endpoint} — ${main?.ok ? 'reachable' : 'no response'}${main ? ` (${main.ms} ms)` : ''}`,
+    `Responding endpoints: ${active.length} of ${results.length}`,
+    ...results.map(r => `  ${r.ok ? '✓' : '✗'} ${r.url} — ${r.ok ? `${r.ms} ms` : 'no response'}`),
+  ].join('\n');
+  const copy = async () => { try { await navigator.clipboard.writeText(text); toast.success('Report copied'); } catch { toast.error('Could not copy the report.'); } };
+
+  return (
+    <Modal title="Connection report" subtitle={`${service.name} · ${new Date(at).toLocaleString()}`} onClose={onClose} width="max-w-2xl"
+      footer={<>
+        <Btn variant="ghost" onClick={copy}><Copy size={15} />Copy report</Btn>
+        <Btn variant="ghost" onClick={onRetest}><Activity size={15} />Test again</Btn>
+        <Btn onClick={onClose}>Done</Btn>
+      </>}>
+      <div className="space-y-4">
+        <div className="grid grid-cols-3 gap-3">
+          <div className={`rounded-xl p-3 ${main?.ok ? 'bg-green-50' : 'bg-red-50'}`}>
+            <div className="text-[12px] text-[#6B7280]">Status</div>
+            <div className={`text-[16px] font-semibold ${main?.ok ? 'text-green-700' : 'text-red-600'}`}>{main?.ok ? 'Reachable' : 'Not reachable'}</div>
+          </div>
+          <div className="rounded-xl p-3 bg-[#F5F7FA]">
+            <div className="text-[12px] text-[#6B7280]">Response time</div>
+            <div className="text-[16px] font-semibold text-[#16274D]">{main?.ok ? `${main.ms} ms` : '—'}</div>
+          </div>
+          <div className="rounded-xl p-3 bg-[#F5F7FA]">
+            <div className="text-[12px] text-[#6B7280]">Active endpoints</div>
+            <div className="text-[16px] font-semibold text-[#16274D]">{active.length} of {results.length}</div>
+          </div>
+        </div>
+        <div className="rounded-xl border border-gray-200 divide-y divide-gray-100">
+          {results.map((r, i) => (
+            <div key={r.url} className="flex items-center gap-3 px-4 py-2.5">
+              {r.ok ? <CheckCircle2 size={16} className="text-green-600 shrink-0" /> : <XCircle size={16} className="text-red-500 shrink-0" />}
+              <span className="flex-1 min-w-0 truncate font-mono text-[12px]" title={r.url}>{r.url}</span>
+              {i === 0 && <StatusBadge tone="blue">Configured</StatusBadge>}
+              <span className={`text-[12px] w-24 text-end ${r.ok ? 'text-[#16274D]' : 'text-[#6B7280]'}`}>{r.ok ? `${r.ms} ms` : 'No response'}</span>
+            </div>
+          ))}
+        </div>
+        <p className="text-[12px] text-[#6B7280]">Checked from this browser: shows which addresses answer, not whether the credentials work.</p>
+      </div>
+    </Modal>
+  );
+}
