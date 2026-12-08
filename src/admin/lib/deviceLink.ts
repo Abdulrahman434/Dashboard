@@ -178,3 +178,22 @@ export async function fetchVisits(days = 30, limit = 200): Promise<VisitRow[] | 
   const r = await rest('rpc/visit_recent', { method: 'POST', body: JSON.stringify({ days, lim: limit }) });
   return r.ok ? r.json() : null;
 }
+
+/** Live device states across several sites, keyed by serial (Device Inventory). */
+export function useLiveAcross(orgIds: string[]) {
+  const [map, setMap] = useState<Record<string, DeviceState>>({});
+  const key = orgIds.join('|');
+  useEffect(() => {
+    if (!deviceLinkConfigured || !orgIds.length) return;
+    const sites = orgIds.map(site);
+    const read = () => {
+      const next: Record<string, DeviceState> = {};
+      sites.forEach(s => Object.values(s.ch.presenceState<DeviceState>()).flat().forEach(p => { next[p.serial] = p; }));
+      setMap(next);
+    };
+    sites.forEach(s => s.presence.add(read)); read();
+    return () => { sites.forEach(s => s.presence.delete(read)); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return map;
+}

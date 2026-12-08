@@ -72,7 +72,7 @@ export default function OrganizationsPage() {
   const stats = (o: Organization) => orgDeviceStats(db, o.id);
 
   const columns: Column<Organization>[] = [
-    { key: 'name', header: 'Organization', sort: o => o.name, render: o => (
+    { key: 'name', header: 'Site', sort: o => o.name, render: o => (
       <div className={cx('flex items-center gap-3', o.hidden && 'opacity-50')}><Logo name={o.name} />
         <div className="min-w-0"><div className="font-medium flex items-center gap-2">{o.name}{o.hidden && <StatusBadge tone="gray">Hidden</StatusBadge>}</div><div className="text-[12px] text-[#6B7280]" dir="rtl">{o.nameAr}</div></div>
       </div>) },
@@ -107,14 +107,14 @@ export default function OrganizationsPage() {
         actions={<Btn perm="org.manage" onClick={() => setAdding(true)}><Plus size={15} />Add New Site</Btn>} />
       <PageBody>
         {view === 'table' ? (
-          <DataTable rows={rows} columns={columns} rowKey={o => o.id} itemLabel="organizations"
+          <DataTable rows={rows} columns={columns} rowKey={o => o.id} itemLabel="sites"
             search={o => `${o.name} ${o.nameAr} ${o.city}`} onRowClick={open}
-            emptyTitle="No organizations yet" emptyHint="Add a site to start registering devices."
+            emptyTitle="No sites yet" emptyHint="Add a site to start registering devices."
             toolbar={<><HiddenToggle count={hiddenCount} on={showHidden} onChange={setShowHidden} /><ViewToggle view={view} onChange={setView} /></>} />
         ) : (
           <>
             <div className="flex justify-end gap-2"><HiddenToggle count={hiddenCount} on={showHidden} onChange={setShowHidden} /><ViewToggle view={view} onChange={setView} /></div>
-            {rows.length === 0 ? <EmptyState title="No organizations yet" /> : (
+            {rows.length === 0 ? <EmptyState title="No sites yet" /> : (
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                 {rows.map(o => {
                   const s = stats(o); const st = subscriptionStatus(s.expiry);

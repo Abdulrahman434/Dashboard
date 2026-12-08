@@ -41,7 +41,7 @@ const NAV: NavGroup[] = [
     { id: '', en: 'Home', icon: Home, render: () => null },
     { id: 'performance', en: 'Performance Indicator', icon: Gauge, render: () => <OverviewPage /> },
   ] },
-  { en: 'Organizations', items: [
+  { en: 'Sites', items: [
     { id: 'organizations', en: 'Sites', icon: Building2, render: () => <OrganizationsPage /> },
     { id: 'devices', en: 'Device Inventory', icon: MonitorSmartphone, render: () => <DevicesPage /> },
     { id: 'control-panel', en: 'Control Panel', icon: SlidersHorizontal, render: () => <ControlPanelPage /> },
