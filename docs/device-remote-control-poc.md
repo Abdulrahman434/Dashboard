@@ -52,4 +52,3 @@ Add the same `connectDevice` handler to the Android kiosk app, so a real termina
 - **Web visitors.** The bedside app (`src/app/lib/visitLog.ts`) logs one row per browser session: country, city and network from ipwho.is, plus IP, browser and page. It never logs on localhost unless `?visit-test` is added.
   - The admin page **Monitoring & Logs → Web Visitors** shows visitors, visits, countries, visits per day, and a list by country, city and network.
   - IPs are not shown in the portal. Open them in Supabase → Table editor → `visits`.
-- **Privacy:** visitor IPs are personal data. Add a short privacy notice to the public site before going live.
