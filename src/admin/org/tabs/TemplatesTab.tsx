@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { Users } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import { can, mutate } from '../../store/adminStore';
-import { Btn, Card, ConfirmDialog, DEVICE_TYPE_LABEL, EmptyState, FilterSelect, InfoBanner, Kpi, Modal, StatusBadge, Toggle } from '../../ui';
+import { Btn, Card, ConfirmDialog, DEVICE_TYPE_LABEL, EmptyState, FilterSelect, Modal, StatusBadge, Toggle } from '../../ui';
 import type { AdminDb, ID, Template } from '../../store/types';
-import { DEVICE_TYPES, StatRow, orgGroups, pct, type OrgTabProps } from '../shared';
+import { DEVICE_TYPES, orgGroups, type OrgTabProps } from '../shared';
 
 /** Empty group list = all groups, which overlaps with everything. */
 const overlaps = (a: ID[], b: ID[]) => !a.length || !b.length || a.some(g => b.includes(g));
@@ -25,7 +25,6 @@ export default function TemplatesTab({ org, db }: OrgTabProps) {
   const [pending, setPending] = useState<Pending | null>(null);
   const groups = orgGroups(db, org.id);
   const row = (id: string) => db.orgTemplates.find(o => o.orgId === org.id && o.templateId === id);
-  const activeCount = db.templates.filter(t => row(t.id)?.active).length;
   const list = db.templates.filter(t => !type || t.deviceType === type);
   const groupName = (id: ID) => groups.find(g => g.id === id)?.name ?? 'Unknown group';
   const scope = (ids: ID[]) => (ids.length ? ids.map(groupName).join(', ') : 'All groups');
@@ -61,15 +60,7 @@ export default function TemplatesTab({ org, db }: OrgTabProps) {
   };
 
   return (
-    <>
-      <StatRow>
-        <Kpi label="Available templates" value={db.templates.length} />
-        <Kpi label="Active for this organization" value={activeCount} />
-        <Kpi label="Activation" value={`${pct(activeCount, db.templates.length)}%`} />
-      </StatRow>
-      <InfoBanner title="One active template per device type and group">
-        For each device type, at most one active template may apply to a given group. “All groups” overlaps every group. When a change would overlap, you are asked to deactivate the conflicting template — the workspace never saves an ambiguous assignment.
-      </InfoBanner>
+    <>
       <div className="flex items-center gap-2">
         <FilterSelect label="Device type" value={type} onChange={setType} options={DEVICE_TYPES.map(t => ({ value: t, label: DEVICE_TYPE_LABEL[t] }))} />
       </div>

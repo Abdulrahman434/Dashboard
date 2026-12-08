@@ -105,7 +105,9 @@ const SEGMENTS: PatientSegment[] = [
 ];
 
 export function buildSeed(): AdminDb {
-  const devices = makeDevices();
+  // Demo devices were removed: the admin lists only real terminals that were registered.
+  const devices: Device[] = [];
+  void makeDevices;
   const groups = ORGS.flatMap(o => [
     { id: `${o.id}-g-general`, orgId: o.id, code: 'GEN', name: 'General', description: 'General wards', active: true },
     { id: `${o.id}-g-inpatient`, orgId: o.id, code: 'INP', name: 'Inpatient', description: 'Inpatient rooms', active: true },

@@ -31,6 +31,9 @@ function load(): AdminDb {
         if (!have) raw.configDefs.splice(Math.min(i, raw.configDefs.length), 0, def);
         else have.label = def.label;
       });
+      // demo devices are gone: only real, registered terminals are kept
+      raw.devices = raw.devices.filter((x: { id: string }) => !/^dev-\d+$/.test(x.id));
+      if (!raw.orgToggles) raw.orgToggles = [];
       const careinn163 = raw.software.find((x: { id: string }) => x.id === 'sw-163');
       if (careinn163 && !careinn163.downloadUrl) careinn163.downloadUrl = '/apps/careinn_1.6.3.apk';
       return raw;

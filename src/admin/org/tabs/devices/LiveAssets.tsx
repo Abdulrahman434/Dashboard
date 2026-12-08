@@ -6,7 +6,7 @@ import { mutate } from '../../../store/adminStore';
 import type { Device } from '../../../store/types';
 import { orgDevices, type OrgTabProps } from '../../shared';
 import LiveControl from './LiveControl';
-import { deviceLinkConfigured, sendCommand, useLiveDevices, type CommandType } from '../../../lib/deviceLink';
+import { deviceLinkConfigured, sendCommand, useLiveDevices, useRegistry, type CommandType } from '../../../lib/deviceLink';
 
 const connection = (d: Device) => (d.online ? 'online' : d.lastSeen ? 'offline' : 'never');
 
@@ -20,7 +20,6 @@ const ConnBadge = ({ d }: { d: Device }) => {
 export default function LiveAssets({ org, db }: OrgTabProps) {
   const [, setTick] = useState(0);
   const [conn, setConn] = useState('');
-  const [reg, setReg] = useState('');
   const [control, setControl] = useState<Device | null>(null);
 
   // Re-render every 15 s so the "last seen" text stays current without a reload.
@@ -31,11 +30,19 @@ export default function LiveAssets({ org, db }: OrgTabProps) {
 
   // POC: devices connected to the live channel override the stored online / last-seen values.
   const live = useLiveDevices(org.id);
-  const devices = orgDevices(db, org.id).map(d => {
+  // Registered terminals only: this site's devices, plus ones registered from another browser.
+  const registry = useRegistry(org.id);
+  const stored = orgDevices(db, org.id).filter(d => d.registered);
+  const fromRegistry: Device[] = registry.filter(r => r.status === 'registered' && !stored.some(d => d.serial === r.serial)).map(r => ({
+    id: `reg-${r.serial}`, deviceId: r.serial, serial: r.serial, type: 'bedside', model: r.info.model || '', androidVersion: '',
+    careinnVersion: r.info.uiVersion || '', ip: r.info.ip || '', orgId: org.id, registered: true, online: false,
+    proxyRegistered: false, lastSeen: r.last_seen, building: '', floor: '', room: '', bed: '',
+  } as unknown as Device));
+  const devices = [...stored, ...fromRegistry].map(d => {
     const l = live[d.serial];
     return l ? { ...d, online: true, lastSeen: l.at || new Date().toISOString(), ip: l.ip || d.ip, live: true } : d;
   });
-  const rows = devices.filter(d => (!conn || connection(d) === conn) && (!reg || (reg === 'yes') === d.registered));
+  const rows = devices.filter(d => (!conn || connection(d) === conn));
 
   const columns: Column<Device>[] = [
     { key: 'conn', header: 'Connection', sort: d => connection(d), render: d => <ConnBadge d={d} /> },
@@ -43,7 +50,6 @@ export default function LiveAssets({ org, db }: OrgTabProps) {
       render: d => <span title="Last heartbeat received from the device">{fmtAgo(d.lastSeen)}</span> },
     { key: 'serial', header: 'Serial number', sort: d => d.serial, render: d => <span className="font-medium font-mono text-[13px]">{d.serial}</span> },
     { key: 'room', header: 'Room / Bed', sort: d => d.room, render: d => [d.room, d.bed].filter(Boolean).join(' / ') || '—' },
-    { key: 'reg', header: 'Registration', render: d => d.registered ? <StatusBadge tone="blue">Registered</StatusBadge> : <StatusBadge tone="gray">Unregistered</StatusBadge> },
     { key: 'act', header: '', className: 'text-end', render: d => (
       <IconBtn label="Remote control" perm="device.manage" onClick={() => setControl(d)}><MonitorPlay size={16} /></IconBtn>
     ) },
@@ -53,12 +59,11 @@ export default function LiveAssets({ org, db }: OrgTabProps) {
     <>
       <DataTable rows={rows} columns={columns} rowKey={d => d.id} itemLabel="devices" pageSize={25}
         search={d => `${d.serial} ${d.room} ${d.bed}`}
-        emptyTitle={devices.length ? 'No devices match the filters' : 'No devices in this organization'}
+        emptyTitle={devices.length ? 'No devices match the filters' : 'No registered devices yet — register a detected device in Register Assets'}
         toolbar={
           <>
             <FilterSelect label="Connection" value={conn} onChange={setConn}
               options={[{ value: 'online', label: 'Online' }, { value: 'offline', label: 'Offline' }, { value: 'never', label: 'Never connected' }]} />
-            <FilterSelect label="Registration" value={reg} onChange={setReg} options={[{ value: 'yes', label: 'Registered' }, { value: 'no', label: 'Unregistered' }]} />
           </>
         } />
       {control && <RemoteControl device={devices.find(x => x.id === control.id) ?? control} live={live[control.serial]} orgId={org.id} onClose={() => setControl(null)} />}
