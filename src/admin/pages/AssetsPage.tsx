@@ -1,19 +1,21 @@
 /**
- * Asset Manager — the global asset repository (apps, APKs, PDFs, URLs, web apps).
- * The `available` flag is the "Store Manager" switch: only available assets can
- * be offered to organizations. Organization assignments live in orgAssets.
+ * Asset Manager — the global asset repository, merged with the Asset Builder
+ * (the hospital dashboard's Applications Manager) as a tab. Rows are edited
+ * inline; organization assignments live in orgAssets.
  */
 import { useMemo, useState } from 'react';
-import { Package, Plus, Pencil, Trash2, Building2 } from 'lucide-react';
+import { Package, Plus, Pencil, Trash2, Check, X } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import PillTabs from '../../components/PillTabs';
+import ApplicationsManagerPage from '../../components/ApplicationsManagerPage';
+import { navigate, useAdminPath } from '../router';
 import { mutate, uid, useAdminDb, can } from '../store/adminStore';
 import type { Asset, AssetType } from '../store/types';
 import {
-  Btn, ConfirmDialog, DataTable, FormDrawer, IconBtn, InfoBanner, Modal, PageBody, PageHeader, StatusBadge, Toggle,
-  type Column, type FormField,
+  Btn, ConfirmDialog, DataTable, IconBtn, InfoBanner, Modal, PageBody, PageHeader, StatusBadge, inputCls,
+  type Column,
 } from '../ui';
-import { CheckList, IconCell, isHttpUrl, plural } from './content/shared';
+import { CheckList, IconCell, plural } from './content/shared';
 
 const TYPE_LABEL: Record<AssetType, string> = {
   'android-app': 'Android app', apk: 'APK', pdf: 'PDF', url: 'URL', 'web-app': 'Web app',
@@ -26,50 +28,52 @@ const TABS = [
   { id: 'apps', label: 'Apps & APKs' },
   { id: 'pdf', label: 'PDFs' },
   { id: 'web', label: 'URLs & Web apps' },
+  { id: 'builder', label: 'Asset Builder' },
 ];
 const inTab = (t: AssetType, tab: string) =>
   tab === 'all' || (tab === 'apps' && (t === 'android-app' || t === 'apk')) || (tab === 'pdf' && t === 'pdf') || (tab === 'web' && (t === 'url' || t === 'web-app'));
-const isApp = (t: string) => t === 'android-app' || t === 'apk';
-const isWeb = (t: string) => t === 'url' || t === 'web-app';
 
-type AssetForm = {
-  type: string; nameEn: string; nameAr: string; description: string; icon: string;
-  packageName: string; version: string; source: string; available: boolean;
-};
+type Draft = { id: string | null; type: AssetType; icon: string; nameEn: string; nameAr: string };
+const NEW_ROW = '__new__';
 
 export default function AssetsPage() {
   const db = useAdminDb();
-  const [tab, setTab] = useState('all');
-  const [editing, setEditing] = useState<Asset | 'new' | null>(null);
+  const seg = useAdminPath();
+  const [tabState, setTabState] = useState('all');
+  const tab = seg[1] === 'builder' ? 'builder' : tabState;
+  const setTab = (t: string) => {
+    setTabState(t === 'builder' ? 'all' : t);
+    if ((t === 'builder') !== (seg[1] === 'builder')) navigate(t === 'builder' ? '/admin/assets/builder' : '/admin/assets');
+  };
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [deleting, setDeleting] = useState<Asset | null>(null);
   const [assigning, setAssigning] = useState<Asset | null>(null);
 
-  const rows = useMemo(() => db.assets.filter(a => inTab(a.type, tab)), [db.assets, tab]);
   const orgCount = (id: string) => db.orgAssets.filter(x => x.assetId === id).length;
+  const isNewDraft = draft?.id === null;
+  const rows = useMemo(() => {
+    const list = db.assets.filter(a => inTab(a.type, tab));
+    if (isNewDraft) list.unshift({ id: NEW_ROW, type: 'apk', nameEn: '', nameAr: '', description: '', icon: '', source: '', available: true });
+    return list;
+  }, [db.assets, tab, isNewDraft]);
 
-  const setAvailable = (a: Asset, available: boolean) => {
-    mutate('content.manage', { action: available ? 'Asset made available' : 'Asset withdrawn from store', resource: `Asset: ${a.nameEn}` }, d => {
-      const x = d.assets.find(y => y.id === a.id); if (x) x.available = available;
-    }) || toast.error('You do not have permission to change assets.');
-  };
+  const startNew = () => setDraft({ id: null, type: tab === 'pdf' ? 'pdf' : tab === 'web' ? 'url' : 'apk', icon: '', nameEn: '', nameAr: '' });
+  const startEdit = (a: Asset) => setDraft({ id: a.id, type: a.type, icon: a.icon, nameEn: a.nameEn, nameAr: a.nameAr });
+  const editingRow = (a: Asset) => !!draft && (draft.id === a.id || (draft.id === null && a.id === NEW_ROW));
 
-  const save = (v: AssetForm) => {
-    const type = v.type as AssetType;
-    const clean: Omit<Asset, 'id'> = {
-      type, nameEn: v.nameEn.trim(), nameAr: v.nameAr.trim(), description: v.description.trim(), icon: v.icon.trim() || '📦',
-      packageName: isApp(type) ? v.packageName.trim() : undefined,
-      version: isApp(type) ? v.version.trim() : undefined,
-      source: v.source.trim(), available: v.available,
-    };
-    const isNew = editing === 'new';
-    const id = isNew ? uid('as') : (editing as Asset).id;
-    const ok = mutate('content.manage', { action: isNew ? 'Asset created' : 'Asset updated', resource: `Asset: ${clean.nameEn}`, detail: `${TYPE_LABEL[type]} · ${clean.source}` }, d => {
-      if (isNew) d.assets.push({ id, ...clean });
-      else { const i = d.assets.findIndex(a => a.id === id); if (i >= 0) d.assets[i] = { id, ...clean }; }
+  const saveDraft = () => {
+    if (!draft) return;
+    const nameEn = draft.nameEn.trim(), nameAr = draft.nameAr.trim();
+    if (!nameEn || !nameAr) return toast.error('Enter the English and Arabic names.');
+    const isNew = draft.id === null;
+    const id = isNew ? uid('as') : draft.id!;
+    const ok = mutate('content.manage', { action: isNew ? 'Asset created' : 'Asset updated', resource: `Asset: ${nameEn}` }, d => {
+      if (isNew) d.assets.push({ id, type: draft.type, nameEn, nameAr, description: '', icon: draft.icon.trim() || '📦', source: '', available: true });
+      else { const x = d.assets.find(a => a.id === id); if (x) Object.assign(x, { nameEn, nameAr, icon: draft.icon.trim() || x.icon }); }
     });
     if (!ok) return toast.error('You do not have permission to change assets.');
     toast.success(isNew ? 'Asset added' : 'Asset updated');
-    setEditing(null);
+    setDraft(null);
   };
 
   const remove = (a: Asset) => {
@@ -88,83 +92,56 @@ export default function AssetsPage() {
     ok ? toast.success('Asset deleted') : toast.error('You do not have permission to delete assets.');
   };
 
+  const set = (k: keyof Draft) => (e: { target: { value: string } }) => setDraft(d => d && { ...d, [k]: e.target.value });
+  const onKey = (e: { key: string }) => { if (e.key === 'Enter') saveDraft(); if (e.key === 'Escape') setDraft(null); };
+
   const columns: Column<Asset>[] = [
-    { key: 'icon', header: '', render: a => <IconCell value={a.icon} />, className: 'w-12' },
-    { key: 'name', header: 'Name', sort: a => a.nameEn.toLowerCase(), render: a => (
-      <div className="min-w-[140px]">
-        <div className="font-medium">{a.nameEn}</div>
-        <div className="text-[12px] text-[#6B7280]" dir="rtl" style={{ textAlign: 'start' }}>{a.nameAr}</div>
-      </div>
-    ) },
-    { key: 'type', header: 'Type', sort: a => a.type, render: a => <StatusBadge tone={TYPE_TONE[a.type]}>{TYPE_LABEL[a.type]}</StatusBadge> },
-    { key: 'pkg', header: 'Package / version', render: a => isApp(a.type)
-      ? <div><div className="font-mono text-[12px]">{a.packageName || '—'}</div><div className="text-[12px] text-[#6B7280]">v{a.version || '—'}</div></div>
-      : <span className="text-[#6B7280]">—</span> },
-    { key: 'source', header: 'File / URL', render: a => <span className="block max-w-[240px] truncate text-[12px]" title={a.source}>{a.source}</span> },
-    { key: 'available', header: 'Available', sort: a => (a.available ? 1 : 0), render: a => (
-      <Toggle label={`Available: ${a.nameEn}`} checked={a.available} disabled={!can('content.manage')} onChange={v => setAvailable(a, v)} />
-    ) },
-    { key: 'orgs', header: 'Organizations', sort: a => orgCount(a.id), render: a => (
+    { key: 'icon', header: 'Logo', className: 'w-20', render: a => editingRow(a)
+      ? <input className={inputCls + ' !w-16 text-center'} value={draft!.icon} onChange={set('icon')} onKeyDown={onKey} placeholder="📦" aria-label="Logo" />
+      : <IconCell value={a.icon} /> },
+    { key: 'nameEn', header: 'Name (EN)', sort: a => a.nameEn.toLowerCase(), render: a => editingRow(a)
+      ? <input autoFocus className={inputCls} value={draft!.nameEn} onChange={set('nameEn')} onKeyDown={onKey} placeholder="English name" aria-label="English name" />
+      : <span className="font-medium">{a.nameEn}</span> },
+    { key: 'nameAr', header: 'Name (AR)', sort: a => a.nameAr, render: a => editingRow(a)
+      ? <input dir="rtl" className={inputCls} value={draft!.nameAr} onChange={set('nameAr')} onKeyDown={onKey} placeholder="الاسم بالعربية" aria-label="Arabic name" />
+      : <span dir="rtl">{a.nameAr}</span> },
+    { key: 'type', header: 'Type', sort: a => a.type, render: a => a.id === NEW_ROW && draft
+      ? <select className={inputCls} value={draft.type} onChange={set('type')} aria-label="Type">
+          {(Object.keys(TYPE_LABEL) as AssetType[]).map(t => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
+        </select>
+      : <StatusBadge tone={TYPE_TONE[a.type]}>{TYPE_LABEL[a.type]}</StatusBadge> },
+    { key: 'orgs', header: 'Organizations', sort: a => orgCount(a.id), render: a => a.id === NEW_ROW ? <span className="text-[#6B7280]">—</span> : (
       <button className="text-[#4EBEE3] hover:underline disabled:text-[#6B7280] disabled:no-underline" disabled={!can('content.manage')}
-        onClick={() => setAssigning(a)}>{orgCount(a.id)}</button>
+        title="Assign to organizations" onClick={() => setAssigning(a)}>{orgCount(a.id)}</button>
     ) },
-    { key: 'actions', header: '', className: 'text-end w-28', render: a => (
+    { key: 'actions', header: '', className: 'text-end w-24', render: a => (
       <div className="flex justify-end">
-        <IconBtn label="Assign to organizations" perm="content.manage" onClick={() => setAssigning(a)}><Building2 size={15} /></IconBtn>
-        <IconBtn label="Edit" perm="content.manage" onClick={() => setEditing(a)}><Pencil size={15} /></IconBtn>
-        <IconBtn label="Delete" tone="danger" perm="content.manage" onClick={() => setDeleting(a)}><Trash2 size={15} /></IconBtn>
+        {editingRow(a) ? (<>
+          <IconBtn label="Save" perm="content.manage" onClick={saveDraft}><Check size={16} /></IconBtn>
+          <IconBtn label="Cancel" tone="muted" onClick={() => setDraft(null)}><X size={16} /></IconBtn>
+        </>) : (<>
+          <IconBtn label="Edit" perm="content.manage" onClick={() => startEdit(a)}><Pencil size={15} /></IconBtn>
+          <IconBtn label="Delete" tone="danger" perm="content.manage" onClick={() => setDeleting(a)}><Trash2 size={15} /></IconBtn>
+        </>)}
       </div>
     ) },
   ];
-
-  const initial: AssetForm = editing && editing !== 'new'
-    ? { type: editing.type, nameEn: editing.nameEn, nameAr: editing.nameAr, description: editing.description, icon: editing.icon,
-        packageName: editing.packageName ?? '', version: editing.version ?? '', source: editing.source, available: editing.available }
-    : { type: tab === 'pdf' ? 'pdf' : tab === 'web' ? 'url' : 'android-app', nameEn: '', nameAr: '', description: '', icon: '', packageName: '', version: '', source: '', available: true };
-
-  const fields: FormField<AssetForm>[] = [
-    { name: 'type', label: 'Type', kind: 'select', required: true, options: (Object.keys(TYPE_LABEL) as AssetType[]).map(t => ({ value: t, label: TYPE_LABEL[t] })) },
-    { name: 'nameEn', label: 'Name (English)', required: true },
-    { name: 'nameAr', label: 'Name (Arabic)', required: true, dir: 'rtl' },
-    { name: 'description', label: 'Description', kind: 'textarea' },
-    { name: 'icon', label: 'Icon', placeholder: 'Emoji (e.g. 📖) or image URL' },
-    { name: 'packageName', label: 'Package name', required: true, placeholder: 'com.vendor.app', show: v => isApp(v.type) },
-    { name: 'version', label: 'Version', required: true, placeholder: '1.0.0', show: v => isApp(v.type) },
-    { name: 'source', label: 'File name', required: true, placeholder: 'app.apk', show: v => isApp(v.type), hint: 'TODO(backend): upload the file to secure storage. Only the name is stored for now.' },
-    { name: 'source', label: 'File name', required: true, placeholder: 'document.pdf', show: v => v.type === 'pdf', hint: 'TODO(backend): upload the PDF to secure storage.' },
-    { name: 'source', label: 'URL', kind: 'url', required: true, placeholder: 'https://…', show: v => isWeb(v.type) },
-    { name: 'available', label: 'Available to organizations (store)', kind: 'checkbox' },
-  ];
-
-  const validate = (v: AssetForm) => {
-    if (isApp(v.type)) {
-      if (!/^[a-zA-Z][\w]*(\.[a-zA-Z][\w]*)+$/.test(v.packageName.trim())) return 'Package name must look like com.vendor.app.';
-      if (!/\.(apk|apks|xapk)$/i.test(v.source.trim())) return 'App file name must end in .apk.';
-    }
-    if (v.type === 'pdf' && !/\.pdf$/i.test(v.source.trim())) return 'PDF file name must end in .pdf.';
-    if (isWeb(v.type) && !isHttpUrl(v.source)) return 'Enter a valid http:// or https:// URL.';
-    return null;
-  };
 
   return (
     <div className="h-full flex flex-col">
       <PageHeader icon={<Package size={18} />} title="Asset Manager"
-        subtitle="Global repository of apps, documents and web content. Available assets can be offered to organizations."
-        actions={<Btn perm="content.manage" onClick={() => setEditing('new')}><Plus size={16} />Add asset</Btn>}>
-        <PillTabs tabs={TABS} activeTab={tab} onChange={setTab} />
+        subtitle="Global repository of apps, documents and web content, and the Asset Builder."
+        actions={tab !== 'builder' ? <Btn perm="content.manage" onClick={startNew} disabled={!!draft}><Plus size={16} />Add asset</Btn> : undefined}>
+        <PillTabs tabs={TABS} activeTab={tab} onChange={t => { setDraft(null); setTab(t); }} />
       </PageHeader>
-      <PageBody>
-        <InfoBanner title="Store availability">
-          Turning “Available” off hides an asset from the organization store; organizations that already have it keep their assignment until you unassign it.
-        </InfoBanner>
-        <DataTable rows={rows} columns={columns} rowKey={a => a.id} itemLabel="assets"
-          search={a => `${a.nameEn} ${a.nameAr} ${a.packageName ?? ''} ${a.source}`}
-          emptyTitle="No assets of this type" emptyHint="Add an app, PDF or web link to make it available to organizations." />
-      </PageBody>
-
-      {editing && (
-        <FormDrawer title={editing === 'new' ? 'Add asset' : 'Edit asset'}
-          initial={initial} fields={fields} validate={validate} onSave={save} onClose={() => setEditing(null)} />
+      {tab === 'builder' ? (
+        <div dir="ltr" className="flex-1 min-h-0 overflow-auto bg-white"><ApplicationsManagerPage /></div>
+      ) : (
+        <PageBody>
+          <DataTable rows={rows} columns={columns} rowKey={a => a.id} itemLabel="assets"
+            search={a => `${a.nameEn} ${a.nameAr}`}
+            emptyTitle="No assets of this type" emptyHint="Add an app, PDF or web link to make it available to organizations." />
+        </PageBody>
       )}
 
       {deleting && (() => {

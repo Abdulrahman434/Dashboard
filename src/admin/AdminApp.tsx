@@ -20,7 +20,6 @@ import HomePage from './pages/HomePage';
 // Same screens as the hospital dashboard (dashboard.careinn.com) — reused, not redesigned.
 import ChannelsPage from '../components/ChannelsPage';
 import ContentLibraryPage from '../components/ContentLibraryPage';
-import ApplicationsManagerPage from '../components/ApplicationsManagerPage';
 import EmptyState from '../components/EmptyState';
 import TemplatesPage from './pages/TemplatesPage';
 import ThirdPartyPage from './pages/ThirdPartyPage';
@@ -52,7 +51,6 @@ const NAV: NavGroup[] = [
   { en: 'Content & Services', ar: 'المحتوى والخدمات', items: [
     { id: 'assets-hub', en: 'Assets', ar: 'الأصول', icon: Database, render: () => <Legacy><ContentLibraryPage /></Legacy> },
     { id: 'assets', en: 'Asset Manager', ar: 'مدير الأصول', icon: Package, render: () => <AssetsPage /> },
-    { id: 'builder', en: 'Asset Builder', ar: 'منشئ الخدمات', icon: LayoutGrid, render: () => <Legacy><ApplicationsManagerPage /></Legacy> },
     { id: 'channels', en: 'Channels', ar: 'القنوات', icon: Tv, render: () => <Legacy><ChannelsPage /></Legacy> },
     { id: 'templates', en: 'Templates & Themes', ar: 'القوالب والسمات', icon: Palette, render: () => <TemplatesPage /> },
     { id: 'third-party', en: 'Third-Party Services', ar: 'خدمات الطرف الثالث', icon: Plug, render: () => <ThirdPartyPage /> },

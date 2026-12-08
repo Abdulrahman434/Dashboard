@@ -25,7 +25,7 @@ const ROWS: Tile[][] = [
     { id: 'performance', en: 'Performance Indicator', ar: 'مؤشرات الأداء', img: performance },
     { id: 'assets-hub', en: 'Assets', ar: 'الأصول', img: assetsHub },
     { id: 'assets', en: 'Asset Manager', ar: 'مدير الأصول', img: assetManager },
-    { id: 'builder', en: 'Asset Builder', ar: 'منشئ الخدمات', img: assetBuilder },
+    { id: 'assets/builder', en: 'Asset Builder', ar: 'منشئ الخدمات', img: assetBuilder },
     { id: 'channels', en: 'Channels', ar: 'القنوات', img: channels },
   ],
   [
