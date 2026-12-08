@@ -4,9 +4,13 @@ import { SingleSelectDropdown } from './UnifiedDropdown';
 import { useCareSuite } from '../hooks/useCareSuite';
 import { userService, USER_EVENT, User } from '../services/userService';
 
-const USER_ROLES = ['IT', 'PX', 'Nurse Station'];
+const DASHBOARD_USER_ROLES = ['IT', 'PX', 'Nurse Station'];
 
-export function UsersPage() {
+export function UsersPage({ scope = 'dashboard' }: { scope?: 'dashboard' | 'admin' } = {}) {
+  // In /admin the role choices are the admin portal roles (Control Panel → User Roles).
+  const USER_ROLES = scope === 'admin'
+    ? (() => { try { return (JSON.parse(localStorage.getItem('careinn_admin_user_roles') || '[]') as { name: string }[]).map(r => r.name); } catch { return []; } })()
+    : DASHBOARD_USER_ROLES;
   const [users, setUsers] = useState<User[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);

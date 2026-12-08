@@ -24,7 +24,7 @@ interface Role {
   careSuiteTeamId?: string; // Scopes a role to ONE CareSuite team
 }
 
-const PERMISSION_MODULES: PermissionModule[] = [
+const DASHBOARD_PERMISSION_MODULES: PermissionModule[] = [
   {
     id: 'dashboard',
     name: 'Dashboard',
@@ -215,15 +215,51 @@ const PERMISSION_MODULES: PermissionModule[] = [
   }
 ];
 
-export function UserRolesPage() {
+
+/** Admin portal (/admin) sections — used when the page runs with scope="admin". */
+const ADMIN_PERMISSION_MODULES: PermissionModule[] = [
+  { id: 'adm-performance', name: 'Performance Indicator', permissions: [{ id: 'adm-performance-view', label: 'View' }, { id: 'adm-performance-export', label: 'Export' }] },
+  { id: 'adm-sites', name: 'Sites', permissions: [{ id: 'adm-sites-view', label: 'View' }, { id: 'adm-sites-manage', label: 'Add / Edit' }, { id: 'adm-sites-delete', label: 'Delete' }] },
+  { id: 'adm-devices', name: 'Device Inventory', permissions: [{ id: 'adm-devices-view', label: 'View' }, { id: 'adm-devices-manage', label: 'Register / Edit' }, { id: 'adm-devices-assign', label: 'Assign to site' }] },
+  { id: 'adm-assets', name: 'Asset Manager', permissions: [{ id: 'adm-assets-view', label: 'View' }, { id: 'adm-assets-manage', label: 'Add / Edit' }, { id: 'adm-assets-delete', label: 'Delete' }] },
+  { id: 'adm-channels', name: 'Channels', permissions: [{ id: 'adm-channels-view', label: 'View' }, { id: 'adm-channels-manage', label: 'Add / Edit' }, { id: 'adm-channels-delete', label: 'Delete' }] },
+  { id: 'adm-templates', name: 'Templates & Themes', permissions: [{ id: 'adm-templates-view', label: 'View' }, { id: 'adm-templates-manage', label: 'Manage' }] },
+  { id: 'adm-third-party', name: 'Third-Party Services', permissions: [{ id: 'adm-third-party-view', label: 'View' }, { id: 'adm-third-party-manage', label: 'Add / Edit' }, { id: 'adm-third-party-test', label: 'Test connection' }] },
+  { id: 'adm-store', name: 'Store Manager', permissions: [{ id: 'adm-store-view', label: 'View' }, { id: 'adm-store-download', label: 'Download' }, { id: 'adm-store-manage', label: 'Add / Delete' }] },
+  { id: 'adm-installer', name: 'CareInn Installer', permissions: [{ id: 'adm-installer-view', label: 'View' }, { id: 'adm-installer-deploy', label: 'Deploy' }] },
+  { id: 'adm-infrastructure', name: 'On-Premise Services', permissions: [{ id: 'adm-infrastructure-view', label: 'View' }, { id: 'adm-infrastructure-manage', label: 'Manage' }] },
+  { id: 'adm-control-panel', name: 'Control Panel', permissions: [{ id: 'adm-users-manage', label: 'Users' }, { id: 'adm-roles-manage', label: 'User Roles' }] },
+  { id: 'adm-logs', name: 'Logs Manager', permissions: [{ id: 'adm-logs-view', label: 'View' }, { id: 'adm-logs-export', label: 'Export' }] },
+  { id: 'adm-docs', name: 'CareInn Documentation', permissions: [{ id: 'adm-docs-view', label: 'View' }] },
+];
+const ADMIN_ALL = ADMIN_PERMISSION_MODULES.flatMap(m => m.permissions.map(p => p.id));
+const ADMIN_VIEW = ADMIN_ALL.filter(id => id.endsWith('-view'));
+const ADMIN_DEFAULT_ROLES: Role[] = [
+  { id: 'adm-role-1', name: 'Super Administrator', assignedUsers: 1, permissions: ADMIN_ALL },
+  { id: 'adm-role-2', name: 'IT Administrator', assignedUsers: 0, permissions: [...ADMIN_VIEW, 'adm-devices-manage', 'adm-devices-assign', 'adm-store-download', 'adm-store-manage', 'adm-installer-deploy', 'adm-infrastructure-manage', 'adm-third-party-manage', 'adm-third-party-test'] },
+  { id: 'adm-role-3', name: 'Content Manager', assignedUsers: 0, permissions: [...ADMIN_VIEW, 'adm-assets-manage', 'adm-channels-manage', 'adm-templates-manage'] },
+  { id: 'adm-role-4', name: 'Technical Support', assignedUsers: 0, permissions: [...ADMIN_VIEW, 'adm-third-party-test', 'adm-store-download'] },
+  { id: 'adm-role-5', name: 'Read-Only User', assignedUsers: 0, permissions: ADMIN_VIEW },
+];
+export const ADMIN_ROLES_KEY = 'careinn_admin_user_roles';
+
+/**
+ * scope="admin" (the /admin Control Panel): admin portal sections as the
+ * permission modules, roles stored separately, no Nurse Station / CareSuite scoping.
+ */
+export function UserRolesPage({ scope = 'dashboard' }: { scope?: 'dashboard' | 'admin' } = {}) {
+  const isAdmin = scope === 'admin';
+  const STORAGE_KEY = isAdmin ? ADMIN_ROLES_KEY : 'careinn_user_roles';
+  const PERMISSION_MODULES = isAdmin ? ADMIN_PERMISSION_MODULES : DASHBOARD_PERMISSION_MODULES;
   const [roles, setRoles] = useState<Role[]>(() => {
-    const stored = localStorage.getItem("careinn_user_roles");
+    const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       try {
         return JSON.parse(stored);
       } catch {}
     }
     // Default seeded roles
+    if (isAdmin) return ADMIN_DEFAULT_ROLES;
     return [
       { id: 'role-1', name: 'IT', assignedUsers: 1, permissions: ['dashboard-view', 'analytics-view', 'site-config-view', 'users-view'] },
       { id: 'role-2', name: 'PX', assignedUsers: 1, permissions: ['dashboard-view', 'analytics-view', 'feature-wallpaper', 'feature-welcome-note'] },
@@ -241,7 +277,7 @@ export function UserRolesPage() {
 
   // Persist roles to localStorage whenever they change
   useEffect(() => {
-    localStorage.setItem("careinn_user_roles", JSON.stringify(roles));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(roles));
   }, [roles]);
 
   // Clean up nurseStationId if the station is no longer in the stations list
@@ -509,12 +545,14 @@ export function UserRolesPage() {
                   <th className="px-6 py-3 text-left text-[13px] font-medium text-gray-600 font-['Poppins',sans-serif]">
                     Permissions Count
                   </th>
+                  {!isAdmin && (<>
                   <th className="px-6 py-3 text-left text-[13px] font-medium text-gray-600 font-['Poppins',sans-serif]">
                     Nurse Station
                   </th>
                   <th className="px-6 py-3 text-left text-[13px] font-medium text-gray-600 font-['Poppins',sans-serif]">
                     CareSuite Team
                   </th>
+                  </>)}
                   <th className="px-6 py-3 text-left text-[13px] font-medium text-gray-600 font-['Poppins',sans-serif] w-32">
                     Actions
                   </th>
@@ -546,6 +584,7 @@ export function UserRolesPage() {
                         {role.permissions.length} permission{role.permissions.length !== 1 ? 's' : ''}
                       </span>
                     </td>
+                    {!isAdmin && (<>
                     <td className="px-6 py-4">
                       <span className="text-[14px] text-[#0f1729] font-['Poppins',sans-serif]">
                         {stations.find(s => s.id === role.nurseStationId)?.name ?? '—'}
@@ -556,6 +595,7 @@ export function UserRolesPage() {
                         {careSuiteTeams.find(t => t.id === role.careSuiteTeamId)?.name ?? '—'}
                       </span>
                     </td>
+                    </>)}
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-2">
                         <button
@@ -637,6 +677,7 @@ export function UserRolesPage() {
                       />
                     </div>
 
+                    {!isAdmin && (<>
                     {/* Nurse Station — scope a nurse role to ONE station */}
                     <div>
                       <label className="block text-[13px] font-medium text-[#16274D] font-['Poppins',sans-serif] mb-1.5">
@@ -676,6 +717,8 @@ export function UserRolesPage() {
                         Scope this role to a single CareSuite team's dashboard (optional).
                       </p>
                     </div>
+
+                    </>)}
 
                     {/* Search + Select All */}
                     <div className="flex items-center gap-2">

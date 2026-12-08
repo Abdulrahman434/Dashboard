@@ -22,7 +22,7 @@ export default function ControlPanelPage() {
         <PillTabs tabs={TABS} activeTab={tab} onChange={setTab} />
       </PageHeader>
       <div dir="ltr" className="flex-1 min-h-0 overflow-auto bg-white">
-        {tab === 'users' ? <UsersPage /> : <UserRolesPage />}
+        {tab === 'users' ? <UsersPage scope="admin" /> : <UserRolesPage scope="admin" />}
       </div>
     </div>
   );
