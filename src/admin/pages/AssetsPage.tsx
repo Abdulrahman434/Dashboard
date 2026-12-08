@@ -5,7 +5,9 @@
  * asset. Organization assignments live in orgAssets.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Package, Plus, Trash2, Check, X, Upload, Code2 } from 'lucide-react';
+import { Package, Plus, Trash2, Check, X, Upload, Shapes } from 'lucide-react';
+import { IconPickerDialog } from '../../components/caresuite/IconPicker';
+import { ItemIcon } from '../../components/caresuite/careSuiteIcons';
 import { toast } from 'sonner@2.0.3';
 import PillTabs from '../../components/PillTabs';
 import { mutate, uid, useAdminDb, can } from '../store/adminStore';
@@ -31,23 +33,32 @@ const TABS = [
 const inTab = (t: AssetType, tab: string) =>
   tab === 'all' || (tab === 'apps' && (t === 'android-app' || t === 'apk')) || (tab === 'pdf' && t === 'pdf') || (tab === 'web' && (t === 'url' || t === 'web-app'));
 
-/** Inline SVG markup → data URL, so logos are always rendered as <img>. */
-const svgToDataUrl = (svg: string) => `data:image/svg+xml;utf8,${encodeURIComponent(svg.trim())}`;
+/**
+ * Logo value, same model as the dashboard's CareSuite icons:
+ *  - "icon:<lucide-name>"            → icon from the library
+ *  - "data:image/svg+xml…"           → uploaded single-colour SVG icon (drawn as a mask)
+ *  - other image URL / data URL      → uploaded image
+ *  - anything else (legacy emoji)    → shown as text
+ */
+const ICON_PREFIX = 'icon:';
+const isSvgIcon = (s: string) => /^data:image\/svg\+xml/.test(s || '');
 const isImg = (s: string) => /^(https?:|data:image\/|\/)/.test((s || '').trim());
 
 function Logo({ value, size = 32 }: { value: string; size?: number }) {
-  if (isImg(value)) return <img src={value} alt="" style={{ width: size, height: size }} className="rounded-md object-contain bg-[#F8FAFC] border border-gray-100" />;
-  return <span style={{ width: size, height: size, fontSize: size * 0.55 }} className="inline-flex items-center justify-center rounded-md bg-[#F8FAFC] border border-gray-100">{value || '•'}</span>;
+  const tile = 'inline-flex items-center justify-center rounded-md bg-[#4EBEE3]/10 text-[#4EBEE3] shrink-0';
+  if (value?.startsWith(ICON_PREFIX)) return <span style={{ width: size, height: size }} className={tile}><ItemIcon name={value.slice(ICON_PREFIX.length)} size={size * 0.55} /></span>;
+  if (isSvgIcon(value)) return <span style={{ width: size, height: size }} className={tile}><ItemIcon svg={value} size={size * 0.55} /></span>;
+  if (isImg(value)) return <img src={value} alt="" style={{ width: size, height: size }} className="rounded-md object-cover bg-[#F8FAFC] border border-gray-100 shrink-0" />;
+  return <span style={{ width: size, height: size, fontSize: size * 0.55 }} className="inline-flex items-center justify-center rounded-md bg-[#F8FAFC] border border-gray-100 shrink-0">{value || '•'}</span>;
 }
 
 type CellKey = 'icon' | 'nameEn' | 'nameAr' | 'type' | 'activeIn';
-type NewDraft = { type: AssetType; icon: string; nameEn: string; nameAr: string };
 
 export default function AssetsPage() {
   const db = useAdminDb();
   const [tab, setTab] = useState('all');
   const [cell, setCell] = useState<{ id: string; key: CellKey } | null>(null);
-  const [draft, setDraft] = useState<NewDraft | null>(null);
+  const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<Asset | null>(null);
   const [assigning, setAssigning] = useState<Asset | null>(null);
   const allowed = can('content.manage');
@@ -80,16 +91,15 @@ export default function AssetsPage() {
   const isEditing = (a: Asset, key: CellKey) => cell?.id === a.id && cell.key === key;
   const editable = allowed ? 'cursor-pointer rounded-md px-1 -mx-1 hover:bg-[#4EBEE3]/5' : '';
 
-  const saveNew = () => {
-    if (!draft) return;
-    const nameEn = draft.nameEn.trim(), nameAr = draft.nameAr.trim();
-    if (!nameEn || !nameAr) return toast.error('Enter the English and Arabic names.');
-    const ok = mutate('content.manage', { action: 'Asset created', resource: `Asset: ${nameEn}` }, d => {
-      d.assets.push({ id: uid('as'), type: draft.type, nameEn, nameAr, description: '', icon: draft.icon || '📦', source: '', available: true });
+  const addAsset = (v: NewAsset) => {
+    const id = uid('as');
+    const ok = mutate('content.manage', { action: 'Asset created', resource: `Asset: ${v.nameEn}`, detail: `${TYPE_LABEL[v.type]}${v.source ? ` · ${v.source}` : ''}` }, d => {
+      d.assets.push({ id, type: v.type, nameEn: v.nameEn, nameAr: v.nameAr, description: '', icon: v.icon, source: v.source, available: true });
+      d.categories.forEach(c => { if (v.categoryIds.includes(c.id)) c.assetIds.push(id); });
     });
     if (!ok) return deny();
     toast.success('Asset added');
-    setDraft(null);
+    setAdding(false);
   };
 
   const remove = (a: Asset) => {
@@ -155,28 +165,16 @@ export default function AssetsPage() {
     <div className="h-full flex flex-col">
       <PageHeader icon={<Package size={18} />} title="Asset Manager"
         subtitle="Global repository of apps, documents and web content. Double-click a cell to edit it."
-        actions={<Btn perm="content.manage" disabled={!!draft} onClick={() => setDraft({ type: tab === 'pdf' ? 'pdf' : tab === 'web' ? 'url' : 'apk', icon: '', nameEn: '', nameAr: '' })}><Plus size={16} />Add asset</Btn>}>
+        actions={<Btn perm="content.manage" onClick={() => setAdding(true)}><Plus size={16} />Add Asset</Btn>}>
         <PillTabs tabs={TABS} activeTab={tab} onChange={t => { setCell(null); setTab(t); }} />
       </PageHeader>
       <PageBody>
-        {draft && (
-          <div className="flex flex-wrap items-center gap-3 p-3 rounded-xl border-2 border-[#4EBEE3]/40 bg-white">
-            <NewLogo value={draft.icon} onChange={icon => setDraft({ ...draft, icon })} />
-            <input autoFocus className={inputCls + ' !w-56'} placeholder="English name" value={draft.nameEn}
-              onChange={e => setDraft({ ...draft, nameEn: e.target.value })} onKeyDown={e => e.key === 'Enter' && saveNew()} aria-label="English name" />
-            <input dir="rtl" className={inputCls + ' !w-56'} placeholder="الاسم بالعربية" value={draft.nameAr}
-              onChange={e => setDraft({ ...draft, nameAr: e.target.value })} onKeyDown={e => e.key === 'Enter' && saveNew()} aria-label="Arabic name" />
-            <select className={inputCls + ' !w-40'} value={draft.type} onChange={e => setDraft({ ...draft, type: e.target.value as AssetType })} aria-label="Type">
-              {(Object.keys(TYPE_LABEL) as AssetType[]).map(t => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
-            </select>
-            <IconBtn label="Save" perm="content.manage" onClick={saveNew}><Check size={16} /></IconBtn>
-            <IconBtn label="Cancel" tone="muted" onClick={() => setDraft(null)}><X size={16} /></IconBtn>
-          </div>
-        )}
         <DataTable rows={rows} columns={columns} rowKey={a => a.id} itemLabel="assets"
           search={a => `${a.nameEn} ${a.nameAr} ${activeIn(a.id).map(c => c.nameEn).join(' ')}`}
           emptyTitle="No assets of this type" emptyHint="Add an app, PDF or web link to make it available to organizations." />
       </PageBody>
+
+      {adding && <AddAssetModal cats={cats} defaultType={tab === 'pdf' ? 'pdf' : tab === 'web' ? 'url' : 'apk'} onAdd={addAsset} onClose={() => setAdding(false)} />}
 
       {deleting && (() => {
         const orgs = orgCount(deleting.id);
@@ -273,49 +271,143 @@ function usePopover(onClose: () => void) {
 
 const readFile = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(f); });
 
-/** Logo = uploaded image (PNG/JPG/WebP/SVG file), with pasted SVG markup as the alternative. */
+async function readImage(f?: File): Promise<string | null> {
+  if (!f) return null;
+  if (!/^image\/(png|jpe?g|webp|gif)$/.test(f.type)) { toast.error('Upload a PNG, JPG or WebP image. For SVG, use Choose icon → Upload SVG.'); return null; }
+  if (f.size > 2 * 1024 * 1024) { toast.error('Image must be 2 MB or smaller.'); return null; }
+  return readFile(f);
+}
+
+/** Double-click logo popover: upload an image, or pick an icon / upload an SVG with the dashboard's icon picker. */
 function LogoEditor({ value, onSave, onClose }: { value: string; onSave: (v: string) => void; onClose: () => void }) {
-  const ref = usePopover(onClose);
-  const [svg, setSvg] = useState('');
-  const pick = async (f?: File) => {
-    if (!f) return;
-    if (!/^image\/(png|jpe?g|webp|gif|svg\+xml)$/.test(f.type)) return toast.error('Choose a PNG, JPG, WebP or SVG image.');
-    if (f.size > 512 * 1024) return toast.error('Logo must be 512 KB or smaller.');
-    onSave(await readFile(f));
-  };
-  const useSvg = () => {
-    if (!/^<svg[\s>][\s\S]*<\/svg>$/i.test(svg.trim())) return toast.error('Paste SVG markup starting with <svg and ending with </svg>.');
-    if (/<script|on\w+=/i.test(svg)) return toast.error('SVG must not contain scripts or event handlers.');
-    onSave(svgToDataUrl(svg));
-  };
+  const [picking, setPicking] = useState(false);
+  const ref = usePopover(() => { if (!picking) onClose(); });
   return (
-    <div ref={ref} className="absolute z-30 top-full mt-2 start-0 w-[300px] bg-white rounded-xl shadow-xl border border-gray-200 p-3 space-y-3">
-      <div className="flex items-center gap-3">
-        <Logo value={value} size={40} />
-        <label className="flex-1 h-[38px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#4EBEE3] text-white text-[13px] font-medium cursor-pointer hover:bg-[#3AABCF]">
-          <Upload size={15} />Upload image
-          <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" className="hidden" onChange={e => pick(e.target.files?.[0])} />
-        </label>
-      </div>
-      <div>
-        <div className="flex items-center gap-1.5 text-[12px] text-[#6B7280] mb-1"><Code2 size={13} />Or paste an SVG icon</div>
-        <textarea value={svg} onChange={e => setSvg(e.target.value)} rows={3} placeholder="<svg …>…</svg>"
-          className="w-full px-2 py-1.5 border-2 border-gray-200 rounded-lg text-[12px] font-mono focus:outline-none focus:border-[#4EBEE3]" />
-        <div className="flex justify-end gap-2 mt-2">
-          <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
-          <Btn onClick={useSvg} disabled={!svg.trim()}>Use SVG</Btn>
-        </div>
-      </div>
+    <div ref={ref} className="absolute z-30 top-full mt-2 start-0 w-[280px] bg-white rounded-xl shadow-xl border border-gray-200 p-3 space-y-2">
+      <div className="flex items-center gap-3 pb-1"><Logo value={value} size={40} /><span className="text-[12px] text-[#6B7280]">Image or icon</span></div>
+      <label className="w-full h-[38px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#4EBEE3] text-white text-[13px] font-medium cursor-pointer hover:bg-[#3DA5CA]">
+        <Upload size={15} />Upload image
+        <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={async e => { const v = await readImage(e.target.files?.[0]); if (v) onSave(v); }} />
+      </label>
+      <button type="button" onClick={() => setPicking(true)}
+        className="w-full h-[38px] inline-flex items-center justify-center gap-2 rounded-lg border-2 border-[#4EBEE3] text-[#4EBEE3] text-[13px] font-medium hover:bg-[#4EBEE3]/5">
+        <Shapes size={15} />Choose icon
+      </button>
+      <IconPickerDialog open={picking} value={value.startsWith(ICON_PREFIX) ? value.slice(ICON_PREFIX.length) : undefined} color="#4EBEE3"
+        onChange={n => { setPicking(false); onSave(ICON_PREFIX + n); }} onUpload={svg => { setPicking(false); onSave(svg); }} onClose={() => setPicking(false)} />
     </div>
   );
 }
 
-function NewLogo({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const [open, setOpen] = useState(false);
+type NewAsset = { nameEn: string; nameAr: string; icon: string; type: AssetType; source: string; categoryIds: string[] };
+
+const fieldCls = "w-full px-4 py-2.5 border border-gray-200 rounded-lg text-[14px] font-['Poppins',sans-serif] focus:outline-none focus:ring-2 focus:ring-[#4EBEE3]/20 focus:border-[#4EBEE3] bg-white";
+const labelCls = "block text-[14px] font-medium text-[#0f1729] font-['Poppins',sans-serif] mb-2";
+
+/** Same layout as the dashboard's Assets Hub "Add New Asset" modal. */
+function AddAssetModal({ cats, defaultType, onAdd, onClose }: {
+  cats: { id: string; nameEn: string; nameAr: string }[]; defaultType: AssetType; onAdd: (v: NewAsset) => void; onClose: () => void;
+}) {
+  const [f, setF] = useState<NewAsset>({ nameEn: '', nameAr: '', icon: '', type: defaultType, source: '', categoryIds: [] });
+  const [iconName, setIconName] = useState('');
+  const [picking, setPicking] = useState(false);
+  const web = f.type === 'url' || f.type === 'web-app';
+  const app = f.type === 'apk' || f.type === 'android-app';
+
+  const submit = () => {
+    const nameEn = f.nameEn.trim(), nameAr = f.nameAr.trim(), source = f.source.trim();
+    if (!nameEn || !nameAr) return toast.error('Enter the English and Arabic names.');
+    if (!f.icon) return toast.error('Upload an image or choose an icon.');
+    if (web && source && !/^https?:\/\/\S+$/i.test(source)) return toast.error('Enter a valid http:// or https:// URL.');
+    onAdd({ ...f, nameEn, nameAr, source });
+  };
+
   return (
-    <div className="relative">
-      <button type="button" onClick={() => setOpen(true)} title="Choose logo" className="rounded-md hover:ring-2 hover:ring-[#4EBEE3]/40"><Logo value={value} size={38} /></button>
-      {open && <LogoEditor value={value} onSave={v => { onChange(v); setOpen(false); }} onClose={() => setOpen(false)} />}
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" onMouseDown={e => e.target === e.currentTarget && onClose()}>
+      <div dir="ltr" className="bg-white rounded-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto text-start">
+        <div className="px-6 py-5 border-b border-gray-200 flex items-center justify-between sticky top-0 bg-white z-10">
+          <h2 className="text-[20px] text-[#0f1729] font-['Poppins',sans-serif]">Add New Asset</h2>
+          <button onClick={onClose} aria-label="Close" className="p-2 hover:bg-gray-100 rounded-lg transition-colors"><X size={20} className="text-gray-500" /></button>
+        </div>
+
+        <div className="p-6 space-y-6">
+          <div className="space-y-4">
+            <div>
+              <label className={labelCls}>Name (English) *</label>
+              <input autoFocus className={fieldCls} value={f.nameEn} onChange={e => setF({ ...f, nameEn: e.target.value })} placeholder="Enter English name" />
+            </div>
+            <div>
+              <label className={labelCls}>Name (Arabic) *</label>
+              <input dir="rtl" className={fieldCls} value={f.nameAr} onChange={e => setF({ ...f, nameAr: e.target.value })} placeholder="أدخل الاسم بالعربية" />
+            </div>
+            <div>
+              <label className={labelCls}>Icon *</label>
+              {f.icon ? (
+                <div className="border-2 border-[#4EBEE3] bg-[#4EBEE3]/5 rounded-lg p-3 flex items-center gap-3">
+                  <Logo value={f.icon} size={48} />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[14px] font-medium text-[#16274D] truncate">{f.icon.startsWith(ICON_PREFIX) ? iconName || f.icon.slice(ICON_PREFIX.length) : isSvgIcon(f.icon) ? 'SVG icon' : 'App Icon'}</p>
+                    <p className="text-[12px] text-gray-500">{f.icon.startsWith(ICON_PREFIX) ? 'Icon from library' : isSvgIcon(f.icon) ? 'SVG uploaded' : 'Image uploaded'}</p>
+                  </div>
+                  <button type="button" onClick={() => setF({ ...f, icon: '' })} aria-label="Remove icon" className="text-gray-400 hover:text-gray-600"><X size={18} /></button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center hover:border-[#4EBEE3] transition-colors cursor-pointer bg-gray-50 flex flex-col items-center gap-2">
+                    <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden"
+                      onChange={async e => { const v = await readImage(e.target.files?.[0]); if (v) setF({ ...f, icon: v }); }} />
+                    <span className="w-10 h-10 rounded-full bg-[#4EBEE3]/10 flex items-center justify-center"><Upload size={18} className="text-[#4EBEE3]" /></span>
+                    <span><span className="block text-[13px] font-medium text-[#16274D]">Click to upload icon</span><span className="block text-[12px] text-gray-500 mt-1">PNG, JPG up to 2MB</span></span>
+                  </label>
+                  <button type="button" onClick={() => setPicking(true)}
+                    className="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center hover:border-[#4EBEE3] transition-colors bg-gray-50 flex flex-col items-center gap-2">
+                    <span className="w-10 h-10 rounded-full bg-[#4EBEE3]/10 flex items-center justify-center"><Shapes size={18} className="text-[#4EBEE3]" /></span>
+                    <span><span className="block text-[13px] font-medium text-[#16274D]">Choose an icon</span><span className="block text-[12px] text-gray-500 mt-1">Icon library or SVG upload</span></span>
+                  </button>
+                </div>
+              )}
+              <IconPickerDialog open={picking} color="#4EBEE3" onClose={() => setPicking(false)}
+                onChange={n => { setIconName(n.replace(/-/g, ' ')); setF({ ...f, icon: ICON_PREFIX + n }); setPicking(false); }}
+                onUpload={svg => { setF({ ...f, icon: svg }); setPicking(false); }} />
+            </div>
+          </div>
+
+          <div>
+            <h3 className="text-[16px] font-medium text-[#0f1729] font-['Poppins',sans-serif] mb-4">Type</h3>
+            <select className={fieldCls + ' cursor-pointer'} value={f.type} onChange={e => setF({ ...f, type: e.target.value as AssetType, source: '' })}>
+              {(Object.keys(TYPE_LABEL) as AssetType[]).map(t => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
+            </select>
+          </div>
+
+          <div>
+            <label className={labelCls}>{web ? 'URL' : app ? 'APK file name' : 'PDF file name'}</label>
+            <input className={fieldCls} value={f.source} onChange={e => setF({ ...f, source: e.target.value })}
+              placeholder={web ? 'https://…' : app ? 'app.apk' : 'document.pdf'} />
+            {!web && <p className="text-[12px] text-gray-500 mt-1">File upload needs the backend; only the name is saved for now.</p>}
+          </div>
+
+          <div>
+            <h3 className="text-[16px] font-medium text-[#0f1729] font-['Poppins',sans-serif] mb-3">Active in</h3>
+            <div className="flex flex-wrap gap-2">
+              {cats.map(c => {
+                const on = f.categoryIds.includes(c.id);
+                return (
+                  <button key={c.id} type="button" aria-pressed={on}
+                    onClick={() => setF({ ...f, categoryIds: on ? f.categoryIds.filter(x => x !== c.id) : [...f.categoryIds, c.id] })}
+                    className={cx('px-3 py-1.5 rounded-full text-[13px] border transition-colors', on ? 'bg-[#4EBEE3] border-[#4EBEE3] text-white' : 'border-gray-200 text-[#16274D] hover:border-[#4EBEE3]')}>
+                    {c.nameEn}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <div className="px-6 py-4 border-t border-gray-200 flex items-center justify-end gap-3 sticky bottom-0 bg-white">
+          <button onClick={onClose} className="px-4 py-2 text-[14px] font-medium text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">Cancel</button>
+          <button onClick={submit} className="px-6 py-2 bg-[#4EBEE3] hover:bg-[#3DA5CA] text-white rounded-lg transition-colors text-[14px] font-medium">Add Asset</button>
+        </div>
+      </div>
     </div>
   );
 }
