@@ -1,15 +1,25 @@
 import { useEffect, useState } from 'react';
-import { DEVICE_TYPE_LABEL, DataTable, FilterSelect, InfoBanner, StatusBadge, fmtAgo, type Column } from '../../../ui';
+import { Camera, Eraser, MonitorPlay, Power, RefreshCw, RotateCcw, SlidersHorizontal, Sun, Volume2 } from 'lucide-react';
+import { toast } from 'sonner';
+import { Btn, DataTable, FilterSelect, IconBtn, Modal, StatusBadge, fmtAgo, type Column } from '../../../ui';
+import { mutate } from '../../../store/adminStore';
 import type { Device } from '../../../store/types';
-import { DEVICE_TYPES, orgDevices, type OrgTabProps } from '../../shared';
+import { orgDevices, type OrgTabProps } from '../../shared';
 
 const connection = (d: Device) => (d.online ? 'online' : d.lastSeen ? 'offline' : 'never');
+
+const ConnBadge = ({ d }: { d: Device }) => {
+  const c = connection(d);
+  return c === 'online' ? <StatusBadge tone="green" dot>Online</StatusBadge>
+    : c === 'offline' ? <StatusBadge tone="red" dot>Offline</StatusBadge>
+    : <StatusBadge tone="gray">Never connected</StatusBadge>;
+};
 
 export default function LiveAssets({ org, db }: OrgTabProps) {
   const [, setTick] = useState(0);
   const [conn, setConn] = useState('');
-  const [type, setType] = useState('');
   const [reg, setReg] = useState('');
+  const [control, setControl] = useState<Device | null>(null);
 
   // Re-render every 15 s so the "last seen" text stays current without a reload.
   useEffect(() => {
@@ -18,38 +28,97 @@ export default function LiveAssets({ org, db }: OrgTabProps) {
   }, []);
 
   const devices = orgDevices(db, org.id);
-  const rows = devices.filter(d => (!conn || connection(d) === conn) && (!type || d.type === type) && (!reg || (reg === 'yes') === d.registered));
-  const online = devices.filter(d => d.online).length;
+  const rows = devices.filter(d => (!conn || connection(d) === conn) && (!reg || (reg === 'yes') === d.registered));
 
   const columns: Column<Device>[] = [
-    { key: 'conn', header: 'Connection', sort: d => connection(d), render: d => {
-      const c = connection(d);
-      return c === 'online' ? <StatusBadge tone="green" dot>Online</StatusBadge> : c === 'offline' ? <StatusBadge tone="red" dot>Offline</StatusBadge> : <StatusBadge tone="gray">Never connected</StatusBadge>;
-    } },
-    { key: 'seen', header: 'Last seen', sort: d => (d.lastSeen ? new Date(d.lastSeen).getTime() : 0), render: d => fmtAgo(d.lastSeen) },
-    { key: 'id', header: 'Device ID', sort: d => d.deviceId, render: d => <span className="font-medium">{d.deviceId}</span> },
-    { key: 'type', header: 'Type', sort: d => d.type, render: d => DEVICE_TYPE_LABEL[d.type] },
-    { key: 'ver', header: 'Version', sort: d => d.careinnVersion, render: d => d.careinnVersion || '—' },
+    { key: 'conn', header: 'Connection', sort: d => connection(d), render: d => <ConnBadge d={d} /> },
+    { key: 'seen', header: 'Last seen', sort: d => (d.lastSeen ? new Date(d.lastSeen).getTime() : 0),
+      render: d => <span title="Last heartbeat received from the device">{fmtAgo(d.lastSeen)}</span> },
+    { key: 'serial', header: 'Serial number', sort: d => d.serial, render: d => <span className="font-medium font-mono text-[13px]">{d.serial}</span> },
     { key: 'room', header: 'Room / Bed', sort: d => d.room, render: d => [d.room, d.bed].filter(Boolean).join(' / ') || '—' },
     { key: 'reg', header: 'Registration', render: d => d.registered ? <StatusBadge tone="blue">Registered</StatusBadge> : <StatusBadge tone="gray">Unregistered</StatusBadge> },
+    { key: 'act', header: '', className: 'text-end', render: d => (
+      <IconBtn label="Remote control" perm="device.manage" onClick={() => setControl(d)}><MonitorPlay size={16} /></IconBtn>
+    ) },
   ];
 
   return (
     <>
-      <InfoBanner title={`${online} of ${devices.length} devices online`}>
-        Connection status and last seen come from device heartbeats (TODO backend: live heartbeat feed). This view refreshes its times every 15 seconds.
-      </InfoBanner>
       <DataTable rows={rows} columns={columns} rowKey={d => d.id} itemLabel="devices" pageSize={25}
-        search={d => `${d.deviceId} ${d.room} ${d.bed} ${d.careinnVersion}`}
+        search={d => `${d.serial} ${d.room} ${d.bed}`}
         emptyTitle={devices.length ? 'No devices match the filters' : 'No devices in this organization'}
         toolbar={
           <>
             <FilterSelect label="Connection" value={conn} onChange={setConn}
               options={[{ value: 'online', label: 'Online' }, { value: 'offline', label: 'Offline' }, { value: 'never', label: 'Never connected' }]} />
-            <FilterSelect label="Type" value={type} onChange={setType} options={DEVICE_TYPES.map(t => ({ value: t, label: DEVICE_TYPE_LABEL[t] }))} />
             <FilterSelect label="Registration" value={reg} onChange={setReg} options={[{ value: 'yes', label: 'Registered' }, { value: 'no', label: 'Unregistered' }]} />
           </>
         } />
+      {control && <RemoteControl device={control} orgId={org.id} onClose={() => setControl(null)} />}
     </>
+  );
+}
+
+const COMMANDS = [
+  { id: 'screenshot', label: 'Take screenshot', icon: Camera },
+  { id: 'refresh', label: 'Reload content', icon: RefreshCw },
+  { id: 'restart-app', label: 'Restart app', icon: RotateCcw },
+  { id: 'clear-cache', label: 'Clear cache', icon: Eraser },
+  { id: 'reboot', label: 'Reboot device', icon: Power, confirm: true },
+] as const;
+
+function RemoteControl({ device: d, orgId, onClose }: { device: Device; orgId: string; onClose: () => void }) {
+  const [volume, setVolume] = useState(50);
+  const [brightness, setBrightness] = useState(70);
+  const [sent, setSent] = useState<{ label: string; at: string }[]>([]);
+
+  const send = (label: string, detail = '') => {
+    const ok = mutate('device.manage', { action: `Remote command: ${label}`, resource: `Device ${d.serial}`, orgId, detail }, () => {});
+    if (!ok) return toast.error('You do not have permission to control devices.');
+    setSent(s => [{ label: detail ? `${label} — ${detail}` : label, at: new Date().toISOString() }, ...s].slice(0, 8));
+    toast.success(d.online ? `${label} sent to ${d.serial}` : `${label} queued — runs when ${d.serial} reconnects`);
+  };
+
+  const Row = ({ k, v }: { k: string; v: React.ReactNode; key?: React.Key }) => (
+    <div className="flex justify-between gap-4 py-1.5 border-b border-gray-100 text-[13px]"><span className="text-[#6B7280]">{k}</span><span className="text-[#16274D] font-medium text-end">{v}</span></div>
+  );
+
+  return (
+    <Modal title={`Remote control — ${d.serial}`} onClose={onClose} footer={<Btn variant="secondary" onClick={onClose}>Close</Btn>}>
+      <div className="grid gap-5">
+        <div>
+          <div className="text-[12px] font-semibold uppercase text-[#6B7280] mb-1">Status</div>
+          <Row k="Connection" v={<ConnBadge d={d} />} />
+          <Row k="Last seen" v={fmtAgo(d.lastSeen)} />
+          <Row k="Mode" v={d.proxyRegistered ? 'Local' : 'Cloud'} />
+          <Row k="IP address" v={d.ip || '—'} />
+          <Row k="Android" v={d.androidVersion || '—'} />
+          <Row k="Location" v={[d.room && `Room ${d.room}`, d.bed && `Bed ${d.bed}`].filter(Boolean).join(' · ') || '—'} />
+        </div>
+        <div>
+          <div className="text-[12px] font-semibold uppercase text-[#6B7280] mb-1">Actions</div>
+          <div className="grid grid-cols-3 gap-2">
+            {COMMANDS.map(c => (
+              <Btn key={c.id} variant={c.id === 'reboot' ? 'danger' : 'secondary'} perm="device.manage" className="justify-start whitespace-nowrap h-[34px] text-[13px]"
+                onClick={() => { if ('confirm' in c && !window.confirm(`Reboot ${d.serial}? The screen goes dark for about a minute.`)) return; send(c.label); }}>
+                <c.icon size={15} />{c.label}
+              </Btn>
+            ))}
+          </div>
+          {([['Volume', Volume2, volume, setVolume], ['Brightness', Sun, brightness, setBrightness]] as const).map(([label, Icon, val, set]) => (
+            <label key={label} className="flex items-center gap-3 mt-3 text-[13px] text-[#16274D]">
+              <Icon size={15} /><span className="w-[72px]">{label}</span>
+              <input type="range" min={0} max={100} value={val} className="flex-1 accent-[#4EBEE3]"
+                onChange={e => set(+e.target.value)} onMouseUp={() => send(`Set ${label.toLowerCase()}`, `${val}%`)} onTouchEnd={() => send(`Set ${label.toLowerCase()}`, `${val}%`)} />
+              <span className="w-9 text-end">{val}%</span>
+            </label>
+          ))}
+        </div>
+      </div>
+      <div className="mt-5">
+        <div className="text-[12px] font-semibold uppercase text-[#6B7280] mb-1 flex items-center gap-1.5"><SlidersHorizontal size={13} />Sent this session</div>
+        {sent.length ? sent.map((s, i) => <Row key={i} k={s.label} v={fmtAgo(s.at)} />) : <p className="text-[13px] text-[#6B7280] py-1.5">No commands sent yet.</p>}
+      </div>
+    </Modal>
   );
 }
