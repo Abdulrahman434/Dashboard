@@ -4,12 +4,12 @@
  * through the CareInn Installer as an explicit deployment.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { ShoppingBag, Plus, Trash2, Rocket, Upload, Download, ExternalLink } from 'lucide-react';
+import { ShoppingBag, Plus, Trash2, Rocket, Upload, Download, ExternalLink, Loader2 } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import PillTabs from '../../components/PillTabs';
 import { navigate } from '../router';
 import { getSession, mutate, uid, useAdminDb, can } from '../store/adminStore';
-import { deleteFile, downloadFile, listFileIds, putFile } from '../store/fileStore';
+import { deleteFile, downloadFile, putFile } from '../store/fileStore';
 import type { PackageType, Product, SoftwareVersion } from '../store/types';
 import {
   Btn, ConfirmDialog, DataTable, IconBtn, Modal, PageBody, PageHeader, PRODUCT_LABEL, StatusBadge, fmtBytes, fmtDate, inputCls, cx,
@@ -30,28 +30,35 @@ export default function SoftwarePage() {
   const [product, setProduct] = useState<Product>('careinn');
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<SoftwareVersion | null>(null);
-  const [files, setFiles] = useState<string[]>([]);
-  const refreshFiles = () => listFileIds().then(setFiles).catch(() => setFiles([]));
-  useEffect(() => { refreshFiles(); }, [db.software]);
+  const [busy, setBusy] = useState<string | null>(null);
   const deny = () => toast.error('You do not have permission to manage the store.');
 
   const rows = useMemo(() => db.software.filter(s => s.product === product).sort((a, b) => b.versionCode - a.versionCode), [db.software, product]);
   const deploymentRefs = (id: string) => db.deployments.filter(d => d.versionId === id).length;
 
-  const attach = async (s: SoftwareVersion, f?: File) => {
-    if (!f) return;
-    if (!/\.apk$/i.test(f.name) || !(await hasZipMagic(f))) return toast.error('Choose a valid .apk file.');
-    try { await putFile(s.id, f); } catch { return toast.error('Could not store the file in this browser.'); }
-    mutate('software.manage', { action: 'APK file uploaded', resource: `Software: ${s.packageName} ${s.versionName}`, detail: f.name }, d => {
-      const x = d.software.find(y => y.id === s.id); if (x) { x.fileName = f.name; x.sizeBytes = f.size; }
-    }) || deny();
-    refreshFiles();
-    toast.success(`${f.name} uploaded`);
-  };
-
+  /** Saves the APK: the uploaded copy if there is one, otherwise the package's download address. */
   const download = async (s: SoftwareVersion) => {
     if (typeOf(s) === 'url') { window.open(s.url, '_blank', 'noopener'); return; }
-    (await downloadFile(s.id, s.fileName).catch(() => false)) || toast.error('The APK file is not available in this browser.');
+    setBusy(s.id);
+    try {
+      if (await downloadFile(s.id, s.fileName).catch(() => false)) return;
+      if (s.downloadUrl) {
+        const res = await fetch(s.downloadUrl);
+        const type = res.headers.get('content-type') || '';
+        if (res.ok && !type.includes('text/html')) {
+          const url = URL.createObjectURL(await res.blob());
+          const a = Object.assign(document.createElement('a'), { href: url, download: s.fileName || `${s.packageName}_${s.versionName}.apk` });
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+          return;
+        }
+      }
+      toast.error(`${s.fileName || 'The APK'} is not on the server yet.`);
+    } catch {
+      toast.error('Download failed. Check the connection and try again.');
+    } finally {
+      setBusy(null);
+    }
   };
 
   const remove = (s: SoftwareVersion) => {
@@ -60,7 +67,7 @@ export default function SoftwarePage() {
       d.software = d.software.filter(x => x.id !== s.id);
     });
     if (!ok) return deny();
-    deleteFile(s.id).catch(() => {}).finally(refreshFiles);
+    deleteFile(s.id).catch(() => {});
     toast.success('Version deleted');
   };
 
@@ -76,18 +83,14 @@ export default function SoftwarePage() {
     { key: 'actions', header: '', className: 'text-end w-28', render: s => {
       const refs = deploymentRefs(s.id);
       const isUrl = typeOf(s) === 'url';
-      const hasFile = files.includes(s.id);
       return (
         <div className="flex justify-end items-center">
           {isUrl ? (
             <IconBtn label="Open link" onClick={() => download(s)}><ExternalLink size={15} /></IconBtn>
-          ) : hasFile ? (
-            <IconBtn label={`Download ${s.fileName}`} onClick={() => download(s)}><Download size={15} /></IconBtn>
           ) : (
-            <label title="Upload the APK file" className={cx('p-1.5 rounded-lg text-[#4EBEE3] hover:bg-[#4EBEE3]/10', can('software.manage') ? 'cursor-pointer' : 'opacity-40 pointer-events-none')}>
-              <Upload size={15} />
-              <input type="file" accept=".apk,application/vnd.android.package-archive" className="hidden" onChange={e => attach(s, e.target.files?.[0])} />
-            </label>
+            <IconBtn label={`Download ${s.fileName || 'APK'}`} disabled={busy === s.id} onClick={() => download(s)}>
+              {busy === s.id ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+            </IconBtn>
           )}
           <IconBtn label={refs ? `Used by ${plural(refs, 'deployment')} — cannot delete` : 'Delete version'} tone="danger" perm="software.manage"
             disabled={refs > 0} onClick={() => setDeleting(s)}><Trash2 size={15} /></IconBtn>
@@ -110,7 +113,7 @@ export default function SoftwarePage() {
           emptyTitle={`No ${PRODUCT_LABEL[product]} versions yet`} emptyHint="Use “Add App” to add a package." />
       </PageBody>
 
-      {adding && <AddAppModal product={product} onClose={() => { setAdding(false); refreshFiles(); }} />}
+      {adding && <AddAppModal product={product} onClose={() => setAdding(false)} />}
       {deleting && (
         <ConfirmDialog title={`Delete ${deleting.versionName}?`} danger confirmLabel="Delete" onClose={() => setDeleting(null)} onConfirm={() => remove(deleting)}
           message={<>Version <b>{deleting.versionName}</b> of <span className="font-mono">{deleting.packageName}</span> will be removed from the store. Devices already running it are not affected.</>} />

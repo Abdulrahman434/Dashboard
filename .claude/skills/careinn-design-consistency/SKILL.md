@@ -12,6 +12,7 @@ These rules are strict. Apply them to every section of the dashboard and the adm
   - Channels → `ChannelsPage` (Channel Types / Channels Manager)
   - Add asset → Assets Hub "Add New Asset" modal in `ContentLibraryPage`
   - Icons → `IconPickerDialog` + `ItemIcon` from `src/components/caresuite`
+  - Users / user roles → `UsersPage` + `UserRolesPage` (admin Control Panel)
 - Use the same tokens: `#4EBEE3` primary, `#16274D` navy, Poppins, `PillTabs` for tabs, white rounded cards, the shared `DataTable` in admin.
 
 ## 2. No side drawers
@@ -33,7 +34,7 @@ These rules are strict. Apply them to every section of the dashboard and the adm
 ## 6. Honest behavior
 - Never show success the system didn't confirm (deployments, device acks, connection tests).
 - Secrets are write-only and are never shown in tables.
-- Downloads return the real stored file; if no file exists, offer upload instead of a fake download.
+- Rows offer **Download** (never an upload button in the row). Download returns the real file; if it isn't on the server, say so — never fake a download. Uploading happens only in the Add dialog.
 
 ## 7. Bilingual
 - Names are entered as English + Arabic (RTL input) wherever content is shown on devices.

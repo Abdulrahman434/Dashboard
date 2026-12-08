@@ -24,6 +24,8 @@ function load(): AdminDb {
         const sw = buildSeed().software.find(x => x.id === 'sw-163');
         if (sw) raw.software.unshift(sw);
       }
+      const careinn163 = raw.software.find((x: { id: string }) => x.id === 'sw-163');
+      if (careinn163 && !careinn163.downloadUrl) careinn163.downloadUrl = '/apps/careinn_1.6.3.apk';
       return raw;
     }
   } catch { /* ignore */ }

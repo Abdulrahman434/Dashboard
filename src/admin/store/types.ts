@@ -164,6 +164,8 @@ export interface SoftwareVersion {
   /** APK (bedside), APK TV or a URL package. Missing = 'apk'. */
   packageType?: PackageType;
   url?: string;
+  /** Where the APK can be downloaded from (e.g. /apps/careinn_1.6.3.apk). */
+  downloadUrl?: string;
 }
 
 export type DeploymentDeviceStatus =
