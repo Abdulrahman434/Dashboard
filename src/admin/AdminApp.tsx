@@ -7,7 +7,7 @@ import { useState, type ReactNode } from 'react';
 import {
   Gauge, Building2, MonitorSmartphone, Package, LayoutGrid, Tv, Palette, Plug, HardDriveDownload,
   Rocket, Server, SlidersHorizontal, ScrollText, BookOpen, ChevronLeft, ChevronRight, LogOut, Languages,
-  ArrowLeftRight, Home, Database, ShoppingBag,
+  ArrowLeftRight, Home, ShoppingBag,
 } from 'lucide-react';
 import { navigate, useAdminPath } from './router';
 import { cx } from './ui';
@@ -19,7 +19,6 @@ import AssetsPage from './pages/AssetsPage';
 import HomePage from './pages/HomePage';
 // Same screens as the hospital dashboard (dashboard.careinn.com) — reused, not redesigned.
 import ChannelsPage from '../components/ChannelsPage';
-import ContentLibraryPage from '../components/ContentLibraryPage';
 import EmptyState from '../components/EmptyState';
 import TemplatesPage from './pages/TemplatesPage';
 import ThirdPartyPage from './pages/ThirdPartyPage';
@@ -49,7 +48,6 @@ const NAV: NavGroup[] = [
     { id: 'devices', en: 'Device Inventory', ar: 'مخزون الأجهزة', icon: MonitorSmartphone, render: () => <DevicesPage /> },
   ] },
   { en: 'Content & Services', ar: 'المحتوى والخدمات', items: [
-    { id: 'assets-hub', en: 'Assets', ar: 'الأصول', icon: Database, render: () => <Legacy><ContentLibraryPage /></Legacy> },
     { id: 'assets', en: 'Asset Manager', ar: 'مدير الأصول', icon: Package, render: () => <AssetsPage /> },
     { id: 'channels', en: 'Channels', ar: 'القنوات', icon: Tv, render: () => <Legacy><ChannelsPage /></Legacy> },
     { id: 'templates', en: 'Templates & Themes', ar: 'القوالب والسمات', icon: Palette, render: () => <TemplatesPage /> },
