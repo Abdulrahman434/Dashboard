@@ -18,7 +18,14 @@ const listeners = new Set<() => void>();
 function load(): AdminDb {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (raw && raw.version === 1) return raw;
+    if (raw && raw.version === 1) {
+      // add the CareInn 1.6.3 store entry to data saved before it existed
+      if (!raw.software.some((x: { id: string }) => x.id === 'sw-163')) {
+        const sw = buildSeed().software.find(x => x.id === 'sw-163');
+        if (sw) raw.software.unshift(sw);
+      }
+      return raw;
+    }
   } catch { /* ignore */ }
   const seed = buildSeed();
   try { localStorage.setItem(KEY, JSON.stringify(seed)); } catch { /* ignore */ }

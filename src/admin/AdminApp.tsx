@@ -5,7 +5,7 @@
  */
 import { useState, type ReactNode } from 'react';
 import {
-  Gauge, Building2, MonitorSmartphone, Package, LayoutGrid, Tv, Palette, Plug, HardDriveDownload,
+  Gauge, Building2, MonitorSmartphone, Package, LayoutGrid, Tv, Palette, Plug,
   Rocket, Server, SlidersHorizontal, ScrollText, BookOpen, ChevronLeft, ChevronRight, LogOut, Languages,
   ArrowLeftRight, Home, ShoppingBag,
 } from 'lucide-react';
@@ -19,7 +19,6 @@ import AssetsPage from './pages/AssetsPage';
 import HomePage from './pages/HomePage';
 // Same screens as the hospital dashboard (dashboard.careinn.com) — reused, not redesigned.
 import ChannelsPage from '../components/ChannelsPage';
-import EmptyState from '../components/EmptyState';
 import TemplatesPage from './pages/TemplatesPage';
 import ThirdPartyPage from './pages/ThirdPartyPage';
 import SoftwarePage from './pages/SoftwarePage';
@@ -52,10 +51,9 @@ const NAV: NavGroup[] = [
     { id: 'channels', en: 'Channels', ar: 'القنوات', icon: Tv, render: () => <Legacy><ChannelsPage /></Legacy> },
     { id: 'templates', en: 'Templates & Themes', ar: 'القوالب والسمات', icon: Palette, render: () => <TemplatesPage /> },
     { id: 'third-party', en: 'Third-Party Services', ar: 'خدمات الطرف الثالث', icon: Plug, render: () => <ThirdPartyPage /> },
-    { id: 'store', en: 'Store Manager', ar: 'مدير المتجر', icon: ShoppingBag, render: () => <Legacy><EmptyState title="Store Manager" /></Legacy> },
+    { id: 'store', en: 'Store Manager', ar: 'مدير المتجر', icon: ShoppingBag, render: () => <SoftwarePage /> },
   ] },
   { en: 'Software Management', ar: 'إدارة البرمجيات', items: [
-    { id: 'software', en: 'Service Manager', ar: 'مدير الإصدارات', icon: HardDriveDownload, render: () => <SoftwarePage /> },
     { id: 'installer', en: 'CareInn Installer', ar: 'مثبّت كير إن', icon: Rocket, render: () => <InstallerPage /> },
   ] },
   { en: 'Infrastructure', ar: 'البنية التحتية', items: [

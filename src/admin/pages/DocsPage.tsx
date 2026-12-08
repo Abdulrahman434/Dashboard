@@ -74,7 +74,7 @@ export default function DocsPage() {
             <div id="doc-global"><Card title="Global resources and organization assignments">
               <P>Assets, channels, templates, third-party services and software versions exist <b>once</b>, globally. An organization uses them through an <b>assignment</b> that can be switched on or off for that organization.</P>
               <P>Removing an assignment never deletes the global record. Deleting a global record that is still assigned to organizations is blocked, or requires an explicit confirmation that shows how many organizations are affected.</P>
-              <P>Groups, tour steps, servers and configuration overrides belong to a single organization. Moving a device to another organization clears its group memberships for that reason.</P>
+              <P>Groups, servers and configuration overrides belong to a single organization. Moving a device to another organization clears its group memberships for that reason.</P>
             </Card></div>
 
             <div id="doc-config"><Card title="Configuration hierarchy">

@@ -145,6 +145,8 @@ export interface Template {
 
 export interface OrgTemplate { orgId: ID; templateId: ID; active: boolean; groupIds: ID[] }
 
+export type PackageType = 'apk' | 'apk-tv' | 'url';
+
 export interface SoftwareVersion {
   id: ID;
   product: Product;
@@ -159,6 +161,9 @@ export interface SoftwareVersion {
   channel: 'stable' | 'testing' | 'deprecated';
   minAndroid: string;
   releaseNotes: string;
+  /** APK (bedside), APK TV or a URL package. Missing = 'apk'. */
+  packageType?: PackageType;
+  url?: string;
 }
 
 export type DeploymentDeviceStatus =

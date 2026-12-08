@@ -17,7 +17,6 @@ import DevicesTab from './tabs/DevicesTab';
 import ServicesTab from './tabs/ServicesTab';
 import ChannelsTab from './tabs/ChannelsTab';
 import TemplatesTab from './tabs/TemplatesTab';
-import TourTab from './tabs/TourTab';
 import PatientProfileTab from './tabs/PatientProfileTab';
 import GroupsTab from './tabs/GroupsTab';
 import InfrastructureTab from './tabs/InfrastructureTab';
@@ -33,7 +32,6 @@ const SECTIONS: { id: string; label: string; render: TabRender }[] = [
   { id: 'services', label: 'Services', render: (o, d) => <ServicesTab org={o} db={d} /> },
   { id: 'channels', label: 'Channels', render: (o, d) => <ChannelsTab org={o} db={d} /> },
   { id: 'templates', label: 'Templates', render: (o, d) => <TemplatesTab org={o} db={d} /> },
-  { id: 'tour', label: 'Tour', render: (o, d) => <TourTab org={o} db={d} /> },
   { id: 'patient-profile', label: 'Patient Profile', render: (o, d) => <PatientProfileTab org={o} db={d} /> },
   { id: 'groups', label: 'Groups', render: (o, d) => <GroupsTab org={o} db={d} /> },
   { id: 'infrastructure', label: 'Infrastructure', render: (o, d) => <InfrastructureTab org={o} db={d} /> },

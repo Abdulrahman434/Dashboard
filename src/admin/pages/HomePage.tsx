@@ -8,7 +8,6 @@ import assetManager from '../assets/home/asset-manager.png';
 import channels from '../assets/home/channels.png';
 import sites from '../assets/home/sites.png';
 import controlPanel from '../assets/home/control-panel.png';
-import serviceManager from '../assets/home/service-manager.png';
 import logs from '../assets/home/logs.png';
 import onPremise from '../assets/home/on-premise.png';
 import templates from '../assets/home/templates.png';
@@ -27,7 +26,6 @@ const ROWS: Tile[][] = [
   [
     { id: 'organizations', en: 'Sites', ar: 'المواقع', img: sites },
     { id: 'control-panel', en: 'Control Panel', ar: 'لوحة التحكم', img: controlPanel },
-    { id: 'software', en: 'Service Manager', ar: 'مدير الإصدارات', img: serviceManager },
     { id: 'logs', en: 'Logs Manager', ar: 'مدير السجلات', img: logs },
     { id: 'infrastructure', en: 'On-Premise Services', ar: 'الخدمات المحلية', img: onPremise },
   ],
