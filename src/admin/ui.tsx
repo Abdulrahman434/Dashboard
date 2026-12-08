@@ -3,7 +3,7 @@
  * (#4EBEE3 primary, #16274D navy, Poppins) so both portals feel like one product.
  */
 import { useMemo, useState, type ReactNode } from 'react';
-import { ArrowUpDown, Search, X, Inbox, AlertTriangle, Loader2, Lock, FlaskConical } from 'lucide-react';
+import { ArrowUpDown, Search, X, Inbox, AlertTriangle, Loader2, Lock } from 'lucide-react';
 import TablePagination from '../components/TablePagination';
 import { can, type Permission } from './store/adminStore';
 
@@ -56,7 +56,6 @@ export function PageHeader({ icon, title, subtitle, actions, children }:
             <div className="w-9 h-9 shrink-0 bg-[#4EBEE3]/10 rounded-lg flex items-center justify-center text-[#4EBEE3]">{icon}</div>
             <div className="min-w-0">
               <h1 className="text-[19px] leading-tight font-semibold text-[#16274D]">{title}</h1>
-              {subtitle && <p className="text-[13px] text-[#6B7280] truncate">{subtitle}</p>}
             </div>
           </div>
           {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
@@ -87,9 +86,11 @@ export function Card({ title, actions, children, className, pad = true }:
 }
 
 export function InfoBanner({ title, children, tone = 'info' }: { title: string; children?: ReactNode; tone?: 'info' | 'warn' }) {
+  // Informational notes are not shown in the portal; only warnings are.
+  if (tone === 'info') return null;
   return (
-    <div className={cx('flex items-start gap-2.5 rounded-lg px-4 py-3', tone === 'info' ? 'bg-[#4EBEE3]/10' : 'bg-amber-50 border border-amber-200')}>
-      {tone === 'info' ? <FlaskConical size={16} className="text-[#4EBEE3] mt-0.5 shrink-0" /> : <AlertTriangle size={16} className="text-amber-600 mt-0.5 shrink-0" />}
+    <div className="flex items-start gap-2.5 rounded-lg px-4 py-3 bg-amber-50 border border-amber-200">
+      <AlertTriangle size={16} className="text-amber-600 mt-0.5 shrink-0" />
       <div>
         <p className="text-[14px] font-semibold text-[#16274D]">{title}</p>
         {children && <div className="text-[13px] text-[#1E6F8C]">{children}</div>}

@@ -6,10 +6,11 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { MonitorSmartphone, Plus, ArrowLeftRight, Trash2, Info } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
-import { useAdminDb, mutate, uid, orgName } from '../store/adminStore';
+import { useAdminDb, mutate, uid, orgName, can } from '../store/adminStore';
+import { setRegistryStatus, useRegistry, type RegistryDevice } from '../lib/deviceLink';
 import type { AdminDb, Device, DeviceType, Product } from '../store/types';
 import {
-  PageHeader, PageBody, Btn, IconBtn, DataTable, StatusBadge, FilterSelect, FormDrawer, ConfirmDialog, Modal, InfoBanner, EmptyState,
+  PageHeader, PageBody, Btn, IconBtn, DataTable, StatusBadge, FilterSelect, FormDrawer, ConfirmDialog, Modal, EmptyState,
   inputCls, fmtAgo, fmtDate, DEVICE_TYPE_LABEL, type Column, type FormField,
 } from '../ui';
 
@@ -57,7 +58,35 @@ export default function DevicesPage() {
     return s && cmpVersion(s.versionName, d.careinnVersion) > 0 ? s.versionName : null;
   };
 
-  const rows = useMemo(() => db.devices.filter(d => {
+  // Devices the CareInn APK reported (detected or registered) that are not in the inventory yet.
+  const { rows: registry, reload } = useRegistry('*');
+  const reported = useMemo(() => {
+    const known = new Set(db.devices.map(d => d.serial.toLowerCase()));
+    const orgIds = new Set(db.organizations.map(o => o.id));
+    return registry.filter(r => r.status !== 'ignored' && !known.has(r.serial.toLowerCase())).map((r): Device => ({
+      id: `reg-${r.serial}`, deviceId: r.serial, serial: r.serial, type: 'bedside', model: [r.info.manufacturer, r.info.model].filter(Boolean).join(' '),
+      androidVersion: '', careinnVersion: r.info.appVersion || r.info.uiVersion || '', ip: r.info.ip ?? '',
+      orgId: r.site && orgIds.has(r.site) ? r.site : null, registered: false,
+      online: Date.now() - new Date(r.last_seen).getTime() < 2 * 60_000, proxyRegistered: false, lastSeen: r.last_seen,
+      building: '', floor: '', room: '', bed: '', groupIds: [],
+    }));
+  }, [registry, db.devices, db.organizations]);
+  const allDevices = useMemo(() => [...db.devices, ...reported], [db.devices, reported]);
+
+  const setRegistered = async (d: Device, on: boolean) => {
+    if (!can('device.manage')) return toast.error('You do not have permission to register devices');
+    if (on && !d.orgId) { if (!d.id.startsWith('reg-')) setAssign({ ids: [d.id] }); return toast.error('Assign the device to an organization first'); }
+    const ok = mutate('device.manage', { action: on ? 'Device registered' : 'Device unregistered', resource: `Device ${d.deviceId}`, orgId: d.orgId }, draft => {
+      if (d.id.startsWith('reg-')) draft.devices.push({ ...d, id: uid('dev'), registered: on });
+      else { const x = draft.devices.find(y => y.id === d.id); if (x) x.registered = on; }
+    });
+    if (!ok) return;
+    await setRegistryStatus(d.serial, on ? 'registered' : 'detected');
+    reload();
+    toast.success(`${d.deviceId} ${on ? 'registered' : 'unregistered'}`);
+  };
+
+  const rows = useMemo(() => allDevices.filter(d => {
     if (org === UNASSIGNED ? d.orgId !== null : org && d.orgId !== org) return false;
     if (type && d.type !== type) return false;
     if (reg === 'registered' && !(d.orgId && d.registered)) return false;
@@ -66,9 +95,9 @@ export default function DevicesPage() {
     if (conn === 'offline' && d.online) return false;
     if (version && d.careinnVersion !== version) return false;
     return true;
-  }), [db.devices, org, type, reg, conn, version]);
+  }), [allDevices, org, type, reg, conn, version]);
 
-  const versions = [...new Set(db.devices.map(d => d.careinnVersion))].sort((a, b) => cmpVersion(b, a));
+  const versions = Array.from(new Set<string>(allDevices.map(d => d.careinnVersion).filter(v => !!v))).sort((a, b) => cmpVersion(b, a));
   const filtersOn = !!(org || type || reg || conn || version);
 
   const columns: Column<Device>[] = [
@@ -81,7 +110,12 @@ export default function DevicesPage() {
       <div className="flex items-center gap-1.5"><span className="font-mono">{d.careinnVersion}</span>{u && <StatusBadge tone="blue">Update {u}</StatusBadge>}</div>); } },
     { key: 'ip', header: 'IP', render: d => <span className="font-mono text-[12px]">{d.ip || '—'}</span> },
     { key: 'org', header: 'Organization', sort: d => orgName(db, d.orgId), render: d => d.orgId ? orgName(db, d.orgId) : <span className="text-[#6B7280]">Unassigned</span> },
-    { key: 'reg', header: 'Registration', render: d => d.orgId && d.registered ? <StatusBadge tone="green">Registered</StatusBadge> : <StatusBadge tone="gray">Unregistered</StatusBadge> },
+    { key: 'reg', header: 'Registered', sort: d => (d.orgId && d.registered ? 1 : 0), render: d => (
+      <span onClick={e => e.stopPropagation()} className="flex">
+        <input type="checkbox" aria-label={`Register ${d.deviceId}`} checked={!!(d.orgId && d.registered)}
+          onChange={e => setRegistered(d, e.target.checked)}
+          className="w-[18px] h-[18px] accent-[#4EBEE3] cursor-pointer" />
+      </span>) },
     { key: 'conn', header: 'Connectivity', sort: d => d.lastSeen ?? '', render: d => (
       <div><StatusBadge tone={d.online ? 'green' : 'red'} dot>{d.online ? 'Online' : 'Offline'}</StatusBadge><div className="text-[11px] text-[#6B7280] mt-0.5">{fmtAgo(d.lastSeen)}</div></div>) },
     { key: 'loc', header: 'Location', render: d => <span className="text-[12px]">{locText(d)}</span> },
@@ -133,11 +167,10 @@ export default function DevicesPage() {
 
   return (
     <div className="h-full flex flex-col">
-      <PageHeader icon={<MonitorSmartphone size={18} />} title="Device Inventory" subtitle={`${db.devices.length} devices across all organizations`}
+      <PageHeader icon={<MonitorSmartphone size={18} />} title="Device Inventory"
         actions={<Btn perm="device.manage" onClick={() => setAdding(true)}><Plus size={15} />Add device</Btn>} />
       <PageBody>
-        <InfoBanner title="Connectivity is reported by the devices">Online status and last seen update when a terminal sends a heartbeat. No device bridge is connected in this demo, so values do not change on their own.</InfoBanner>
-        <DataTable rows={rows} columns={columns} rowKey={d => d.id} selectable itemLabel="devices" onRowClick={d => setDetails(d.id)}
+        <DataTable rows={rows} columns={columns} rowKey={d => d.id} selectable itemLabel="devices" onRowClick={d => { if (!d.id.startsWith('reg-')) setDetails(d.id); }}
           search={d => `${d.deviceId} ${d.serial} ${d.model} ${d.ip} ${orgName(db, d.orgId)} ${locText(d)}`}
           emptyTitle={filtersOn ? 'No devices match these filters' : 'No devices yet'}
           toolbar={<>
@@ -159,7 +192,7 @@ export default function DevicesPage() {
         <FormDrawer<NewDevice> title="Add device" saveLabel="Add device" fields={deviceFields} validate={validateDevice}
           initial={{ deviceId: '', serial: '', type: 'bedside', model: '', androidVersion: '', careinnVersion: stable.careinn?.versionName ?? '', ip: '' }}
           onSave={add} onClose={() => setAdding(false)}
-          extra={() => <p className="text-[12px] text-[#6B7280]">New devices start unregistered, unassigned and offline until they connect and are assigned to an organization.</p>} />
+/>
       )}
       {details && <DeviceDetails db={db} id={details} updateFor={updateFor} onClose={() => setDetails(null)} onAssign={() => setAssign({ ids: [details] })} />}
       {assign && <AssignDialog db={db} ids={assign.ids} onClose={() => setAssign(null)} onDone={() => { assign.clear?.(); setAssign(null); }} />}

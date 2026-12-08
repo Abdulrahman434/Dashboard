@@ -112,7 +112,8 @@ const rest = (path: string, init: RequestInit = {}) => fetch(`${URL_}/rest/v1/${
 /** Devices that reported from the APK for this site, newest first. */
 export async function fetchRegistry(site: string): Promise<RegistryDevice[]> {
   if (!deviceLinkConfigured) return [];
-  const r = await rest(`devices?site=eq.${encodeURIComponent(site)}&order=last_seen.desc`);
+  // '*' = every site (Device Inventory).
+  const r = await rest(`devices?${site === '*' ? '' : `site=eq.${encodeURIComponent(site)}&`}order=last_seen.desc`);
   return r.ok ? r.json() : [];
 }
 

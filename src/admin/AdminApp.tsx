@@ -34,7 +34,7 @@ import OrgWorkspace from './org/OrgWorkspace';
 import logo from 'figma:asset/1527704e7ade377192f897bbb5d87c3293623da3.png';
 
 interface NavItem { id: string; en: string; icon: typeof Gauge; render: () => ReactNode }
-interface NavGroup { en: string; items: NavItem[] }
+interface NavGroup { en: string; items: NavItem[]; hidden?: boolean }
 
 const NAV: NavGroup[] = [
   { en: 'Overview', items: [
@@ -43,23 +43,18 @@ const NAV: NavGroup[] = [
   ] },
   { en: 'Organizations', items: [
     { id: 'organizations', en: 'Sites', icon: Building2, render: () => <OrganizationsPage /> },
-  ] },
-  { en: 'Device Management', items: [
     { id: 'devices', en: 'Device Inventory', icon: MonitorSmartphone, render: () => <DevicesPage /> },
+    { id: 'control-panel', en: 'Control Panel', icon: SlidersHorizontal, render: () => <ControlPanelPage /> },
   ] },
   { en: 'Content & Services', items: [
     { id: 'assets', en: 'Asset Manager', icon: Package, render: () => <AssetsPage /> },
     { id: 'channels', en: 'Channels', icon: Tv, render: () => <Legacy><ChannelsPage /></Legacy> },
     { id: 'templates', en: 'Templates & Themes', icon: Palette, render: () => <TemplatesPage /> },
     { id: 'third-party', en: 'Third-Party Services', icon: Plug, render: () => <ThirdPartyPage /> },
+  ] },
+  { en: 'CareInn Management', items: [
     { id: 'store', en: 'Store Manager', icon: ShoppingBag, render: () => <SoftwarePage /> },
-  ] },
-  { en: 'Software Management', items: [
     { id: 'installer', en: 'CareInn Installer', icon: Rocket, render: () => <InstallerPage /> },
-  ] },
-  { en: 'Infrastructure', items: [
-    { id: 'infrastructure', en: 'On-Premise Services', icon: Server, render: () => <InfrastructurePage /> },
-    { id: 'control-panel', en: 'Control Panel', icon: SlidersHorizontal, render: () => <ControlPanelPage /> },
   ] },
   { en: 'Monitoring & Logs', items: [
     { id: 'logs', en: 'Logs Manager', icon: ScrollText, render: () => <LogsPage /> },
@@ -67,6 +62,10 @@ const NAV: NavGroup[] = [
   ] },
   { en: 'Documentation', items: [
     { id: 'docs', en: 'CareInn Documentation', icon: BookOpen, render: () => <DocsPage /> },
+  ] },
+  // Reachable from the Home tiles only.
+  { en: 'Hidden', hidden: true, items: [
+    { id: 'infrastructure', en: 'On-Premise Services', icon: Server, render: () => <InfrastructurePage /> },
   ] },
 ];
 
@@ -88,20 +87,15 @@ export default function AdminApp({ onLogout }: { onLogout: () => void }) {
 
   return (
     <div className="h-screen flex bg-[#F5F7FA] font-['Poppins',sans-serif] text-[#16274D]">
-      <aside className={cx('h-full flex flex-col bg-[#16274D] text-white transition-all shrink-0', collapsed ? 'w-[68px]' : 'w-[248px]')}>
-        <div className="h-[64px] flex items-center gap-2 px-4 border-b border-white/10">
-          <img src={logo} alt="CareInn" className="h-8 w-auto bg-white rounded-md p-0.5 shrink-0" />
-          {!collapsed && (
-            <div className="leading-tight min-w-0">
-              <div className="text-[13px] font-semibold truncate">Central Administration</div>
-              <div className="text-[11px] text-white/60">CareInn</div>
-            </div>
-          )}
+      <aside className={cx('h-full flex flex-col bg-[#16274D] text-white transition-all shrink-0', collapsed ? 'w-[60px]' : 'w-[220px]')}>
+        <div className={cx('h-[52px] flex items-center gap-2 border-b border-white/10', collapsed ? 'justify-center' : 'px-3')}>
+          <img src={logo} alt="CareInn" className="h-7 w-auto bg-white rounded-md p-0.5 shrink-0" />
+          {!collapsed && <div className="text-[13px] font-semibold truncate">Central Admin</div>}
         </div>
-        <nav className="flex-1 overflow-y-auto py-3" aria-label="Admin navigation">
-          {NAV.map(g => (
-            <div key={g.en} className="mb-2">
-              {!collapsed && <div className="px-4 pt-2 pb-1 text-[10px] uppercase tracking-wider text-white/45">{g.en}</div>}
+        <nav className="flex-1 overflow-y-auto py-2 px-2" aria-label="Admin navigation">
+          {NAV.filter(g => !g.hidden).map((g, i) => (
+            <div key={g.en} className={i ? 'mt-3' : ''}>
+              {!collapsed && <div className="px-2 pb-1 text-[10px] font-medium uppercase tracking-wider text-white/40">{g.en}</div>}
               {g.items.map(item => {
                 const Icon = item.icon;
                 const on = item.id === active.id;
@@ -109,9 +103,10 @@ export default function AdminApp({ onLogout }: { onLogout: () => void }) {
                   <button key={item.id} onClick={() => navigate(`/admin${item.id ? `/${item.id}` : ''}`)}
                     title={collapsed ? item.en : undefined}
                     aria-current={on ? 'page' : undefined}
-                    className={cx('w-full flex items-center gap-3 px-4 py-2 text-[13px] transition-colors text-start',
-                      on ? 'bg-[#4EBEE3] text-white' : 'text-white/80 hover:bg-white/10')}>
-                    <Icon size={17} className="shrink-0" />
+                    className={cx('w-full flex items-center gap-2.5 h-[32px] rounded-lg text-[12.5px] transition-colors text-start',
+                      collapsed ? 'justify-center' : 'px-2.5',
+                      on ? 'bg-[#4EBEE3] text-white font-medium shadow-sm' : 'text-white/75 hover:bg-white/[0.08] hover:text-white')}>
+                    <Icon size={16} className="shrink-0" />
                     {!collapsed && <span className="truncate">{item.en}</span>}
                   </button>
                 );
@@ -119,19 +114,20 @@ export default function AdminApp({ onLogout }: { onLogout: () => void }) {
             </div>
           ))}
         </nav>
-        <div className="border-t border-white/10 p-2 space-y-1">
-          <button onClick={() => { window.location.href = '/'; }} className="w-full flex items-center gap-3 px-2 py-2 rounded-md text-[13px] text-white/80 hover:bg-white/10" title="Hospital dashboard">
-            <ArrowLeftRight size={16} />{!collapsed && 'Hospital dashboard'}
-          </button>
-          <button onClick={() => setAccount(true)} className="w-full flex items-center gap-3 px-2 py-2 rounded-md text-[13px] text-white/80 hover:bg-white/10" title="My account">
-            <UserCog size={16} />{!collapsed && 'My account'}
-          </button>
-          <button onClick={onLogout} className="w-full flex items-center gap-3 px-2 py-2 rounded-md text-[13px] text-white/80 hover:bg-white/10">
-            <LogOut size={16} />{!collapsed && 'Log out'}
-          </button>
+        <div className="border-t border-white/10 p-2 space-y-0.5">
+          {[
+            { icon: ArrowLeftRight, label: 'Hospital dashboard', onClick: () => { window.location.href = '/'; } },
+            { icon: UserCog, label: 'My account', onClick: () => setAccount(true) },
+            { icon: LogOut, label: 'Log out', onClick: onLogout },
+          ].map(b => (
+            <button key={b.label} onClick={b.onClick} title={collapsed ? b.label : undefined}
+              className={cx('w-full flex items-center gap-2.5 h-[30px] rounded-lg text-[12.5px] text-white/75 hover:bg-white/[0.08] hover:text-white', collapsed ? 'justify-center' : 'px-2.5')}>
+              <b.icon size={15} className="shrink-0" />{!collapsed && b.label}
+            </button>
+          ))}
           <button onClick={() => setCollapsed(c => !c)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className="w-full flex items-center justify-center py-1.5 rounded-md text-white/60 hover:bg-white/10">
-            {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+            className="w-full flex items-center justify-center h-[26px] rounded-lg text-white/50 hover:bg-white/[0.08]">
+            {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
           </button>
         </div>
       </aside>
