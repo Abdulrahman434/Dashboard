@@ -1,3 +1,4 @@
+import { useLiveDb } from '../lib/deviceLink';
 /**
  * Performance Indicator — central overview across all organizations (or one).
  * Numbers come from the admin store. TODO(backend): replace with aggregated API queries.
@@ -13,7 +14,7 @@ const PENDING: DeploymentDeviceStatus[] = ['pending', 'queued', 'waiting-connect
 const ACKED: DeploymentDeviceStatus[] = ['downloading', 'installing', 'successful', 'failed'];
 
 export default function OverviewPage() {
-  const db = useAdminDb();
+  const db = useLiveDb(useAdminDb());
   const [org, setOrg] = useState('');
 
   const s = useMemo(() => {

@@ -1,3 +1,4 @@
+import { useLiveDb } from '../../lib/deviceLink';
 import { navigate } from '../../router';
 import { orgDeviceStats } from '../../store/adminStore';
 import { Btn, Card, Kpi, fmtDate } from '../../ui';
@@ -5,7 +6,8 @@ import type { OrgTabProps } from '../shared';
 import { SubscriptionTable } from './SubscriptionTab';
 import { VersionSummaryList } from './VersionsTab';
 
-export default function OverviewTab({ org, db }: OrgTabProps) {
+export default function OverviewTab({ org, db: stored }: OrgTabProps) {
+  const db = useLiveDb(stored);
   const s = orgDeviceStats(db, org.id);
   const go = (section: string) => navigate(`/admin/organizations/${org.id}/${section}`);
   return (

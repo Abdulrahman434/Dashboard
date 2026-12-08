@@ -8,7 +8,8 @@
  * No tables are needed. Configure with VITE_POC_SUPABASE_URL and VITE_POC_SUPABASE_ANON_KEY in .env.local.
  * Demo devices only — never route real patient screens through the POC.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import type { AdminDb } from '../store/types';
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@jsr/supabase__supabase-js';
 
 const URL_ = (import.meta as unknown as { env: Record<string, string | undefined> }).env.VITE_POC_SUPABASE_URL as string | undefined;
@@ -203,4 +204,13 @@ export function useLiveAcross(orgIds: string[]) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   return map;
+}
+
+/** The admin db with each device's online / last-seen taken from the live channels of every site. */
+export function useLiveDb(db: AdminDb): AdminDb {
+  const live = useLiveAcross(db.organizations.map(o => o.id));
+  return useMemo(() => ({ ...db, devices: db.devices.map(d => {
+    const l = live[d.serial];
+    return l ? { ...d, online: true, lastSeen: l.at || new Date().toISOString() } : { ...d, online: false };
+  }) }), [db, live]);
 }

@@ -1,3 +1,4 @@
+import { useLiveDb } from '../lib/deviceLink';
 /**
  * Sites — list of organizations (hospitals). Opening a row enters the
  * organization workspace. Sites are never deleted: they can only be hidden,
@@ -33,7 +34,7 @@ const DEFAULT_GROUPS = [
 ];
 
 export default function OrganizationsPage() {
-  const db = useAdminDb();
+  const db = useLiveDb(useAdminDb());
   const [view, setView] = useState<'table' | 'cards'>('table');
   const [adding, setAdding] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
