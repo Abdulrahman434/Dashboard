@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Camera, Eraser, MonitorPlay, Power, RefreshCw, RotateCcw, SlidersHorizontal, Sun, Volume2 } from 'lucide-react';
+import { Camera, Eraser, ExternalLink, MonitorPlay, Power, RefreshCw, RotateCcw, SlidersHorizontal, Sun, Volume2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Btn, DataTable, FilterSelect, IconBtn, Modal, StatusBadge, fmtAgo, type Column } from '../../../ui';
 import { mutate } from '../../../store/adminStore';
@@ -77,6 +77,7 @@ function RemoteControl({ device: d, live, orgId, onClose }: { device: Device; li
   const [volume, setVolume] = useState(live?.volume ?? 50);
   const [brightness, setBrightness] = useState(live?.brightness ?? 70);
   const [shot, setShot] = useState<string | null>(null);
+  const [url, setUrl] = useState('');
   const [sent, setSent] = useState<{ label: string; at: string }[]>([]);
 
   const send = async (label: string, type: CommandType, params: Record<string, unknown> = {}) => {
@@ -121,6 +122,16 @@ function RemoteControl({ device: d, live, orgId, onClose }: { device: Device; li
               </Btn>
             ))}
           </div>
+          <div className="flex items-center gap-2 mt-3 text-[13px] text-[#16274D]">
+            <ExternalLink size={15} /><span className="w-[72px]">Open</span>
+            <Btn variant="secondary" perm="device.manage" className="h-[34px] text-[13px] whitespace-nowrap" onClick={() => send('Open YouTube', 'open-url', { url: 'https://m.youtube.com/' })}>YouTube</Btn>
+            <Btn variant="secondary" perm="device.manage" className="h-[34px] text-[13px] whitespace-nowrap" onClick={() => send('Open YouTube app', 'open-app', { package: 'com.google.android.youtube' })}>YouTube app</Btn>
+            <Btn variant="secondary" perm="device.manage" className="h-[34px] text-[13px] whitespace-nowrap" onClick={() => send('Back to CareInn', 'go-home')}>CareInn</Btn>
+          </div>
+          <form className="flex items-center gap-2 mt-2 ps-[100px]" onSubmit={e => { e.preventDefault(); const u = /^https?:\/\//i.test(url.trim()) ? url.trim() : `https://${url.trim()}`; if (url.trim()) send(`Open ${u}`, 'open-url', { url: u }); }}>
+            <input value={url} onChange={e => setUrl(e.target.value)} placeholder="Website address, e.g. google.com" className="flex-1 h-[34px] px-3 rounded-lg border border-gray-200 text-[13px] outline-none focus:border-[#4EBEE3]" />
+            <Btn variant="secondary" perm="device.manage" className="h-[34px] text-[13px]" type="submit">Open</Btn>
+          </form>
           {([['Volume', Volume2, volume, setVolume], ['Brightness', Sun, brightness, setBrightness]] as const).map(([label, Icon, val, set]) => (
             <label key={label} className="flex items-center gap-3 mt-3 text-[13px] text-[#16274D]">
               <Icon size={15} /><span className="w-[72px]">{label}</span>

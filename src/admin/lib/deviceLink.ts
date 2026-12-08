@@ -20,7 +20,7 @@ const sb = () => (client ??= createClient(URL_!, KEY!));
 
 export interface DeviceState { serial: string; app?: string; version?: string; volume?: number; brightness?: number; ip?: string; mode?: string; at: string }
 export interface CommandResult { id: string; serial: string; ok: boolean; data?: string; error?: string }
-export type CommandType = 'screenshot' | 'refresh' | 'restart-app' | 'clear-cache' | 'reboot' | 'set-volume' | 'set-brightness';
+export type CommandType = 'screenshot' | 'refresh' | 'restart-app' | 'clear-cache' | 'reboot' | 'set-volume' | 'set-brightness' | 'open-url' | 'open-app' | 'go-home';
 
 const channels = new Map<string, { ch: RealtimeChannel; ready: Promise<void>; listeners: Set<(r: CommandResult) => void>; presence: Set<() => void> }>();
 
@@ -66,7 +66,8 @@ export async function sendCommand(orgId: string, serial: string, type: CommandTy
   await s.ready;
   const id = crypto.randomUUID();
   return new Promise((resolve) => {
-    const done = (r: CommandResult) => { if (r.id !== id) return; clearTimeout(t); s.listeners.delete(done); resolve(r); };
+    // An older bedside page may answer "Unknown command" for commands the app itself handles: wait for the app.
+    const done = (r: CommandResult) => { if (r.id !== id || (!r.ok && r.error?.startsWith('Unknown command'))) return; clearTimeout(t); s.listeners.delete(done); resolve(r); };
     const t = setTimeout(() => { s.listeners.delete(done); resolve({ id, serial, ok: false, error: 'No answer from the device (timed out)' }); }, timeoutMs);
     s.listeners.add(done);
     s.ch.send({ type: 'broadcast', event: 'command', payload: { id, serial, type, params } });
