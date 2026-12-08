@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Camera, Eraser, ExternalLink, MonitorPlay, Power, RefreshCw, RotateCcw, SlidersHorizontal, Sun, Volume2 } from 'lucide-react';
+import { Camera, Eraser, ExternalLink, MonitorPlay, MousePointerClick, Power, RefreshCw, RotateCcw, SlidersHorizontal, Sun, Volume2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Btn, DataTable, FilterSelect, IconBtn, Modal, StatusBadge, fmtAgo, type Column } from '../../../ui';
 import { mutate } from '../../../store/adminStore';
 import type { Device } from '../../../store/types';
 import { orgDevices, type OrgTabProps } from '../../shared';
+import LiveControl from './LiveControl';
 import { deviceLinkConfigured, sendCommand, useLiveDevices, type CommandType } from '../../../lib/deviceLink';
 
 const connection = (d: Device) => (d.online ? 'online' : d.lastSeen ? 'offline' : 'never');
@@ -78,6 +79,7 @@ function RemoteControl({ device: d, live, orgId, onClose }: { device: Device; li
   const [brightness, setBrightness] = useState(live?.brightness ?? 70);
   const [shot, setShot] = useState<string | null>(null);
   const [url, setUrl] = useState('');
+  const [liveCtl, setLiveCtl] = useState(false);
   const [sent, setSent] = useState<{ label: string; at: string }[]>([]);
 
   const send = async (label: string, type: CommandType, params: Record<string, unknown> = {}) => {
@@ -101,6 +103,7 @@ function RemoteControl({ device: d, live, orgId, onClose }: { device: Device; li
   );
 
   return (
+    liveCtl ? <LiveControl orgId={orgId} serial={d.serial} onClose={() => setLiveCtl(false)} /> :
     <Modal title={`Remote control — ${d.serial}`} onClose={onClose} footer={<Btn variant="secondary" onClick={onClose}>Close</Btn>}>
       <div className="grid gap-5">
         <div>
@@ -114,6 +117,10 @@ function RemoteControl({ device: d, live, orgId, onClose }: { device: Device; li
         </div>
         <div>
           <div className="text-[12px] font-semibold uppercase text-[#6B7280] mb-1">Actions</div>
+          <Btn perm="device.manage" className="w-full justify-center h-[38px] mb-2" disabled={!live}
+            onClick={() => { if (mutate('device.manage', { action: 'Remote command: Live control', resource: `Device ${d.serial}`, orgId }, () => {})) setLiveCtl(true); }}>
+            <MousePointerClick size={16} />Live control{!live && ' (device offline)'}
+          </Btn>
           <div className="grid grid-cols-3 gap-2">
             {COMMANDS.map(c => (
               <Btn key={c.id} variant={c.id === 'reboot' ? 'danger' : 'secondary'} perm="device.manage" className="justify-start whitespace-nowrap h-[34px] text-[13px]"

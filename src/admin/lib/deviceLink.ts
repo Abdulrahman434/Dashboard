@@ -20,9 +20,10 @@ const sb = () => (client ??= createClient(URL_!, KEY!));
 
 export interface DeviceState { serial: string; app?: string; version?: string; volume?: number; brightness?: number; ip?: string; mode?: string; at: string }
 export interface CommandResult { id: string; serial: string; ok: boolean; data?: string; error?: string }
-export type CommandType = 'screenshot' | 'refresh' | 'restart-app' | 'clear-cache' | 'reboot' | 'set-volume' | 'set-brightness' | 'open-url' | 'open-app' | 'go-home';
+export type CommandType = 'screenshot' | 'refresh' | 'restart-app' | 'clear-cache' | 'reboot' | 'set-volume' | 'set-brightness' | 'open-url' | 'open-app' | 'go-home' | 'live-start' | 'live-stop';
 
-const channels = new Map<string, { ch: RealtimeChannel; ready: Promise<void>; listeners: Set<(r: CommandResult) => void>; presence: Set<() => void> }>();
+export type Signal = { serial: string; session: string; from: 'admin' | 'device'; kind: string; [k: string]: unknown };
+const channels = new Map<string, { ch: RealtimeChannel; ready: Promise<void>; listeners: Set<(r: CommandResult) => void>; presence: Set<() => void>; signals: Set<(s: Signal) => void> }>();
 
 export const channelName = (orgId: string) => `careinn-devices:${orgId}`;
 
@@ -32,13 +33,15 @@ function site(orgId: string) {
   const ch = sb().channel(channelName(orgId), { config: { broadcast: { self: false } } });
   const listeners = new Set<(r: CommandResult) => void>();
   const presence = new Set<() => void>();
+  const signals = new Set<(s: Signal) => void>();
+  ch.on('broadcast', { event: 'rtc' }, m => signals.forEach(l => l(m.payload as Signal)));
   ch.on('broadcast', { event: 'result' }, m => listeners.forEach(l => l(m.payload as CommandResult)));
   ch.on('presence', { event: 'sync' }, () => presence.forEach(p => p()));
   const ready = new Promise<void>((res, rej) => ch.subscribe(st => {
     if (st === 'SUBSCRIBED') res();
     else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') rej(new Error(`Realtime ${st}`));
   }));
-  s = { ch, ready, listeners, presence };
+  s = { ch, ready, listeners, presence, signals };
   channels.set(orgId, s);
   return s;
 }
@@ -146,4 +149,18 @@ export async function fetchVisitSummary(days = 30): Promise<VisitSummary | null>
   if (!deviceLinkConfigured) return null;
   const r = await rest('rpc/visit_summary', { method: 'POST', body: JSON.stringify({ days }) });
   return r.ok ? r.json() : null;
+}
+
+/** Live control: listen to a device's WebRTC signalling (offer, ICE, status). Returns unsubscribe. */
+export function onSignal(orgId: string, cb: (s: Signal) => void) {
+  const s = site(orgId);
+  s.signals.add(cb);
+  return () => { s.signals.delete(cb); };
+}
+
+/** Live control: send signalling (answer, ICE, stop) to a device. */
+export async function sendSignal(orgId: string, body: Omit<Signal, 'from'>) {
+  const s = site(orgId);
+  await s.ready;
+  s.ch.send({ type: 'broadcast', event: 'rtc', payload: { ...body, from: 'admin' } });
 }
