@@ -34,6 +34,7 @@ These rules are strict. Apply them to every section of the dashboard and the adm
 ## 6. Honest behavior
 - Never show success the system didn't confirm (deployments, device acks, connection tests).
 - Secrets are write-only and are never shown in tables.
+- **Sites (organizations) are never deleted.** Offer Hide / Show only (eye icon, with Undo); hidden sites keep all licenses, devices and settings and appear behind a "Show hidden (n)" toggle.
 - Rows offer **Download** (never an upload button in the row). Download returns the real file; if it isn't on the server, say so — never fake a download. Uploading happens only in the Add dialog.
 
 ## 7. Bilingual

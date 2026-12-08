@@ -27,6 +27,8 @@ export interface Organization {
   deploymentType: DeploymentType;
   createdAt: string;
   demo?: boolean;
+  /** Hidden sites are kept with all their data but left out of lists. Sites are never deleted. */
+  hidden?: boolean;
 }
 
 export interface Subscription {
