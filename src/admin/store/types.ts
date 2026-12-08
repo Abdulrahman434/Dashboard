@@ -52,7 +52,10 @@ export interface Device {
   orgId: ID | null;
   registered: boolean;
   online: boolean;
+  /** true = Local (registered on the site's proxy / on-premise server), false = Cloud. */
   proxyRegistered: boolean;
+  /** false until the device reports its installed app; the type is then set from that app. */
+  typeKnown?: boolean;
   lastSeen: string | null;
   building: string;
   floor: string;
