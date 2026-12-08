@@ -76,7 +76,7 @@ export default function VersionsTab({ org, db }: OrgTabProps) {
         </div>
       </div>
 
-      {!rows.length && <Card><EmptyState title="No devices in this organization" hint="Add devices from Devices → Register Assets." /></Card>}
+      {!rows.length && <Card><EmptyState title="No devices in this organization" hint="Add devices from Devices → Registration." /></Card>}
 
       {rows.map(r => (
         <Card key={r.type} pad={false} title={DEVICE_TYPE_LABEL[r.type]}

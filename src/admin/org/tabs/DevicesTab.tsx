@@ -12,8 +12,8 @@ export default function DevicesTab(props: OrgTabProps) {
     <>
       <SubTabs<Sub> active={sub} onChange={setSub} tabs={[
         { id: 'settings', label: 'Device Settings' },
-        { id: 'register', label: 'Register Assets' },
-        { id: 'live', label: 'Live Assets' },
+        { id: 'register', label: 'Registration' },
+        { id: 'live', label: 'Monitor & Control' },
       ]} />
       {sub === 'settings' && <AssetsSettings {...props} />}
       {sub === 'register' && <RegisterAssets {...props} />}

@@ -305,15 +305,18 @@ export function DataTable<T>({ rows, columns, rowKey, search, toolbar, bulk, sel
 }
 
 // ── Dialogs ──────────────────────────────────────────────────────────────────
-export function Modal({ title, subtitle, onClose, children, footer, width = 'max-w-lg' }:
-  { title: string; subtitle?: string; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: string }) {
+export function Modal({ title, subtitle, onClose, children, footer, width = 'max-w-lg', titleExtra, icon }:
+  { title: string; subtitle?: string; titleExtra?: ReactNode; icon?: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: string }) {
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={onClose}>
       <div role="dialog" aria-label={title} className={cx('bg-white rounded-2xl w-full max-h-[90vh] overflow-hidden shadow-2xl flex flex-col font-[\'Poppins\',sans-serif]', width)} onClick={e => e.stopPropagation()}>
         <div className="px-6 py-4 border-b border-gray-200 flex items-start justify-between gap-4">
-          <div>
-            <h3 className="text-[18px] font-semibold text-[#16274D]">{title}</h3>
-            {subtitle && <p className="text-[13px] text-[#6B7280] mt-0.5">{subtitle}</p>}
+          <div className="flex items-start gap-3">
+            {icon}
+            <div>
+              <h3 className="text-[18px] font-semibold text-[#16274D] flex items-center gap-3 flex-wrap">{title}{titleExtra}</h3>
+              {subtitle && <p className="text-[13px] text-[#6B7280] mt-0.5">{subtitle}</p>}
+            </div>
           </div>
           <button onClick={onClose} aria-label="Close" className="p-1.5 hover:bg-gray-100 rounded-lg"><X size={18} className="text-gray-600" /></button>
         </div>
