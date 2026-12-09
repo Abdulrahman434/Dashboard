@@ -33,6 +33,45 @@ export function ScreenPreview({ platform, lang, brand, ctx, hospital, card, coun
   const hhmm = ctx.now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   const inMin = (n: number) => (lang === 'ar' ? `بعد ${n} دقيقة` : lang === 'ur' ? `${n} منٹ میں` : `in ${n} min`);
   const personal = platform !== 'signage';
+  if (platform === 'bedside') return (
+    /* The bedside shows moments on its screensaver: clock at the start, card at the end. */
+    <Fit w={SCREEN_W} h={SCREEN_H} className="rounded-xl overflow-hidden shadow-lg ring-1 ring-black/10">
+      <div dir={rtl ? 'rtl' : 'ltr'} style={{ width: SCREEN_W, height: SCREEN_H, position: 'relative', overflow: 'hidden', fontFamily: fontFor(lang), background: '#0B0F17', color: '#E5E9F0',
+        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 120, padding: 96 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 18, marginBottom: 40 }}>
+            <div style={{ width: 80, height: 80, borderRadius: 14, background: brand, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 50, fontWeight: 800 }}>+</div>
+            <div style={{ fontSize: 34, fontWeight: 700, maxWidth: 420 }}>{hospital}</div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 16 }}>
+            <span style={{ fontSize: 210, fontWeight: 300, lineHeight: 1, fontFamily: fontFor('en'), letterSpacing: '-0.04em' }}>{h12(hhmm)}</span>
+            <span style={{ fontSize: 40, opacity: 0.6 }}>{ampm(hhmm, lang)}</span>
+          </div>
+          <div style={{ fontSize: 36, marginTop: 24, opacity: 0.85 }}>{ctx.now.toLocaleDateString(lang === 'ar' ? 'ar-SA-u-nu-latn-ca-gregory' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+          {ctx.prayer && (
+            <div style={{ marginTop: 36, fontSize: 34 }}>
+              {t(ctx.prayer.name)} | {h12(ctx.prayer.at)} {ampm(ctx.prayer.at, lang)}
+              <div style={{ fontSize: 26, opacity: 0.6, marginTop: 6 }}>{inMin(ctx.prayer.minutesLeft)}</div>
+            </div>
+          )}
+        </div>
+        <div style={{ width: CARD_W, flexShrink: 0 }}>
+          {card ? <div onClick={onCard} style={{ cursor: onCard ? 'pointer' : 'default' }}>{card}</div> : (
+            <div style={{ width: CARD_W, height: CARD_H, borderRadius: 24, border: '4px dashed rgba(255,255,255,.3)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+              color: 'rgba(255,255,255,.6)', fontSize: 28, fontFamily: fontFor('en') }}>No moment right now — only the clock shows</div>
+          )}
+          {count > 1 && (
+            <div style={{ display: 'flex', justifyContent: 'center', gap: 10, marginTop: 20 }}>
+              {Array.from({ length: count }, (_, i) => (
+                <span key={i} style={{ width: i === index ? 34 : 12, height: 12, borderRadius: 6, background: i === index ? brand : 'rgba(255,255,255,.35)' }} />
+              ))}
+            </div>
+          )}
+        </div>
+        <div style={{ position: 'absolute', bottom: 48, insetInline: 0, textAlign: 'center', fontSize: 22, opacity: 0.5, fontFamily: fontFor('en') }}>Double-tap or swipe to exit</div>
+      </div>
+    </Fit>
+  );
   return (
     <Fit w={SCREEN_W} h={SCREEN_H} className="rounded-xl overflow-hidden shadow-lg ring-1 ring-black/10">
       <div dir={rtl ? 'rtl' : 'ltr'} style={{ width: SCREEN_W, height: SCREEN_H, position: 'relative', overflow: 'hidden', fontFamily: fontFor(lang),

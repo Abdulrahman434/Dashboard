@@ -710,7 +710,6 @@ function PreviewTab({ hospital }: { hospital: string }) {
           </div>
         </Section>
         <Section title="Patient">
-          <Field label="Patient type"><Select value={s.patientClass} onChange={v => setS({ ...s, patientClass: v })} options={[{ value: 'IP', label: 'Inpatient' }, { value: 'OP', label: 'Outpatient' }, { value: 'ER', label: 'Emergency' }]} /></Field>
           <Field label="Situation"><Chips options={SITUATIONS.map(x => ({ value: x.code, label: x.label }))} value={s.events} onChange={v => setS({ ...s, events: v })} /></Field>
           {journey && (
             <Field label="Surgery journey">

@@ -12,7 +12,7 @@ import {
 } from '../ui';
 import { CARD_H, CARD_W, Fit, MomentCard } from '../../moments/MomentCard';
 import {
-  CTA_TARGETS, DAYS, EDITABLE, HIS_EVENTS, LAYOUTS, PATIENT_CLASSES, PLATFORMS, PRAYERS, SOURCES, WARDS, layoutLabel, sampleContext, sourceLabel, tri, whenText,
+  CTA_TARGETS, DAYS, EDITABLE, HIS_EVENTS, LAYOUTS, PLATFORMS, PRAYERS, SOURCES, WARDS, layoutLabel, sampleContext, sourceLabel, tri, whenText,
 } from '../../moments/catalog';
 import { Chips, Field, ImageField, PreviewPanel, Section, Segmented, Select, Tokens, TriInput, cx, inputCls, useBrand } from '../../moments/fields';
 import { integrationFor, uid, updateMoments, useMomentsDb } from '../../moments/store';
@@ -122,7 +122,7 @@ function CardTypesTab({ onEdit }: { onEdit: (t: CardType, isNew?: boolean) => vo
                         onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setRenaming(null); }} />
                     ) : (
                       <h3 className="text-[14px] font-semibold text-[#16274D] cursor-text" title="Double-click to rename" onDoubleClick={() => setRenaming(t.id)}>
-                        {t.name.en} <span className="font-normal text-[#6B7280]" dir="rtl">· {t.name.ar}</span>
+                        {t.name.en}
                       </h3>
                     )}
                     {t.status === 'published' ? <StatusBadge tone="green">Published v{t.version}</StatusBadge> : <StatusBadge tone="gray">Draft</StatusBadge>}
@@ -177,7 +177,7 @@ function CardTypeEditor({ initial, isNew, onClose }: { initial: CardType; isNew:
   });
   const applySource = (d: CardType) => {
     if (d.source === 'his' && !d.definition.trigger && d.layout !== 'journey-stepper')
-      d.definition.trigger = { his_event: 'A01', delay: '0m', period: { mode: 'until_event', value: 'A03' }, cancel_on: [], conditions: { patientClass: ['IP'] } };
+      d.definition.trigger = { his_event: 'A01', delay: '0m', period: { mode: 'until_event', value: 'A03' }, cancel_on: [], conditions: { patientClass: [] } };
     if (d.source === 'adhan-api' && !d.definition.prayer) d.definition.prayer = { prayers: PRAYERS.map(p => p.key), show_before_min: 15, show_for_min: 10 };
     if ((d.source === 'recurrence' || d.source === 'manual-schedule') && !d.definition.timing)
       d.definition.timing = { time: '10:00', days_of_week: [0, 1, 2, 3, 4, 5, 6], show_before_min: 0, show_for_min: 30, max_per_day: 1 };
@@ -191,10 +191,10 @@ function CardTypeEditor({ initial, isNew, onClose }: { initial: CardType; isNew:
   });
 
   const validate = (): string | null => {
-    if (!t.name.en.trim() || !t.name.ar.trim()) return 'Enter the name in English and Arabic.';
+    if (!t.name.en.trim()) return 'Enter a name.';
     const key = (t.key || slug(t.name.en));
-    if (!key) return 'Enter a key.';
-    if (db.cardTypes.some(x => x.key === key && x.id !== t.id)) return `Key “${key}” is already used.`;
+    if (!key) return 'Use letters or numbers in the name.';
+    if (db.cardTypes.some(x => x.key === key && x.id !== t.id)) return 'A card type with this name already exists.';
     if (!def.defaults.title.en.trim()) return 'Enter the English title.';
     if (!t.platforms_allowed.length) return 'Allow at least one screen.';
     if (journey && (def.steps ?? []).length < 2) return 'A journey needs at least two steps.';
@@ -231,9 +231,8 @@ function CardTypeEditor({ initial, isNew, onClose }: { initial: CardType; isNew:
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-6 items-start">
         <div className="space-y-4">
           <Section title="Card">
-            <Field label="Name"><TriInput value={t.name} required onChange={v => set(d => { d.name = { ...d.name, ...v } as Tri; })} /></Field>
+            <Field label="Name"><input className={inputCls} value={t.name.en} placeholder="e.g. Care team" onChange={e => set(d => { d.name = { ...d.name, en: e.target.value }; })} /></Field>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Key"><input className={inputCls} value={t.key} disabled={!isNew} placeholder={slug(t.name.en) || 'e.g. care-team'} onChange={e => set(d => { d.key = slug(e.target.value); })} /></Field>
               <Field label="Category"><Segmented value={t.category} onChange={setCategory} options={[{ value: 'automatic', label: 'Automatic' }, { value: 'scheduled', label: 'Scheduled' }]} /></Field>
             </div>
             <Field label="Source">
@@ -301,7 +300,6 @@ function CardTypeEditor({ initial, isNew, onClose }: { initial: CardType; isNew:
                 </div>
               </Field>
               <Field label="Cancel on"><Chips options={HIS_EVENTS.map(e => ({ value: e.code, label: e.code, title: e.label }))} value={def.trigger.cancel_on} onChange={v => set(d => { d.definition.trigger!.cancel_on = v; })} /></Field>
-              <Field label="Patient class"><Chips options={PATIENT_CLASSES} value={def.trigger.conditions.patientClass} onChange={v => set(d => { d.definition.trigger!.conditions.patientClass = v; })} /></Field>
               <p className="text-[12px] text-[#6B7280]">Hospitals see: “{whenText(t)}”</p>
             </Section>
           )}
@@ -406,9 +404,9 @@ function MappingTab() {
       if (!keys.length) return <span className="text-[#6B7280]">{t.definition.trigger ? `${t.definition.trigger.his_event} (default)` : 'Not mapped'}</span>;
       return <span className="font-mono text-[12px]">{keys.slice(0, 2).map(k => `${k} → ${m[k]}`).join(', ')}{keys.length > 2 ? ` +${keys.length - 2}` : ''}</span>;
     } },
-    { key: 'cond', header: 'Wards / patients', render: t => {
+    { key: 'cond', header: 'Wards', render: t => {
       const c = integrationFor(db, hospital, t.id)?.conditions_override;
-      const parts = [...(c?.wards ?? []), ...(c?.patientClass ?? [])];
+      const parts = c?.wards ?? [];
       return parts.length ? parts.join(', ') : <span className="text-[#6B7280]">Default</span>;
     } },
     { key: 'fallback', header: 'Fallback', render: t => t.source !== 'his' ? <span className="text-[#9CA3AF]">—</span> : (
@@ -451,7 +449,6 @@ function MappingDialog({ type, hospital, hospitalName, onClose, onSave }: {
   const [available, setAvailable] = useState(cur?.available ?? false);
   const [mapping, setMapping] = useState<Record<string, string>>(cur?.event_mapping ?? {});
   const [wards, setWards] = useState<string[]>(cur?.conditions_override.wards ?? []);
-  const [classes, setClasses] = useState<string[]>(cur?.conditions_override.patientClass ?? []);
   const [fallback, setFallback] = useState<'nurse' | 'none'>(cur?.fallback ?? 'none');
   const [notes, setNotes] = useState(cur?.notes ?? '');
   const keys = type.layout === 'journey-stepper' ? (type.definition.steps ?? []).map(s => ({ key: s.key, label: s.label.en, def: '' }))
@@ -461,7 +458,7 @@ function MappingDialog({ type, hospital, hospitalName, onClose, onSave }: {
       footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn perm="content.manage" onClick={() => {
         const clean: Record<string, string> = Object.fromEntries(Object.entries(mapping).map(([k, v]) => [k, String(v).trim().toUpperCase()]).filter(([, v]) => v));
         if (Object.values(clean).some(v => !/^[A-Z]\d{2}(:[A-Z0-9_-]+)?$/.test(v))) return toast.error('Use HL7 codes like A16 or A10:PACU.');
-        onSave({ available, event_mapping: clean, conditions_override: { wards, patientClass: classes }, fallback, notes: notes.trim() });
+        onSave({ available, event_mapping: clean, conditions_override: { wards, patientClass: [] }, fallback, notes: notes.trim() });
       }}>Save</Btn></>}>
       <div className="space-y-4">
         <div className="flex items-center gap-2">
@@ -484,7 +481,6 @@ function MappingDialog({ type, hospital, hospitalName, onClose, onSave }: {
         {type.source === 'his' && (
           <>
             <Field label="Only these wards (empty = all)"><Chips options={WARDS.map(w => ({ value: w, label: w }))} value={wards} onChange={setWards} /></Field>
-            <Field label="Patient class override (empty = card type default)"><Chips options={PATIENT_CLASSES} value={classes} onChange={setClasses} /></Field>
             <Field label="When the HIS does not send the event">
               <Segmented value={fallback} onChange={setFallback} options={[{ value: 'none', label: 'Do not show' }, { value: 'nurse', label: 'Nurse sets it' }]} />
             </Field>

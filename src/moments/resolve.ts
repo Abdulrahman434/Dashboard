@@ -122,8 +122,6 @@ export function simulate(d: MomentsDb, hospitalId: string, s: SimState): Outcome
         const tr = type.definition.trigger;
         if (!tr) return no('No trigger defined');
         const code = (integ.event_mapping.trigger || tr.his_event).split(':')[0];
-        const classes = integ.conditions_override.patientClass.length ? integ.conditions_override.patientClass : tr.conditions.patientClass;
-        if (classes.length && !classes.includes(s.patientClass)) return no(`Only for ${classes.join(', ')} patients`);
         if (!s.events.includes(code)) return no('Waiting for the hospital system event');
         const cancel = tr.cancel_on.find(c => s.events.includes(c));
         if (cancel) return no('Cancelled by a later hospital event');
