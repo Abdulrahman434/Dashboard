@@ -31,9 +31,9 @@ export function Section({ title, children, right }: { title: string; children: R
   );
 }
 
-const LANGS: { k: Lang; tag: string; rtl: boolean }[] = [{ k: 'en', tag: 'EN', rtl: false }, { k: 'ar', tag: 'AR', rtl: true }, { k: 'ur', tag: 'UR', rtl: true }];
+const LANGS: { k: Lang; tag: string; rtl: boolean }[] = [{ k: 'en', tag: 'EN', rtl: false }, { k: 'ar', tag: 'AR', rtl: true }];
 
-/** English / Arabic / Urdu text. Empty placeholders show the default that applies. */
+/** English / Arabic text. Empty placeholders show the default that applies. */
 export function TriInput({ value, onChange, placeholder, multiline, disabled, required }: {
   value: Partial<Tri>; onChange: (v: Partial<Tri>) => void; placeholder?: Partial<Tri>; multiline?: boolean; disabled?: boolean; required?: boolean;
 }) {
@@ -196,7 +196,7 @@ export function PreviewPanel({ type, moment, ctx, hospital, platforms, initialPl
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2 flex-wrap">
-        <Segmented size="sm" value={lang} onChange={setLang} options={[{ value: 'en', label: 'EN' }, { value: 'ar', label: 'AR' }, { value: 'ur', label: 'UR' }]} />
+        <Segmented size="sm" value={lang} onChange={setLang} options={[{ value: 'en', label: 'EN' }, { value: 'ar', label: 'AR' }]} />
         <Segmented size="sm" value={p} onChange={setPlatform}
           options={(platforms.length ? platforms : ['tv' as Platform]).map(x => ({ value: x, label: x === 'tv' ? 'TV' : x[0].toUpperCase() + x.slice(1) }))} />
         <Segmented size="sm" value={view} onChange={setView} options={[{ value: 'screen', label: 'Screen' }, { value: 'card', label: 'Card' }]} />

@@ -13,7 +13,7 @@ import { Btn, Card, Toggle } from '../food/foodAtoms';
 import { getDb as getAdminDb } from '../../admin/store/adminStore';
 import { CARD_H, CARD_W, Fit, MomentCard, Scaled } from '../../moments/MomentCard';
 import { ScreenPreview } from '../../moments/ScreenPreview';
-import { CTA_TARGETS, DAYS, PLATFORMS, PRIORITIES, WARDS, platformLabel, sampleContext, sourceLabel, tri, whenText } from '../../moments/catalog';
+import { CTA_TARGETS, DAYS, PLATFORMS, PRAYERS, PRIORITIES, WARDS, platformLabel, sampleContext, sourceLabel, tri, whenText } from '../../moments/catalog';
 import { Chips, Field, ImageField, PreviewPanel, Section, Segmented, Select, Tokens, TriInput, cx, inputCls, useBrand } from '../../moments/fields';
 import { simContext, simulate, type SimState } from '../../moments/resolve';
 import { availableTypes, currentHospitalId, currentUser, newMoment, settingsFor, uid, updateMoments, useMomentsDb } from '../../moments/store';
@@ -158,11 +158,12 @@ export default function MomentsPage() {
           </div>
         </div>
         <PillTabs className="mb-1" activeTab={tab} onChange={switchTab} tabs={[
-          { id: 'automatic', label: 'Automatic moments' }, { id: 'scheduled', label: 'Scheduled moments' }, { id: 'settings', label: 'Settings' }, { id: 'preview', label: 'Preview' },
+          { id: 'automatic', label: 'Automatic moments' }, { id: 'scheduled', label: 'Scheduled moments' }, { id: 'timeline', label: 'Timeline' }, { id: 'settings', label: 'Settings' }, { id: 'preview', label: 'Preview' },
         ]} />
         <div className="p-5">
           {tab === 'automatic' && <AutomaticTab types={auto} hospital={hospital} selected={selected} setSelected={setSelected} onOpen={(t, m) => setEditing({ t, m, isNew: false })} setActive={setActive} />}
           {tab === 'scheduled' && <ScheduledTab rows={sched} hospital={hospital} selected={selected} setSelected={setSelected} onOpen={(t, m) => setEditing({ t, m, isNew: false })} />}
+          {tab === 'timeline' && <TimelineTab hospital={hospital} onOpen={(t, m) => setEditing({ t, m, isNew: false })} />}
           {tab === 'settings' && <SettingsTab hospital={hospital} />}
           {tab === 'preview' && <PreviewTab hospital={hospital} />}
         </div>
@@ -508,6 +509,119 @@ function MomentEditor({ hospital, type, moment, isNew, onClose }: { hospital: st
 }
 
 // ── Settings ─────────────────────────────────────────────────────────────────
+// ── Timeline ─────────────────────────────────────────────────────────────────
+const toMin = (s: string) => { const [h, m] = (s || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+const hhmm = (n: number) => { const v = ((n % 1440) + 1440) % 1440; return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`; };
+/** A window as one or two [from, to) spans inside a day; wraps past midnight. */
+const spans = (from: number, to: number): [number, number][] => {
+  const a = ((from % 1440) + 1440) % 1440, len = Math.max(1, to - from);
+  return a + len <= 1440 ? [[a, a + len]] : [[a, 1440], [0, a + len - 1440]];
+};
+
+function TimelineTab({ hospital, onOpen }: { hospital: string; onOpen: (t: CardType, m: Moment | null) => void }) {
+  const db = useMomentsDb();
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const [date, setDate] = useState(today);
+  const [, tick] = useState(0);
+  useEffect(() => { const id = setInterval(() => tick(n => n + 1), 60_000); return () => clearInterval(id); }, []);
+  const s = settingsFor(db, hospital);
+  const day = new Date(date + 'T00:00:00').getDay();
+  const types = availableTypes(db, hospital);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+
+  type TRow = { key: string; t: CardType; m: Moment | null; name: string; sub: string; bars: [number, number][]; on: boolean };
+  const rows: TRow[] = [];
+  types.forEach(t => {
+    const ms = db.moments.filter(m => m.hospital_id === hospital && m.card_type_id === t.id);
+    const list: (Moment | null)[] = t.category === 'automatic' ? [ms[0] ?? null] : ms;
+    list.forEach(m => {
+      const name = m?.title?.en || t.name.en;
+      const on = !!m?.active;
+      let bars: [number, number][] = [];
+      let sub = '';
+      if (t.source === 'adhan-api') {
+        const p = t.definition.prayer;
+        const before = m?.show_before_min ?? p?.show_before_min ?? 0;
+        const dur = m?.show_for_min ?? p?.show_for_min ?? s.default_show_for_min;
+        const chosen = PRAYERS.filter(x => !p?.prayers?.length || p.prayers.includes(x.key));
+        chosen.forEach(x => bars.push(...spans(toMin(x.at) - before, toMin(x.at) + dur)));
+        sub = chosen.map(x => `${x.name.en} ${x.at}`).join(' · ');
+      } else if (t.source === 'his') {
+        sub = whenText(t);
+      } else if (t.source === 'external-feed') {
+        sub = 'When the feed has an item';
+      } else {
+        const tm = t.definition.timing;
+        const days = m?.days_of_week ?? tm?.days_of_week ?? [];
+        const inDates = (!m?.start_date || date >= m.start_date) && (!m?.end_date || date <= m.end_date);
+        if (!inDates || (days.length && !days.includes(day))) sub = 'Not on this day';
+        else {
+          const at = toMin(m?.time ?? tm?.time ?? '09:00');
+          const before = m?.show_before_min ?? tm?.show_before_min ?? 0;
+          const dur = m?.show_for_min ?? tm?.show_for_min ?? s.default_show_for_min;
+          bars = spans(at - before, at + dur);
+          sub = `${hhmm(at - before)} – ${hhmm(at + dur)}`;
+        }
+      }
+      rows.push({ key: m?.id ?? t.id, t, m, name, sub, bars, on });
+    });
+  });
+  rows.sort((a, b) => (a.bars[0]?.[0] ?? 9999) - (b.bars[0]?.[0] ?? 9999) || a.name.localeCompare(b.name));
+  const qs = toMin(s.quiet_hours_start);
+  const quiet = spans(qs, qs + (((toMin(s.quiet_hours_end) - qs) + 1440) % 1440 || 1440));
+  const pct = (n: number) => `${(n / 1440) * 100}%`;
+  const hours = [0, 3, 6, 9, 12, 15, 18, 21];
+  const label = (h: number) => `${h % 12 || 12}${h < 12 ? 'a' : 'p'}`;
+
+  return (
+    <div>
+      <div className="flex items-center gap-3 mb-4 flex-wrap">
+        <input type="date" value={date} onChange={e => setDate(e.target.value || today)} className={cx(inputCls, 'max-w-[180px]')} />
+        <div className="flex-1" />
+        <span className="inline-flex items-center gap-1.5 text-[12px] text-[#5d6678]"><span className="w-3 h-3 rounded-sm bg-[#4EBEE3]" />On screen</span>
+        <span className="inline-flex items-center gap-1.5 text-[12px] text-[#5d6678]"><span className="w-3 h-3 rounded-sm bg-[#E2E8F0]" />Quiet hours {s.quiet_hours_start}–{s.quiet_hours_end}</span>
+        {date === today && <span className="inline-flex items-center gap-1.5 text-[12px] text-[#5d6678]"><span className="w-0.5 h-3 bg-[#EF4444]" />Now</span>}
+      </div>
+      <div className="bg-white rounded-xl border-2 border-gray-200 overflow-hidden shadow-sm">
+        {rows.length === 0 ? (
+          <div className="flex flex-col items-center justify-center text-center py-14 px-5">
+            <div className="font-semibold text-[#16274D]">No moments yet</div>
+            <div className="text-[13px] text-[#5d6678] mt-1">Switch on an automatic moment or add a scheduled one.</div>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <div className="min-w-[900px]">
+              <div className="flex bg-[#F8FAFC] border-b border-[#E5E7EB]">
+                <div className="w-[260px] shrink-0 py-3 px-4 text-[12px] font-semibold text-[#16274D]">Moment</div>
+                <div className="flex-1 relative h-[42px] mr-6">
+                  {hours.map(h => <span key={h} className="absolute top-3 text-[12px] font-semibold text-[#16274D] -translate-x-1/2" style={{ left: pct(h * 60) }}>{label(h)}</span>)}
+                </div>
+              </div>
+              <div className="divide-y divide-[#E5E7EB]">
+                {rows.map(r => (
+                  <div key={r.key} onClick={() => onOpen(r.t, r.m)} className={cx('flex items-center hover:bg-[#F8FAFC] transition-colors cursor-pointer', !r.on && 'opacity-50')}>
+                    <div className="w-[260px] shrink-0 py-3 px-4 min-w-0">
+                      <div className="font-medium text-[#19233a] text-[13.5px] truncate">{r.name}{!r.on && <span className="ml-2 text-[11px] text-[#9099ab]">Off</span>}</div>
+                      <div className="text-[12px] text-[#6B7280] truncate">{r.sub}</div>
+                    </div>
+                    <div className="flex-1 relative h-[44px] mr-6">
+                      {quiet.map(([a, b], i) => <div key={'q' + i} className="absolute inset-y-0 bg-[#E2E8F0]/60" style={{ left: pct(a), width: pct(b - a) }} />)}
+                      {hours.map(h => <div key={h} className="absolute inset-y-0 border-l border-[#EEF0F4]" style={{ left: pct(h * 60) }} />)}
+                      {r.bars.map(([a, b], i) => <div key={i} className="absolute top-3 bottom-3 rounded bg-[#4EBEE3]" style={{ left: pct(a), width: `max(3px, ${pct(b - a)})` }} title={`${hhmm(a)} – ${hhmm(b)}`} />)}
+                      {date === today && <div className="absolute inset-y-0 w-0.5 bg-[#EF4444]" style={{ left: pct(nowMin) }} />}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function SettingsTab({ hospital }: { hospital: string }) {
   const db = useMomentsDb();
   const [s, setS] = useState<MomentSettings>(() => settingsFor(db, hospital));
@@ -583,7 +697,7 @@ function PreviewTab({ hospital }: { hospital: string }) {
       <div className="space-y-3">
         <Section title="Screen">
           <Segmented value={s.platform} onChange={v => setS({ ...s, platform: v })} options={PLATFORMS.map(p => ({ value: p.value, label: p.label }))} />
-          <Segmented value={s.lang} onChange={v => setS({ ...s, lang: v })} options={[{ value: 'en', label: 'English' }, { value: 'ar', label: 'Arabic' }, { value: 'ur', label: 'Urdu' }]} />
+          <Segmented value={s.lang} onChange={v => setS({ ...s, lang: v })} options={[{ value: 'en', label: 'English' }, { value: 'ar', label: 'Arabic' }]} />
           <div className="grid grid-cols-2 gap-2">
             <Field label="Time"><input type="time" className={inputCls} value={s.time} onChange={e => setS({ ...s, time: e.target.value || '00:00' })} /></Field>
             <Field label="Day"><Select value={String(s.day)} onChange={v => setS({ ...s, day: +v })} options={DAYS.map((d, i) => ({ value: String(i), label: d }))} /></Field>
