@@ -64,10 +64,12 @@ export default function DocsPage() {
                 ['Central', 'Device Inventory', 'All terminals, registration, organization assignment.'],
                 ['Central', 'Asset Manager', 'Global apps, APKs, PDFs and web links, and the categories each is active in.'],
                 ['Central', 'Channels, Templates & Themes, Third-Party Services', 'Global catalogs that organizations are assigned from.'],
-                ['Central', 'Service Manager / CareInn Installer', 'Software versions and deployments to devices.'],
+                ['Central', 'Moments Creator', 'Card types for the bedside screensaver (layout, source, timing, default text and image) and which hospitals can use each.'],
+                ['Central', 'Store Manager / CareInn Installer', 'Software versions and deployments to devices.'],
                 ['Central', 'On-Premise Services, Control Panel', 'Servers, global configuration defaults and portal controls.'],
-                ['Central', 'Logs Manager', 'Audit trail of every administrative action.'],
+                ['Central', 'Logs Manager, Web Visitors', 'Audit trail of every administrative action, and visits to the web portal.'],
                 ['Organization', 'Workspace sections', 'Subscription, devices, groups, content assignments, configuration overrides, patient display settings and users for one hospital.'],
+                ['Hospital dashboard', 'Moments', 'Switch moments on or off, schedule your own, see the day on the Timeline; saving updates the terminals right away.'],
               ]} />
             </Card></div>
 
@@ -109,7 +111,7 @@ export default function DocsPage() {
             </Card></div>
 
             <div id="doc-backend"><Card title="Backend status">
-              <P>No backend is connected yet. Every area below stores its data in this browser (localStorage) for demonstration only.</P>
+              <P>Most areas still store their data in this browser (localStorage) for demonstration only. Published moments are the exception: they are stored in Supabase and read by the terminals.</P>
               <Table head={['Area', 'Current storage', 'TODO(backend)']} rows={[
                 ['Organizations & subscriptions', <StatusBadge tone="amber">Demo / localStorage</StatusBadge>, 'CRUD API with unique code checks and license enforcement.'],
                 ['Device inventory', <StatusBadge tone="amber">Demo / localStorage</StatusBadge>, 'Device registration, heartbeats (online/last seen) and reassignment API.'],
@@ -119,6 +121,7 @@ export default function DocsPage() {
                 ['Configuration & sync', <StatusBadge tone="amber">Demo / localStorage</StatusBadge>, 'Config resolution service and device acknowledgments for sync states.'],
                 ['Servers / on-premise services', <StatusBadge tone="amber">Demo / localStorage</StatusBadge>, 'Health checks run from the backend.'],
                 ['Users & roles', <StatusBadge tone="amber">Demo / localStorage</StatusBadge>, 'Identity provider, invitations and server-side permission checks.'],
+                ['Moments (published to terminals)', <StatusBadge tone="green">Supabase</StatusBadge>, 'Card types and hospital edits are still in localStorage; move them to the backend.'],
                 ['Audit log', <StatusBadge tone="amber">Demo / localStorage</StatusBadge>, 'Append-only audit storage written by the backend.'],
               ]} />
             </Card></div>
