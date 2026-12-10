@@ -3,10 +3,11 @@
  * 1920 × 1080 screen (see docs/moments-strategy.md, section 4). Used by the admin Moments Creator, the
  * hospital Moments page and, later, the bedside and TV apps.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Home, ImageIcon, Moon } from 'lucide-react';
-import { cardView, h12, isRtl, pick, type CardView } from './resolve';
-import type { CardType, Lang, LiveContext, Moment, Person, Platform } from './types';
+import { SERVICES } from './catalog';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { CalendarDays, Check, Tag, ChevronLeft, ChevronRight, Clock, Home, ImageIcon, Moon } from 'lucide-react';
+import { cardView, peopleView, h12, isRtl, pick, type CardView } from './resolve';
+import type { CardDesign, CardType, Lang, LiveContext, Moment, Person, Platform } from './types';
 
 export const CARD_W = 675;
 export const CARD_H = 380;
@@ -40,6 +41,7 @@ function Avatar({ p, lang, size, brand }: { p: Person; lang: Lang; size: number;
 
 function Action({ v, platform, brand, lang }: { v: CardView; platform: Platform; brand: string; lang: Lang }) {
   if (v.cta.type === 'none' || !v.ctaLabel || platform === 'signage') return null;
+  if (platform === 'tv' && (v.cta.type === 'service' || (v.cta.type === 'screen' && SERVICES.find(s => s.value === v.cta.target)?.tv === false))) return null;
   if (platform === 'tv') {
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -91,7 +93,7 @@ export function MomentCard({ type, moment = null, lang, platform, brand, ctx }: 
     fontFamily: fontFor(lang), boxShadow: '0 18px 40px rgba(10,20,40,.35)', textAlign: 'start' as const };
 
   if (v.layout === 'people') {
-    const people = ctx.careTeam.slice(0, 2);
+    const people = peopleView(type, ctx, lang);
     return (
       <div dir={dir} style={{ ...base, display: 'flex' }}>
         <div style={{ width: 290, background: `linear-gradient(160deg, ${brand}, ${shade(brand, -0.38)})`, display: 'flex', flexDirection: 'column',
@@ -114,15 +116,10 @@ export function MomentCard({ type, moment = null, lang, platform, brand, ctx }: 
     );
   }
 
+  if (v.layout === 'designed') return <DesignedCard v={v} design={type.design} lang={lang} platform={platform} brand={brand} ctx={ctx} base={base} dir={dir} />;
+
   if (v.layout === 'image-full-dark') {
-    const loc = lang === 'ar' ? 'ar-SA-u-nu-latn-ca-gregory' : lang === 'ur' ? 'ur-PK' : 'en-GB';
-    const dateBadge = (d: Date, Icon: typeof Home) => ({ Icon, big: String(d.getDate()),
-      small: `${d.toLocaleDateString(loc, { weekday: 'long' })} · ${d.toLocaleDateString(loc, { month: 'long' })}` });
-    const badge = v.badge === 'event-date' ? dateBadge(ctx.dischargeDate, Home)
-      : v.badge === 'today' ? dateBadge(ctx.now, CalendarDays)
-      : v.badge === 'prayer' && ctx.prayer ? { Icon: Moon, big: h12(ctx.prayer.at), small: pick(ctx.prayer.name, lang) || ctx.prayer.name.en }
-      : v.badge === 'time' && v.time ? { Icon: Clock, big: h12(v.time), small: '' }
-      : null;
+    const badge = badgeFor(v, ctx, lang);
     return (
       <div dir={dir} style={{ ...base, background: '#1b2433' }}>
         {v.image ? <img src={v.image} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} /> : <NoImage brand={brand} />}
@@ -131,6 +128,7 @@ export function MomentCard({ type, moment = null, lang, platform, brand, ctx }: 
           <div style={{ position: 'absolute', top: 26, insetInlineStart: 28, display: 'flex', alignItems: 'center', gap: 10, background: brand, color: '#fff',
             height: 48, padding: '0 20px', borderRadius: 999, boxShadow: '0 6px 16px rgba(0,0,0,.25)' }}>
             <badge.Icon size={21} />
+            {'pre' in badge && badge.pre && <span style={{ fontSize: 17, fontWeight: 500 }}>{badge.pre}</span>}
             <span style={{ fontSize: 26, fontWeight: 700, fontFamily: fontFor('en') }}>{badge.big}</span>
             {badge.small && <span style={{ fontSize: 17, fontWeight: 500 }}>{badge.small}</span>}
           </div>
@@ -233,4 +231,49 @@ export function Fit({ w, h, children, className }: { w: number; h: number; child
     return () => ro.disconnect();
   }, []);
   return <div ref={ref} className={className}>{width > 0 && <Scaled w={w} h={h} width={width}>{children}</Scaled>}</div>;
+}
+
+/** The badge content for a card: date ("Thursday · 10 December"), prayer or time. */
+function badgeFor(v: CardView, ctx: LiveContext, lang: Lang) {
+  const loc = lang === 'ar' ? 'ar-SA-u-nu-latn-ca-gregory' : lang === 'ur' ? 'ur-PK' : 'en-GB';
+  const date = (d: Date, Icon: typeof Home) => ({ Icon, pre: `${d.toLocaleDateString(loc, { weekday: 'long' })} ·`, big: String(d.getDate()), small: d.toLocaleDateString(loc, { month: 'long' }) });
+  return v.badge === 'event-date' ? date(ctx.dischargeDate, Home)
+    : v.badge === 'today' ? date(ctx.now, CalendarDays)
+    : v.badge === 'prayer' && ctx.prayer ? { Icon: Moon, pre: '', big: h12(ctx.prayer.at), small: pick(ctx.prayer.name, lang) || ctx.prayer.name.en }
+    : v.badge === 'time' && v.time ? { Icon: Clock, pre: '', big: h12(v.time), small: '' }
+    : v.badge === 'name' && v.name ? { Icon: Tag, pre: '', big: v.name, small: '' }
+    : null;
+}
+
+/** A card drawn from the layout designer: background, then each piece at its saved place. */
+function DesignedCard({ v, design, lang, platform, brand, ctx, base, dir }: {
+  v: CardView; design?: CardDesign; lang: Lang; platform: Platform; brand: string; ctx: LiveContext; base: CSSProperties; dir: string;
+}) {
+  const d = design ?? { background: 'image', color: 'brand', shade: 0.45, boxes: [] };
+  const col = (c: string) => (c === 'brand' ? brand : c);
+  const badge = badgeFor(v, ctx, lang);
+  return (
+    <div dir={dir} style={{ ...base, background: d.background === 'color' ? col(d.color) : '#1b2433' }}>
+      {d.background === 'image' && (v.image ? <img src={v.image} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} /> : <NoImage brand={brand} />)}
+      {d.background === 'video' && (v.video ? <video src={v.video} autoPlay muted loop playsInline style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} /> : <NoImage brand={brand} />)}
+      {d.background !== 'color' && d.shade > 0 && <div style={{ position: 'absolute', inset: 0, background: `rgba(8,12,20,${d.shade})` }} />}
+      {d.boxes.filter(b => b.show).map(b => {
+        const box: CSSProperties = { position: 'absolute', left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, display: 'flex',
+          justifyContent: b.align === 'center' ? 'center' : b.align === 'end' ? 'flex-end' : 'flex-start', textAlign: b.align === 'center' ? 'center' : b.align };
+        if (b.key === 'title') return v.title ? <div key={b.key} style={box}><div style={{ color: col(b.color), fontSize: b.size, fontWeight: 700, lineHeight: 1.25, ...clamp(2) }}>{v.title}</div></div> : null;
+        if (b.key === 'subtitle') return v.subtitle ? <div key={b.key} style={box}><div style={{ color: col(b.color), fontSize: b.size, lineHeight: 1.45, opacity: 0.9, ...clamp(2) }}>{v.subtitle}</div></div> : null;
+        if (b.key === 'badge') return badge ? (
+          <div key={b.key} style={box}>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: brand, color: col(b.color), height: b.size * 2, padding: `0 ${b.size * 0.8}px`, borderRadius: 999, boxShadow: '0 6px 16px rgba(0,0,0,.25)' }}>
+              <badge.Icon size={b.size * 0.9} />
+              {badge.pre && <span style={{ fontSize: b.size * 0.75, fontWeight: 500 }}>{badge.pre}</span>}
+              <span style={{ fontSize: b.size, fontWeight: 700, fontFamily: fontFor('en') }}>{badge.big}</span>
+              {badge.small && <span style={{ fontSize: b.size * 0.75, fontWeight: 500 }}>{badge.small}</span>}
+            </div>
+          </div>
+        ) : null;
+        return <div key={b.key} style={box}><Action v={v} platform={platform} brand={col(b.color)} lang={lang} /></div>;
+      })}
+    </div>
+  );
 }

@@ -249,7 +249,8 @@ const navigationItems: MenuItem[] = [
     icon: Settings,
     subItems: [
       { id: 'users', label: 'Users', icon: Users2 },
-      { id: 'users-roles', label: 'Users Roles', icon: UserCircle }
+      { id: 'users-roles', label: 'Users Roles', icon: UserCircle },
+      { id: 'staff', label: 'Staff', icon: Users2 }
     ]
   },
   { 

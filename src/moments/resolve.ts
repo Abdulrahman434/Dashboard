@@ -5,7 +5,8 @@
  */
 import { PRAYERS, tri } from './catalog';
 import { integrationFor, settingsFor } from './store';
-import type { Badge, CardType, Cta, Lang, LiveContext, Moment, MomentsDb, Platform, Tri } from './types';
+import { normalizeCta } from './catalog';
+import type { Person, Badge, CardType, Cta, Lang, LiveContext, Moment, MomentsDb, Platform, Tri } from './types';
 
 export const pick = (t: Partial<Tri> | undefined, lang: Lang) => (t?.[lang] || '').trim();
 export const isRtl = (lang: Lang) => lang !== 'en';
@@ -16,9 +17,12 @@ export const ampm = (hhmm: string, lang: Lang) => { const pm = +hhmm.split(':')[
 /** Everything a card needs, in one language, tokens filled. */
 export interface CardView {
   layout: CardType['layout'];
+  /** The card's name, for the 'name' badge. */
+  name: string;
   title: string;
   subtitle: string;
   image: string;
+  video: string;
   badge: Badge;
   cta: Cta;
   ctaLabel: string;
@@ -31,10 +35,13 @@ const locale = (lang: Lang) => (lang === 'ar' ? 'ar-SA-u-nu-latn-ca-gregory' : l
 
 export function fill(text: string, ctx: LiveContext, lang: Lang): string {
   const doc = ctx.careTeam[0]; const nurse = ctx.careTeam[1];
+  const staffId = (p?: Person) => (p ? p.id ?? '' : '');
   const vars: Record<string, string> = {
     patientName: pick(ctx.patientName, lang) || ctx.patientName.en,
     doctorName: doc ? pick(doc.name, lang) || doc.name.en : '',
     nurseName: nurse ? pick(nurse.name, lang) || nurse.name.en : '',
+    doctorId: staffId(doc), nurseId: staffId(nurse),
+    doctorImage: doc?.photo ?? '', nurseImage: nurse?.photo ?? '',
     room: ctx.room,
     dischargeDate: ctx.dischargeDate.toLocaleDateString(locale(lang), { weekday: 'long', day: 'numeric', month: 'long' }),
     prayer: ctx.prayer ? pick(ctx.prayer.name, lang) || ctx.prayer.name.en : '',
@@ -48,14 +55,43 @@ function text(override: Partial<Tri> | undefined, def: Tri, lang: Lang) {
   return pick(override, lang) || pick(def, lang) || pick(override, 'en') || pick(def, 'en');
 }
 
+/** The standard prayer card's wording: before the adhan a countdown, after it the time since. */
+function prayerText(ctx: LiveContext, lang: Lang) {
+  const p = ctx.prayer;
+  const name = p ? pick(p.name, lang) || p.name.en : '';
+  const left = p?.minutesLeft ?? 0;
+  if (left > 0) return lang === 'ar'
+    ? { title: `صلاة ${name} بعد ${left} دقيقة`, subtitle: 'صلِّ على قدر استطاعتك' }
+    : { title: `${name} prayer in ${left} min`, subtitle: 'Pray as you are able' };
+  const n = (p as { since?: number } | undefined)?.since ?? 1;
+  return lang === 'ar'
+    ? { title: `دخل وقت صلاة ${name}`, subtitle: `منذ ${n === 1 ? 'دقيقة' : n === 2 ? 'دقيقتين' : n <= 10 ? `${n} دقائق` : `${n} دقيقة`}` }
+    : { title: `${name} prayer time has started`, subtitle: `${n} minute${n === 1 ? '' : 's'} ago` };
+}
+
+/** The people a People card shows: each slot filled from live values; empty names are left out. */
+export function peopleView(t: CardType, ctx: LiveContext, lang: Lang): Person[] {
+  const slots = t.definition.people;
+  if (!slots?.length) return ctx.careTeam.slice(0, 2);
+  return slots.map(s => ({
+    name: { en: fill(text(undefined, s.name, lang), ctx, lang).trim(), ar: '', ur: '' },
+    role: { en: fill(text(undefined, s.role, lang), ctx, lang).trim(), ar: '', ur: '' },
+    photo: fill(s.image ?? '', ctx, lang).trim(),
+  })).filter(p => p.name.en);
+}
+
 export function cardView(t: CardType, m: Moment | null, lang: Lang, ctx: LiveContext): CardView {
   const d = t.definition.defaults;
-  const cta = m?.cta ?? d.cta;
+  const raw = m?.cta ?? d.cta;
+  const cta = normalizeCta(raw);
+  const fixed = t.source === 'adhan-api' ? prayerText(ctx, lang) : null;
   return {
     layout: t.layout,
-    title: fill(text(m?.title, d.title, lang), ctx, lang),
-    subtitle: fill(text(m?.subtitle, d.subtitle, lang), ctx, lang),
+    name: pick(t.name, lang) || t.name.en,
+    title: fixed ? fixed.title : fill(text(m?.title, d.title, lang), ctx, lang),
+    subtitle: fixed ? fixed.subtitle : fill(text(m?.subtitle, d.subtitle, lang), ctx, lang),
     image: m?.image_url || d.image,
+    video: m?.video_url || d.video || '',
     badge: d.badge,
     cta,
     ctaLabel: cta.type === 'none' ? '' : fill(pick(cta.label, lang) || cta.label.en, ctx, lang),
@@ -88,7 +124,7 @@ export function prayerAround(time: string, before: number, after: number) {
   const t = mins(time);
   for (const p of PRAYERS) {
     const at = mins(p.at);
-    if (t >= at - before && t < at + after) return { ...p, minutesLeft: Math.max(0, at - t) };
+    if (t >= at - before && t < at + after) return { ...p, minutesLeft: Math.max(0, at - t), since: Math.max(1, t - at) };
   }
   return null;
 }
@@ -152,11 +188,11 @@ export function simulate(d: MomentsDb, hospitalId: string, s: SimState): Outcome
 /** Live context for a simulation (sample patient, prayer from the chosen time). */
 export function simContext(base: LiveContext, s: SimState, d: MomentsDb): LiveContext {
   const pr = d.cardTypes.find(t => t.source === 'adhan-api')?.definition.prayer;
-  const hit = prayerAround(s.time, pr?.show_before_min ?? 15, pr?.show_for_min ?? 10);
+  const hit = prayerAround(s.time, 10, 10);
   const t = mins(s.time);
   const next = hit ?? PRAYERS.find(p => mins(p.at) > t) ?? PRAYERS[0];
   const left = ((mins(next.at) - t) % 1440 + 1440) % 1440;
-  return { ...base, journeyStep: s.journeyStep, prayer: { name: next.name, at: next.at, minutesLeft: hit ? hit.minutesLeft : left } };
+  return { ...base, journeyStep: s.journeyStep, prayer: { name: next.name, at: next.at, minutesLeft: hit ? hit.minutesLeft : left, since: hit?.since } as LiveContext['prayer'] };
 }
 
 export const emptyTri = () => tri();

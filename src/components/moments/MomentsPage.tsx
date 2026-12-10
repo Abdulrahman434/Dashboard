@@ -13,12 +13,12 @@ import { Btn, Card, Toggle } from '../food/foodAtoms';
 import { getDb as getAdminDb } from '../../admin/store/adminStore';
 import { CARD_H, CARD_W, Fit, MomentCard, Scaled } from '../../moments/MomentCard';
 import { ScreenPreview } from '../../moments/ScreenPreview';
-import { CTA_TARGETS, DAYS, PLATFORMS, PRAYERS, PRIORITIES, WARDS, platformLabel, sampleContext, sourceLabel, tri, whenText } from '../../moments/catalog';
-import { Chips, Field, ImageField, PreviewPanel, Section, Segmented, Select, Tokens, TriInput, cx, inputCls, useBrand } from '../../moments/fields';
+import { DAYS, PLATFORMS, PRAYERS, PRIORITIES, WARDS, platformLabel, sampleContext, sourceLabel, tri, whenText } from '../../moments/catalog';
+import { Chips, Field, ImageField, PreviewPanel, Section, Segmented, Select, Tokens, TriInput, cx, inputCls, momentColor, CardColorPicker, CtaEditor, VideoField } from '../../moments/fields';
 import { simContext, simulate, type SimState } from '../../moments/resolve';
 import { availableTypes, currentHospitalId, currentUser, newMoment, settingsFor, uid, updateMoments, useMomentsDb } from '../../moments/store';
 import { usePublishState } from '../../moments/publish';
-import type { CardType, Lang, Moment, MomentSettings, Platform, Priority, Tri } from '../../moments/types';
+import type {CardLayout, CardType, Lang, Moment, MomentSettings, Platform, Priority, StaffMember, Tri } from '../../moments/types';
 
 const thLeft = "py-3 px-4 text-left text-[12px] font-semibold text-[#16274D] font-['Poppins',sans-serif]";
 const thCenter = "py-3 px-4 text-center text-[12px] font-semibold text-[#16274D] font-['Poppins',sans-serif]";
@@ -36,11 +36,11 @@ const screensText = (p: Platform[]) => p.map(platformLabel).join(', ') || '—';
 const wardsText = (w: string[]) => (w.length ? w.join(', ') : 'All wards');
 const title = (r: Row, lang: Lang = 'en') => (r.m?.title?.[lang] || r.t.definition.defaults.title[lang] || '').trim();
 
-function Thumb({ r, brand }: { r: Row; brand: string }) {
+function Thumb({ r }: { r: Row }) {
   const ctx = useMemo(() => sampleContext(), []);
   return (
     <div className="rounded-md overflow-hidden bg-[#5E86B0] p-[3px] inline-block">
-      <Scaled w={CARD_W} h={CARD_H} width={124}><MomentCard type={r.t} moment={r.m} lang="ar" platform="tv" brand={brand} ctx={ctx} /></Scaled>
+      <Scaled w={CARD_W} h={CARD_H} width={124}><MomentCard type={r.t} moment={r.m} lang="ar" platform="tv" brand={momentColor(r.m?.color)} ctx={ctx} /></Scaled>
     </div>
   );
 }
@@ -106,7 +106,8 @@ export default function MomentsPage() {
   const hospital = currentHospitalId();
   const [tab, setTab] = useState('automatic');
   const [selected, setSelected] = useState<string[]>([]);
-  const [editing, setEditing] = useState<{ t: CardType | null; m: Moment | null; isNew: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ t: CardType | null; m: Moment | null; isNew: boolean; at?: At } | null>(null);
+  const addAt = (at: At) => setEditing({ t: null, m: null, isNew: true, at });
   const types = availableTypes(db, hospital);
   const auto = types.filter(t => t.category === 'automatic');
   const sched = db.moments.filter(m => m.hospital_id === hospital && types.some(t => t.id === m.card_type_id && t.category === 'scheduled'));
@@ -158,17 +159,15 @@ export default function MomentsPage() {
           </div>
         </div>
         <PillTabs className="mb-1" activeTab={tab} onChange={switchTab} tabs={[
-          { id: 'automatic', label: 'Automatic moments' }, { id: 'scheduled', label: 'Scheduled moments' }, { id: 'timeline', label: 'Timeline' }, { id: 'settings', label: 'Settings' }, { id: 'preview', label: 'Preview' },
+          { id: 'automatic', label: 'Automatic moments' }, { id: 'scheduled', label: 'Schedule moments' }, { id: 'preview', label: 'Preview' },
         ]} />
         <div className="p-5">
           {tab === 'automatic' && <AutomaticTab types={auto} hospital={hospital} selected={selected} setSelected={setSelected} onOpen={(t, m) => setEditing({ t, m, isNew: false })} setActive={setActive} />}
-          {tab === 'scheduled' && <ScheduledTab rows={sched} hospital={hospital} selected={selected} setSelected={setSelected} onOpen={(t, m) => setEditing({ t, m, isNew: false })} />}
-          {tab === 'timeline' && <TimelineTab hospital={hospital} onOpen={(t, m) => setEditing({ t, m, isNew: false })} />}
-          {tab === 'settings' && <SettingsTab hospital={hospital} />}
+          {tab === 'scheduled' && <ScheduledTab rows={sched} hospital={hospital} selected={selected} setSelected={setSelected} onOpen={(t, m) => setEditing({ t, m, isNew: false })} onOpenAny={(t, m) => setEditing({ t, m, isNew: false })} onAdd={addAt} />}
           {tab === 'preview' && <PreviewTab hospital={hospital} />}
         </div>
       </Card>
-      {editing && <MomentEditor hospital={hospital} type={editing.t} moment={editing.m} isNew={editing.isNew} onClose={() => setEditing(null)} />}
+      {editing && <MomentEditor hospital={hospital} type={editing.t} moment={editing.m} isNew={editing.isNew} at={editing.at} onClose={() => setEditing(null)} />}
     </div>
   );
 }
@@ -179,7 +178,6 @@ function AutomaticTab({ types, hospital, selected, setSelected, onOpen, setActiv
   onOpen: (t: CardType, m: Moment | null) => void; setActive: (ids: string[], on: boolean) => void;
 }) {
   const db = useMomentsDb();
-  const [brand] = useBrand();
   const [q, setQ] = useState('');
   const [fSource, setFSource] = useState<string[]>([]);
   const [fScreen, setFScreen] = useState<string[]>([]);
@@ -234,7 +232,7 @@ function AutomaticTab({ types, hospital, selected, setSelected, onOpen, setActiv
                     <tr key={r.t.id} className={rowCls} onClick={() => onOpen(r.t, r.m)}>
                       <td className={tdCls}><input type="checkbox" className={checkboxCls} aria-label="Select" checked={selected.includes(r.t.id)} onClick={e => e.stopPropagation()}
                         onChange={() => setSelected(selected.includes(r.t.id) ? selected.filter(x => x !== r.t.id) : [...selected, r.t.id])} /></td>
-                      <td className={tdCls}><Thumb r={r} brand={brand} /></td>
+                      <td className={tdCls}><Thumb r={r} /></td>
                       <td className={tdCls}>
                         <div className={nameCls}>{r.t.name.en}</div>
                         <div className="text-[12.5px] text-[#5d6678] text-left" dir="rtl">{r.t.name.ar}</div>
@@ -269,11 +267,24 @@ function AutomaticTab({ types, hospital, selected, setSelected, onOpen, setActiv
 }
 
 // ── Scheduled ────────────────────────────────────────────────────────────────
-function ScheduledTab({ rows: moments, hospital, selected, setSelected, onOpen }: {
+function ScheduledTab({ rows: moments, hospital, selected, setSelected, onOpen, onOpenAny, onAdd }: {
+  rows: Moment[]; hospital: string; selected: string[]; setSelected: (v: string[]) => void; onOpen: (t: CardType, m: Moment) => void; onOpenAny: (t: CardType, m: Moment | null) => void; onAdd: (at: At) => void;
+}) {
+  const [view, setView] = useState<'list' | CalView>('week');
+  return (
+    <>
+      <div className="mb-4"><Segmented value={view} onChange={setView} options={[{ value: 'list', label: 'List' }, { value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }]} /></div>
+      {view === 'list'
+        ? <ScheduledList rows={moments} hospital={hospital} selected={selected} setSelected={setSelected} onOpen={onOpen} />
+        : <Calendar hospital={hospital} view={view} onView={setView} onOpen={onOpenAny} onAdd={onAdd} />}
+    </>
+  );
+}
+
+function ScheduledList({ rows: moments, hospital, selected, setSelected, onOpen }: {
   rows: Moment[]; hospital: string; selected: string[]; setSelected: (v: string[]) => void; onOpen: (t: CardType, m: Moment) => void;
 }) {
   const db = useMomentsDb();
-  const [brand] = useBrand();
   const [q, setQ] = useState('');
   const [fType, setFType] = useState<string[]>([]);
   const [fScreen, setFScreen] = useState<string[]>([]);
@@ -368,7 +379,7 @@ function ScheduledTab({ rows: moments, hospital, selected, setSelected, onOpen }
                     onClick={() => { if (editorWasOpen.current) { editorWasOpen.current = false; return; } onOpen(r.t, r.m!); }}>
                     <td className={tdCls}><input type="checkbox" className={checkboxCls} aria-label="Select" checked={selected.includes(r.m!.id)} onClick={e => e.stopPropagation()}
                       onChange={() => setSelected(selected.includes(r.m!.id) ? selected.filter(x => x !== r.m!.id) : [...selected, r.m!.id])} /></td>
-                    <td className={tdCls}><Thumb r={r} brand={brand} /></td>
+                    <td className={tdCls}><Thumb r={r} /></td>
                     <td className={tdCls}><div>{titleCell(r, 'en')}</div><div className="text-left">{titleCell(r, 'ar')}</div></td>
                     <td className={cx(tdCls, 'text-center text-[13px]')}>{r.t.name.en}</td>
                     <td className={cx(tdCls, 'text-center text-[13px]')}>{schedule(r.m!)}<div className="text-[12px] text-[#5d6678]">{r.m!.show_before_min ?? 0} min before · {r.m!.show_for_min ?? 0} min</div></td>
@@ -398,24 +409,56 @@ function ScheduledTab({ rows: moments, hospital, selected, setSelected, onOpen }
 }
 
 // ── Editor (centered popup) ──────────────────────────────────────────────────
-function MomentEditor({ hospital, type, moment, isNew, onClose }: { hospital: string; type: CardType | null; moment: Moment | null; isNew: boolean; onClose: () => void }) {
+function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital: string; type: CardType | null; moment: Moment | null; isNew: boolean; at?: At; onClose: () => void }) {
   const db = useMomentsDb();
-  const [brand] = useBrand();
+  /** A new moment, placed on the date and time picked in the calendar. */
+  const fresh = (c: CardType) => {
+    const n = newMoment(c, hospital);
+    if (at) { n.show_before_min = 0; n.show_for_min = 60; n.time = at.time; n.start_date = at.date; n.end_date = at.date; n.days_of_week = [new Date(at.date + 'T00:00:00').getDay()]; }
+    return n;
+  };
   const [t, setT] = useState<CardType | null>(type);
-  const [m, setM] = useState<Moment | null>(moment ? structuredClone(moment) : type ? newMoment(type, hospital) : null);
+  const [m, setM] = useState<Moment | null>(moment ? structuredClone(moment) : type ? fresh(type) : null);
   const ctx = useMemo(() => sampleContext(), []);
   const settings = settingsFor(db, hospital);
 
   if (!t || !m) {
-    const choices = availableTypes(db, hospital).filter(x => x.category === 'scheduled');
+    const choices = availableTypes(db, hospital).filter(x => x.category === 'scheduled' && !x.hospital_id);
+    const own = db.layouts.filter(l => l.hospital_use && !l.standard && l.layout !== 'people' && l.layout !== 'journey-stepper');
+    /** A recurring card of the hospital's own, on a layout CareInn opened to hospitals. Saved with the moment. */
+    const ownCard = (l: CardLayout): CardType => ({
+      id: uid('ct'), key: `${hospital}-${uid('own')}`, name: tri(l.name, l.name, ''), category: 'scheduled', slot: 'moment', layout: l.layout, layout_id: l.id, source: 'recurrence', design: l.design ? structuredClone(l.design) : undefined,
+      hospital_id: hospital, status: 'published', version: 1, created_at: nowIso(), updated_at: nowIso(),
+      definition: { defaults: { title: tri(), subtitle: tri(), image: '', badge: 'none', cta: { type: 'none', target: '', label: tri() } },
+        timing: { time: '10:00', days_of_week: [0, 1, 2, 3, 4, 5, 6], show_before_min: 0, show_for_min: 60 } },
+      hospital_editable: ['active', 'title', 'subtitle', 'image', 'cta', 'schedule', 'platforms', 'wards', 'priority'], platforms_allowed: ['bedside', 'tv', 'signage'],
+    });
+    const pick = (c: CardType) => { setT(c); setM(fresh(c)); };
     return (
-      <Popup title="Add moment" sub="Choose a card" onClose={onClose} width="max-w-[1000px]">
-        {choices.length === 0 ? <Empty filtered={false} what="scheduled card types" /> : (
+      <Popup title="Add moment" sub={at ? `Choose a card · ${at.date} at ${at.time}` : 'Choose a card'} onClose={onClose} width="max-w-[1000px]">
+        {own.length > 0 && (
+          <div className="mb-5">
+            <div className="text-[13px] font-semibold text-[#16274D] mb-2">Your own recurring moment</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {own.map(l => { const c = ownCard(l); return (
+                <button key={l.id} onClick={() => pick(c)} className="text-left rounded-xl border-2 border-gray-200 hover:border-[#4EBEE3] overflow-hidden transition-colors">
+                  <div className="bg-[#5E86B0] p-3"><Fit w={CARD_W} h={CARD_H}><MomentCard type={{ ...c, definition: { ...c.definition, defaults: { ...c.definition.defaults, title: tri('Your title', 'عنوانك', '') } } }} lang="en" platform="tv" brand={momentColor()} ctx={ctx} /></Fit></div>
+                  <div className="p-3 flex items-center justify-between">
+                    <div><div className={nameCls}>{l.name}</div><div className="text-[12px] text-[#5d6678]">Your own text, image and schedule</div></div>
+                    <ChevronRight size={18} className="text-[#4EBEE3]" />
+                  </div>
+                </button>
+              ); })}
+            </div>
+            {choices.length > 0 && <div className="text-[13px] font-semibold text-[#16274D] mt-5">From CareInn</div>}
+          </div>
+        )}
+        {choices.length === 0 && !own.length ? <Empty filtered={false} what="scheduled card types" /> : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {choices.map(c => (
-              <button key={c.id} onClick={() => { setT(c); setM(newMoment(c, hospital)); }}
+              <button key={c.id} onClick={() => pick(c)}
                 className="text-left rounded-xl border-2 border-gray-200 hover:border-[#4EBEE3] overflow-hidden transition-colors">
-                <div className="bg-[#5E86B0] p-3"><Fit w={CARD_W} h={CARD_H}><MomentCard type={c} lang="ar" platform="tv" brand={brand} ctx={ctx} /></Fit></div>
+                <div className="bg-[#5E86B0] p-3"><Fit w={CARD_W} h={CARD_H}><MomentCard type={c} lang="ar" platform="tv" brand={momentColor()} ctx={ctx} /></Fit></div>
                 <div className="p-3 flex items-center justify-between">
                   <div><div className={nameCls}>{c.name.en}</div><div className="text-[12px] text-[#5d6678]">{whenText(c)}</div></div>
                   <ChevronRight size={18} className="text-[#4EBEE3]" />
@@ -445,7 +488,10 @@ function MomentEditor({ hospital, type, moment, isNew, onClose }: { hospital: st
     }
     const clean = (x: Partial<Tri>) => Object.fromEntries(Object.entries(x).filter(([, v]) => String(v ?? '').trim())) as Partial<Tri>;
     const next: Moment = { ...m, title: clean(m.title), subtitle: clean(m.subtitle), updated_at: nowIso() };
-    updateMoments(d => { const i = d.moments.findIndex(x => x.id === next.id); if (i >= 0) d.moments[i] = next; else d.moments.push(next); });
+    updateMoments(d => {
+      if (t.hospital_id && !d.cardTypes.some(x => x.id === t.id)) d.cardTypes.push({ ...t, name: tri(next.title.en || t.name.en, next.title.ar || t.name.ar, '') });
+      const i = d.moments.findIndex(x => x.id === next.id); if (i >= 0) d.moments[i] = next; else d.moments.push(next);
+    });
     toast.success(isNew ? 'Moment added' : 'Moment saved');
     onClose();
   };
@@ -462,30 +508,23 @@ function MomentEditor({ hospital, type, moment, isNew, onClose }: { hospital: st
             <Section title="Content" right={<Tokens />}>
               {can('title') && <Field label="Title"><TriInput value={m.title} placeholder={def.title} onChange={v => set(d => { d.title = v; })} /></Field>}
               {can('subtitle') && <Field label="Subtitle"><TriInput multiline value={m.subtitle} placeholder={def.subtitle} onChange={v => set(d => { d.subtitle = v; })} /></Field>}
-              {can('image') && (t.layout === 'image-full-dark' || t.layout === 'image-left-gradient') && (
+              {can('image') && (t.layout === 'image-full-dark' || t.layout === 'image-left-gradient' || (t.layout === 'designed' && t.design?.background === 'image')) && (
                 <Field label="Image"><ImageField value={m.image_url ?? ''} fallback={def.image} onChange={v => set(d => { d.image_url = v || null; })} /></Field>
               )}
+              {can('image') && t.layout === 'designed' && t.design?.background === 'video' && (
+                <Field label="Video"><VideoField value={m.video_url ?? def.video ?? ''} onChange={v => set(d => { d.video_url = v || null; })} /></Field>
+              )}
               {can('cta') && (
-                <Field label="Action">
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <Segmented value={cta.type === 'url' ? 'screen' : cta.type} onChange={v => set(d => { d.cta = v === 'none' ? { type: 'none', target: '', label: tri() } : { ...(d.cta ?? def.cta), type: 'screen', target: (d.cta ?? def.cta).target || 'my-stay' }; })}
-                        options={[{ value: 'none', label: 'None' }, { value: 'screen', label: 'Open screen' }]} />
-                      {cta.type !== 'none' && <div className="w-[200px]"><Select value={cta.target} onChange={v => set(d => { d.cta = { ...(d.cta ?? def.cta), target: v }; })} options={CTA_TARGETS} /></div>}
-                    </div>
-                    {cta.type !== 'none' && <TriInput value={cta.label} placeholder={def.cta.label} onChange={v => set(d => { d.cta = { ...(d.cta ?? def.cta), label: { ...(d.cta ?? def.cta).label, ...v } as Tri }; })} />}
-                  </div>
-                </Field>
+                <Field label="Action"><CtaEditor value={cta} placeholder={def.cta.label} onChange={c => set(d => { d.cta = c; })} /></Field>
               )}
             </Section>
           )}
           {scheduled && can('schedule') && (
             <Section title="Schedule">
-              <div className="grid grid-cols-4 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <Field label="Time"><input type="time" className={inputCls} value={m.time ?? ''} onChange={e => set(d => { d.time = e.target.value; })} /></Field>
                 <Field label="Min before"><input type="number" min={0} className={inputCls} value={m.show_before_min ?? 0} onChange={e => set(d => { d.show_before_min = Math.max(0, +e.target.value); })} /></Field>
                 <Field label="Min shown"><input type="number" min={1} className={inputCls} value={m.show_for_min ?? settings.default_show_for_min} onChange={e => set(d => { d.show_for_min = Math.max(1, +e.target.value); })} /></Field>
-                <Field label="Max per day"><input type="number" min={1} className={inputCls} value={m.max_per_day ?? 1} onChange={e => set(d => { d.max_per_day = Math.max(1, +e.target.value); })} /></Field>
               </div>
               <Field label="Days"><Chips options={DAYS.map((x, i) => ({ value: i, label: x }))} value={m.days_of_week ?? []} onChange={v => set(d => { d.days_of_week = [...v].sort(); })} /></Field>
               <div className="grid grid-cols-2 gap-3">
@@ -500,8 +539,9 @@ function MomentEditor({ hospital, type, moment, isNew, onClose }: { hospital: st
             {can('priority') && <Field label="Priority"><Segmented value={m.priority} onChange={v => set(d => { d.priority = v; })} options={PRIORITIES} /></Field>}
           </Section>
         </div>
-        <div className="lg:sticky lg:top-0">
-          <PreviewPanel type={t} moment={m} ctx={ctx} hospital={hospitalName(hospital)} platforms={m.platforms.length ? m.platforms : t.platforms_allowed} initialPlatform="tv" />
+        <div className="lg:sticky lg:top-0 space-y-3">
+          <Field label="Card colour"><CardColorPicker value={m.color} onChange={v => set(d => { d.color = v; })} /></Field>
+          <PreviewPanel color={momentColor(m.color)} type={t} moment={m} ctx={ctx} hospital={hospitalName(hospital)} platforms={m.platforms.length ? m.platforms : t.platforms_allowed} initialPlatform="tv" />
         </div>
       </div>
     </Popup>
@@ -518,26 +558,23 @@ const spans = (from: number, to: number): [number, number][] => {
   return a + len <= 1440 ? [[a, a + len]] : [[a, 1440], [0, a + len - 1440]];
 };
 
-function TimelineTab({ hospital, onOpen }: { hospital: string; onOpen: (t: CardType, m: Moment | null) => void }) {
-  const db = useMomentsDb();
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const [date, setDate] = useState(today);
-  const [, tick] = useState(0);
-  useEffect(() => { const id = setInterval(() => tick(n => n + 1), 60_000); return () => clearInterval(id); }, []);
+type At = { date: string; time: string };
+type CalView = 'day' | 'week' | 'month';
+type TRow = { key: string; t: CardType; m: Moment | null; name: string; sub: string; bars: [number, number][]; on: boolean };
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const addDays = (date: string, n: number) => { const d = new Date(date + 'T00:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
+const snap = (min: number) => hhmm(Math.min(23, Math.max(0, Math.floor(min / 60))) * 60);
+
+/** Every moment on one date: its name, a short line, and the times it is on screen. */
+function dayRows(db: ReturnType<typeof useMomentsDb>, hospital: string, types: CardType[], date: string): TRow[] {
   const s = settingsFor(db, hospital);
   const day = new Date(date + 'T00:00:00').getDay();
-  const types = availableTypes(db, hospital);
-  const nowMin = now.getHours() * 60 + now.getMinutes();
-
-  type TRow = { key: string; t: CardType; m: Moment | null; name: string; sub: string; bars: [number, number][]; on: boolean };
   const rows: TRow[] = [];
   types.forEach(t => {
     const ms = db.moments.filter(m => m.hospital_id === hospital && m.card_type_id === t.id);
     const list: (Moment | null)[] = t.category === 'automatic' ? [ms[0] ?? null] : ms;
     list.forEach(m => {
       const name = m?.title?.en || t.name.en;
-      const on = !!m?.active;
       let bars: [number, number][] = [];
       let sub = '';
       if (t.source === 'adhan-api') {
@@ -564,92 +601,314 @@ function TimelineTab({ hospital, onOpen }: { hospital: string; onOpen: (t: CardT
           sub = `${hhmm(at - before)} – ${hhmm(at + dur)}`;
         }
       }
-      rows.push({ key: m?.id ?? t.id, t, m, name, sub, bars, on });
+      rows.push({ key: m?.id ?? t.id, t, m, name, sub, bars, on: !!m?.active });
     });
   });
-  rows.sort((a, b) => (a.bars[0]?.[0] ?? 9999) - (b.bars[0]?.[0] ?? 9999) || a.name.localeCompare(b.name));
-  const qs = toMin(s.quiet_hours_start);
-  const quiet = spans(qs, qs + (((toMin(s.quiet_hours_end) - qs) + 1440) % 1440 || 1440));
+  return rows.sort((a, b) => (a.bars[0]?.[0] ?? 9999) - (b.bars[0]?.[0] ?? 9999) || a.name.localeCompare(b.name));
+}
+
+/** Day, week or month of moments, filtered like the Scheduled list. Click an empty spot to add a moment there; click a moment to edit it. */
+function Calendar({ hospital, view, onView, onOpen, onAdd, onlyScheduled }: {
+  hospital: string; view: CalView; onView: (v: CalView) => void; onOpen: (t: CardType, m: Moment | null) => void; onAdd: (at: At) => void; onlyScheduled?: boolean;
+}) {
+  const db = useMomentsDb();
+  const now = new Date();
+  const today = ymd(now);
+  const [date, setDate] = useState(today);
+  const [fType, setFType] = useState<string[]>([]);
+  const [fScreen, setFScreen] = useState<string[]>([]);
+  const [fStatus, setFStatus] = useState<string[]>([]);
+  const [, tick] = useState(0);
+  useEffect(() => { const id = setInterval(() => tick(n => n + 1), 60_000); return () => clearInterval(id); }, []);
+  const s = settingsFor(db, hospital);
+  const types = availableTypes(db, hospital).filter(t => !onlyScheduled || t.category === 'scheduled');
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const keep = (r: TRow) => {
+    if (fType.length && !fType.includes(r.t.name.en)) return false;
+    if (fScreen.length && !(r.m?.platforms ?? r.t.platforms_allowed).some(p => fScreen.includes(platformLabel(p)))) return false;
+    if (fStatus.length && !fStatus.includes(r.on ? 'On' : 'Off')) return false;
+    return true;
+  };
+  const rowsFor = (d: string) => dayRows(db, hospital, types, d).filter(keep);
+  const timed = (d: string) => rowsFor(d).filter(r => r.bars.length);
+
+  // the visible range
+  const base = new Date(date + 'T00:00:00');
+  const weekStart = addDays(date, -base.getDay());
+  const monthStart = ymd(new Date(base.getFullYear(), base.getMonth(), 1));
+  const gridStart = addDays(monthStart, -new Date(monthStart + 'T00:00:00').getDay());
+  const step = (dir: number) => {
+    if (view === 'day') setDate(addDays(date, dir));
+    else if (view === 'week') setDate(addDays(date, dir * 7));
+    else setDate(ymd(new Date(base.getFullYear(), base.getMonth() + dir, 1)));
+  };
+  const rangeLabel = view === 'day' ? base.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+    : view === 'week' ? `${new Date(weekStart + 'T00:00:00').toLocaleDateString([], { day: 'numeric', month: 'short' })} – ${new Date(addDays(weekStart, 6) + 'T00:00:00').toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}`
+    : base.toLocaleDateString([], { month: 'long', year: 'numeric' });
+
   const pct = (n: number) => `${(n / 1440) * 100}%`;
   const hours = [0, 3, 6, 9, 12, 15, 18, 21];
   const label = (h: number) => `${h % 12 || 12}${h < 12 ? 'a' : 'p'}`;
+  const qs = toMin(s.quiet_hours_start);
+  const quiet = spans(qs, qs + (((toMin(s.quiet_hours_end) - qs) + 1440) % 1440 || 1440));
+  const allNames = Array.from(new Set(types.map(t => t.name.en)));
+  const navBtn = 'h-[36px] w-[36px] inline-flex items-center justify-center rounded-lg border border-gray-300 hover:bg-[#F8FAFC] text-[#16274D]';
+  const chip = (r: TRow, d: string, extra = '') => (
+    <button key={r.key + d} type="button" title={`${r.name} · ${r.sub}`} onClick={e => { e.stopPropagation(); onOpen(r.t, r.m); }}
+      className={cx('w-full text-left truncate rounded px-1.5 text-[11.5px] font-medium bg-[#4EBEE3] text-white hover:bg-[#3aa9ce]', !r.on && 'opacity-50', extra)}>
+      {hhmm(r.bars[0][0])} {r.name}
+    </button>
+  );
 
   return (
     <div>
       <div className="flex items-center gap-3 mb-4 flex-wrap">
-        <input type="date" value={date} onChange={e => setDate(e.target.value || today)} className={cx(inputCls, 'max-w-[180px]')} />
+        <button type="button" className={navBtn} onClick={() => step(-1)} aria-label="Previous"><ChevronRight size={16} className="rotate-180" /></button>
+        <button type="button" className="h-[36px] px-3 rounded-lg border border-gray-300 text-[13px] font-medium text-[#16274D] hover:bg-[#F8FAFC]" onClick={() => setDate(today)}>Today</button>
+        <button type="button" className={navBtn} onClick={() => step(1)} aria-label="Next"><ChevronRight size={16} /></button>
+        <input type="date" value={date} onChange={e => setDate(e.target.value || today)} className={cx(inputCls, 'max-w-[170px]')} />
+        <span className="text-[14px] font-semibold text-[#16274D]">{rangeLabel}</span>
         <div className="flex-1" />
-        <span className="inline-flex items-center gap-1.5 text-[12px] text-[#5d6678]"><span className="w-3 h-3 rounded-sm bg-[#4EBEE3]" />On screen</span>
-        <span className="inline-flex items-center gap-1.5 text-[12px] text-[#5d6678]"><span className="w-3 h-3 rounded-sm bg-[#E2E8F0]" />Quiet hours {s.quiet_hours_start}–{s.quiet_hours_end}</span>
-        {date === today && <span className="inline-flex items-center gap-1.5 text-[12px] text-[#5d6678]"><span className="w-0.5 h-3 bg-[#EF4444]" />Now</span>}
+        <MultiSelectDropdown options={allNames} selectedValues={fType} onChange={setFType} placeholder="Card type" className="min-w-[150px]" showSelectAll={false} />
+        <MultiSelectDropdown options={PLATFORMS.map(p => p.label)} selectedValues={fScreen} onChange={setFScreen} placeholder="Screen" className="min-w-[130px]" showSelectAll={false} />
+        <MultiSelectDropdown options={['On', 'Off']} selectedValues={fStatus} onChange={setFStatus} placeholder="Status" className="min-w-[120px]" showSelectAll={false} />
       </div>
-      <div className="bg-white rounded-xl border-2 border-gray-200 overflow-hidden shadow-sm">
-        {rows.length === 0 ? (
-          <div className="flex flex-col items-center justify-center text-center py-14 px-5">
-            <div className="font-semibold text-[#16274D]">No moments yet</div>
-            <div className="text-[13px] text-[#5d6678] mt-1">Switch on an automatic moment or add a scheduled one.</div>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <div className="min-w-[900px]">
-              <div className="flex bg-[#F8FAFC] border-b border-[#E5E7EB]">
-                <div className="w-[260px] shrink-0 py-3 px-4 text-[12px] font-semibold text-[#16274D]">Moment</div>
-                <div className="flex-1 relative h-[42px] mr-6">
-                  {hours.map(h => <span key={h} className="absolute top-3 text-[12px] font-semibold text-[#16274D] -translate-x-1/2" style={{ left: pct(h * 60) }}>{label(h)}</span>)}
-                </div>
+
+      {view === 'day' && (() => {
+        const rows = rowsFor(date);
+        return (
+          <div className="bg-white rounded-xl border-2 border-gray-200 overflow-hidden shadow-sm">
+            {false ? (
+              <div onClick={() => onAdd({ date, time: '09:00' })} className="flex flex-col items-center justify-center text-center py-14 px-5 cursor-pointer hover:bg-[#F8FAFC]">
+                <div className="font-semibold text-[#16274D]">No moments on this day</div>
+                <div className="text-[13px] text-[#5d6678] mt-1">Click here to add one, or clear the filters.</div>
               </div>
-              <div className="divide-y divide-[#E5E7EB]">
-                {rows.map(r => (
-                  <div key={r.key} onClick={() => onOpen(r.t, r.m)} className={cx('flex items-center hover:bg-[#F8FAFC] transition-colors cursor-pointer', !r.on && 'opacity-50')}>
-                    <div className="w-[260px] shrink-0 py-3 px-4 min-w-0">
-                      <div className="font-medium text-[#19233a] text-[13.5px] truncate">{r.name}{!r.on && <span className="ml-2 text-[11px] text-[#9099ab]">Off</span>}</div>
-                      <div className="text-[12px] text-[#6B7280] truncate">{r.sub}</div>
-                    </div>
-                    <div className="flex-1 relative h-[44px] mr-6">
-                      {quiet.map(([a, b], i) => <div key={'q' + i} className="absolute inset-y-0 bg-[#E2E8F0]/60" style={{ left: pct(a), width: pct(b - a) }} />)}
-                      {hours.map(h => <div key={h} className="absolute inset-y-0 border-l border-[#EEF0F4]" style={{ left: pct(h * 60) }} />)}
-                      {r.bars.map(([a, b], i) => <div key={i} className="absolute top-3 bottom-3 rounded bg-[#4EBEE3]" style={{ left: pct(a), width: `max(3px, ${pct(b - a)})` }} title={`${hhmm(a)} – ${hhmm(b)}`} />)}
-                      {date === today && <div className="absolute inset-y-0 w-0.5 bg-[#EF4444]" style={{ left: pct(nowMin) }} />}
+            ) : (
+              <div className="overflow-x-auto">
+                <div className="min-w-[900px]">
+                  <div className="flex bg-[#F8FAFC] border-b border-[#E5E7EB]">
+                    <div className="w-[260px] shrink-0 py-3 px-4 text-[12px] font-semibold text-[#16274D]">Moment</div>
+                    <div className="flex-1 relative h-[42px] mr-6">
+                      {hours.map(h => <span key={h} className="absolute top-3 text-[12px] font-semibold text-[#16274D] -translate-x-1/2" style={{ left: pct(h * 60) }}>{label(h)}</span>)}
                     </div>
                   </div>
-                ))}
+                  <div className="flex border-b border-[#E5E7EB] bg-white">
+                    <div className="w-[260px] shrink-0 py-2 px-4 text-[12px] font-medium text-[#4EBEE3]">+ Add at an hour</div>
+                    <div className="flex-1 flex mr-6">
+                      {Array.from({ length: 24 }, (_, h) => (
+                        <button key={h} type="button" title={`Add a moment at ${hhmm(h * 60)}`} onClick={() => onAdd({ date, time: hhmm(h * 60) })}
+                          className="flex-1 h-[34px] border-l border-[#EEF0F4] text-[10px] text-[#9CA3AF] hover:bg-[#4EBEE3]/10 hover:text-[#4EBEE3]">+</button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="divide-y divide-[#E5E7EB]">
+                    {rows.length === 0 && <div className="py-10 text-center text-[13px] text-[#5d6678]">No moments on this day. Click an hour above to add one.</div>}
+                    {rows.map(r => (
+                      <div key={r.key} className={cx('flex items-center hover:bg-[#F8FAFC] transition-colors', !r.on && 'opacity-60')}>
+                        <div onClick={() => onOpen(r.t, r.m)} className="w-[260px] shrink-0 py-3 px-4 min-w-0 cursor-pointer">
+                          <div className="font-medium text-[#19233a] text-[13.5px] truncate">{r.name}{!r.on && <span className="ml-2 text-[11px] text-[#9099ab]">Off</span>}</div>
+                          <div className="text-[12px] text-[#6B7280] truncate">{r.sub}</div>
+                        </div>
+                        <div className="flex-1 relative h-[44px] mr-6 cursor-copy" title="Click to add a moment at this time"
+                          onClick={e => { const b = e.currentTarget.getBoundingClientRect(); onAdd({ date, time: snap(((e.clientX - b.left) / b.width) * 1440) }); }}>
+                          {quiet.map(([a, b], i) => <div key={'q' + i} className="absolute inset-y-0 bg-[#E2E8F0]/60 pointer-events-none" style={{ left: pct(a), width: pct(b - a) }} />)}
+                          {hours.map(h => <div key={h} className="absolute inset-y-0 border-l border-[#EEF0F4] pointer-events-none" style={{ left: pct(h * 60) }} />)}
+                          {r.bars.map(([a, b], i) => <div key={i} onClick={e => { e.stopPropagation(); onOpen(r.t, r.m); }} className="absolute top-3 bottom-3 rounded bg-[#4EBEE3] cursor-pointer hover:bg-[#3aa9ce]" style={{ left: pct(a), width: `max(4px, ${pct(b - a)})` }} title={`${hhmm(a)} – ${hhmm(b)} · click to edit`} />)}
+                          {date === today && <div className="absolute inset-y-0 w-0.5 bg-[#EF4444] pointer-events-none" style={{ left: pct(nowMin) }} />}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {view === 'week' && (() => {
+        const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+        const H = 40; // px per hour
+        return (
+          <div className="bg-white rounded-xl border-2 border-gray-200 overflow-hidden shadow-sm">
+            <div className="flex bg-[#F8FAFC] border-b border-[#E5E7EB] pr-[10px]">
+              <div className="w-[56px] shrink-0" />
+              {days.map(d => (
+                <button key={d} type="button" onClick={() => { setDate(d); onView('day'); }} className={cx('flex-1 py-2 text-center text-[12px] font-semibold hover:bg-white', d === today ? 'text-[#4EBEE3]' : 'text-[#16274D]')}>
+                  {DAYS[new Date(d + 'T00:00:00').getDay()]} {new Date(d + 'T00:00:00').getDate()}
+                </button>
+              ))}
+            </div>
+            <div className="max-h-[640px] overflow-y-auto">
+              <div className="flex relative" style={{ height: 24 * H }}>
+                <div className="w-[56px] shrink-0 relative">
+                  {Array.from({ length: 24 }, (_, h) => <span key={h} className="absolute right-2 -translate-y-1/2 text-[11px] text-[#6B7280]" style={{ top: h * H }}>{h ? label(h) : ''}</span>)}
+                </div>
+                {days.map(d => {
+                  const items = timed(d);
+                  return (
+                    <div key={d} className="flex-1 relative border-l border-[#E5E7EB] cursor-copy" title="Click to add a moment at this time"
+                      onClick={e => { const b = e.currentTarget.getBoundingClientRect(); onAdd({ date: d, time: snap(((e.clientY - b.top) / b.height) * 1440) }); }}>
+                      {Array.from({ length: 24 }, (_, h) => <div key={h} className="absolute inset-x-0 border-t border-[#EEF0F4] hover:bg-[#4EBEE3]/10" style={{ top: h * H, height: H }} />)}
+                      {items.flatMap((r, ri) => r.bars.map(([a, b], i) => (
+                        <button key={r.key + i} type="button" title={`${r.name} · ${hhmm(a)} – ${hhmm(b)}`} onClick={e => { e.stopPropagation(); onOpen(r.t, r.m); }}
+                          className={cx('absolute rounded px-1 text-left text-[11px] font-medium text-white bg-[#4EBEE3] hover:bg-[#3aa9ce] overflow-hidden border border-white', !r.on && 'opacity-50')}
+                          style={{ top: (a / 60) * H, height: Math.max(18, ((b - a) / 60) * H), left: `${(ri % 3) * 8}%`, right: 2 }}>
+                          {hhmm(a)} {r.name}
+                        </button>
+                      )))}
+                      {d === today && <div className="absolute inset-x-0 h-0.5 bg-[#EF4444] pointer-events-none" style={{ top: (nowMin / 60) * H }} />}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
-        )}
-      </div>
+        );
+      })()}
+
+      {view === 'month' && (() => {
+        const cells = Array.from({ length: 42 }, (_, i) => addDays(gridStart, i));
+        const month = base.getMonth();
+        return (
+          <div className="bg-white rounded-xl border-2 border-gray-200 overflow-hidden shadow-sm">
+            <div className="grid grid-cols-7 bg-[#F8FAFC] border-b border-[#E5E7EB]">
+              {DAYS.map(d => <div key={d} className="py-2 text-center text-[12px] font-semibold text-[#16274D]">{d}</div>)}
+            </div>
+            <div className="grid grid-cols-7">
+              {cells.map(d => {
+                const dt = new Date(d + 'T00:00:00');
+                const items = timed(d);
+                return (
+                  <div key={d} onClick={() => onAdd({ date: d, time: '09:00' })} title="Click to add a moment on this day"
+                    className={cx('min-h-[112px] border-b border-r border-[#EEF0F4] p-1.5 space-y-1 cursor-copy hover:bg-[#F8FAFC]', dt.getMonth() !== month && 'bg-[#FAFBFC]')}>
+                    <button type="button" onClick={e => { e.stopPropagation(); setDate(d); onView('day'); }}
+                      className={cx('text-[12px] font-semibold w-6 h-6 rounded-full', d === today ? 'bg-[#4EBEE3] text-white' : dt.getMonth() === month ? 'text-[#16274D] hover:bg-gray-100' : 'text-[#9CA3AF]')}>{dt.getDate()}</button>
+                    {items.slice(0, 3).map(r => chip(r, d))}
+                    {items.length > 3 && (
+                      <button type="button" onClick={e => { e.stopPropagation(); setDate(d); onView('day'); }} className="text-[11.5px] font-medium text-[#4EBEE3] hover:underline">+{items.length - 3} more</button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
 
-function SettingsTab({ hospital }: { hospital: string }) {
+const thL = "py-3 px-4 text-left text-[12px] font-semibold text-[#16274D] font-['Poppins',sans-serif]";
+const ROLES: { value: StaffMember['role']; label: string }[] = [{ value: 'doctor', label: 'Doctor' }, { value: 'nurse', label: 'Nurse' }, { value: 'other', label: 'Other' }];
+
+/** Control Panel → Staff: the hospital's doctors and nurses, by the staff ID the hospital system sends, with photos. */
+export function StaffPage() {
+  return <div className="p-6"><StaffTab hospital={currentHospitalId()} /></div>;
+}
+
+/** Staff by the ID the hospital system sends. A card's {doctorImage} / {nurseImage} use the photo here; no photo shows initials. */
+function StaffTab({ hospital }: { hospital: string }) {
   const db = useMomentsDb();
-  const [s, setS] = useState<MomentSettings>(() => settingsFor(db, hospital));
-  const save = () => {
-    if (Number.isNaN(+s.lat) || Math.abs(+s.lat) > 90 || Number.isNaN(+s.lng) || Math.abs(+s.lng) > 180) return toast.error('Enter a valid latitude and longitude.');
-    updateMoments(d => { const i = d.settings.findIndex(x => x.hospital_id === hospital); const v = { ...s, lat: +s.lat, lng: +s.lng }; if (i >= 0) d.settings[i] = v; else d.settings.push(v); });
-    toast.success('Settings saved');
+  const [search, setSearch] = useState('');
+  const [roles, setRoles] = useState<string[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [form, setForm] = useState<StaffMember | null>(null);
+  const all = (db.staff ?? []).filter(m => m.hospital_id === hospital);
+  const q = search.trim().toLowerCase();
+  const rows = all.filter(m => (!roles.length || roles.includes(m.role))
+    && (!q || m.staff_id.toLowerCase().includes(q) || m.name.en.toLowerCase().includes(q) || m.name.ar.includes(search.trim())));
+  const blank = (): StaffMember => ({ id: uid('st'), hospital_id: hospital, staff_id: '', role: 'doctor', name: tri(), photo: '', updated_at: new Date().toISOString() });
+  const save = (m: StaffMember) => {
+    const id = m.staff_id.trim();
+    if (!id) return toast.error('Enter the staff ID the hospital system sends.');
+    if (!m.name.en.trim()) return toast.error('Enter the English name.');
+    if (all.some(x => x.id !== m.id && x.staff_id.toLowerCase() === id.toLowerCase())) return toast.error('This staff ID is already listed.');
+    updateMoments(d => {
+      const next = { ...m, staff_id: id, updated_at: new Date().toISOString() };
+      d.staff = d.staff ?? [];
+      const i = d.staff.findIndex(x => x.id === m.id);
+      if (i >= 0) d.staff[i] = next; else d.staff.push(next);
+    });
+    toast.success('Saved');
+    setForm(null);
+  };
+  const remove = (ids: string[]) => {
+    updateMoments(d => { d.staff = (d.staff ?? []).filter(x => !ids.includes(x.id)); });
+    setSelected([]);
+    toast.success(ids.length > 1 ? `${ids.length} removed` : 'Removed');
   };
   return (
-    <div className="max-w-3xl space-y-4">
-      <Section title="Prayer times (Adhan)">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <Field label="City"><input className={inputCls} value={s.adhan_city} onChange={e => setS({ ...s, adhan_city: e.target.value })} /></Field>
-          <Field label="Latitude"><input className={inputCls} value={s.lat} onChange={e => setS({ ...s, lat: e.target.value as any })} /></Field>
-          <Field label="Longitude"><input className={inputCls} value={s.lng} onChange={e => setS({ ...s, lng: e.target.value as any })} /></Field>
-          <Field label="Method"><Select value={s.adhan_method} onChange={v => setS({ ...s, adhan_method: v })}
-            options={['Umm al-Qura', 'Muslim World League', 'Egyptian', 'ISNA', 'Karachi', 'Dubai'].map(x => ({ value: x, label: x }))} /></Field>
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-[24px] font-semibold text-[#16274D] font-['Poppins',sans-serif]">Staff</h1>
+          <div className="text-[14px] text-[#6B7280]">{all.length} doctors and nurses, with photos shown on the bedside screens</div>
         </div>
-      </Section>
-      <Section title="Screens">
-        <div className="grid grid-cols-3 gap-3">
-          <Field label="Quiet hours from"><input type="time" className={inputCls} value={s.quiet_hours_start} onChange={e => setS({ ...s, quiet_hours_start: e.target.value })} /></Field>
-          <Field label="Quiet hours until"><input type="time" className={inputCls} value={s.quiet_hours_end} onChange={e => setS({ ...s, quiet_hours_end: e.target.value })} /></Field>
-          <Field label="Default minutes shown"><input type="number" min={1} className={inputCls} value={s.default_show_for_min} onChange={e => setS({ ...s, default_show_for_min: Math.max(1, +e.target.value) })} /></Field>
+        <div className="flex gap-2">
+          {selected.length > 0 && (
+            <button onClick={() => remove(selected)} className="flex items-center gap-2 px-5 py-2.5 bg-[#EF4444] hover:bg-[#DC2626] text-white rounded-lg text-[14px] font-medium shadow-sm">
+              <Trash2 size={16} />Delete ({selected.length})
+            </button>
+          )}
+          <Btn variant="primary" onClick={() => setForm(blank())}>+ Add staff</Btn>
         </div>
-        <div className="flex items-center gap-3"><Toggle on={s.signage_allowed} onClick={() => setS({ ...s, signage_allowed: !s.signage_allowed })} /><span className="text-[13.5px] text-[#16274D]">Show moments on signage</span></div>
-      </Section>
-      <div className="flex justify-end"><Btn variant="primary" onClick={save}>Save settings</Btn></div>
+      </div>
+      <div className="flex items-center gap-3 flex-wrap">
+        <div className="relative flex-1 min-w-[200px] max-w-sm">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input value={search} onChange={e => { setSearch(e.target.value); setSelected([]); }} placeholder="Search by name or staff ID..."
+            className="w-full pl-9 pr-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4EBEE3]/50 focus:border-[#4EBEE3] text-[14px]" />
+        </div>
+        <div className="flex-1" />
+        <MultiSelectDropdown options={ROLES.map(r => ({ value: r.value, label: r.label }))} selectedValues={roles} onChange={v => { setRoles(v); setSelected([]); }} placeholder="Role" className="min-w-[140px]" showSelectAll={false} />
+      </div>
+      <div className="bg-white rounded-xl border-2 border-gray-200 overflow-hidden shadow-sm">
+        {rows.length === 0 ? (
+          <div className="flex flex-col items-center justify-center text-center py-14 px-5">
+            <div className="font-semibold text-[#16274D]">{all.length ? 'No staff match your filters' : 'No staff yet'}</div>
+            <div className="text-[13px] text-[#5d6678] mt-1">{all.length ? 'Try adjusting filters, or clear the search.' : 'Add doctors and nurses by the staff ID the hospital system sends.'}</div>
+          </div>
+        ) : (
+          <table className="w-full">
+            <thead className="bg-[#F8FAFC] border-b border-[#E5E7EB]"><tr>
+              <th className="py-3 px-4 w-[50px]"><input type="checkbox" className="w-4 h-4" checked={selected.length === rows.length} onChange={() => setSelected(selected.length === rows.length ? [] : rows.map(r => r.id))} /></th>
+              <th className={cx(thL, 'w-[76px]')}>Photo</th><th className={thL}>Name</th><th className={thL}>Staff ID</th><th className={thL}>Role</th><th className="w-[96px]" />
+            </tr></thead>
+            <tbody className="divide-y divide-[#E5E7EB]">
+              {rows.map(m => (
+                <tr key={m.id} onClick={() => setForm(structuredClone(m))} className="hover:bg-[#F8FAFC] transition-colors cursor-pointer">
+                  <td className="py-3.5 px-4"><input type="checkbox" className="w-4 h-4" checked={selected.includes(m.id)} onClick={e => e.stopPropagation()} onChange={() => setSelected(p => p.includes(m.id) ? p.filter(x => x !== m.id) : [...p, m.id])} /></td>
+                  <td className="py-3.5 px-4">{m.photo
+                    ? <img src={m.photo} alt="" className="w-10 h-10 rounded-full object-cover" />
+                    : <span className="w-10 h-10 rounded-full bg-[#f7f8fb] text-[#16274D] text-[12px] font-semibold inline-flex items-center justify-center">{m.name.en.split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase()}</span>}</td>
+                  <td className="py-3.5 px-4"><div className="font-medium text-[#19233a] text-[13.5px]">{m.name.en}</div><div dir="rtl" className="text-left text-[12.5px] text-[#6B7280]">{m.name.ar}</div></td>
+                  <td className="py-3.5 px-4 font-mono text-[13px]">{m.staff_id}</td>
+                  <td className="py-3.5 px-4 text-[13px]">{ROLES.find(r => r.value === m.role)?.label}</td>
+                  <td className="py-3.5 px-4"><div className="flex items-center justify-center gap-1">
+                    <button title="Delete" onClick={e => { e.stopPropagation(); remove([m.id]); }} className="p-1.5 hover:bg-red-50 rounded-lg"><Trash2 size={14} className="text-red-500" /></button>
+                  </div></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+      {form && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setForm(null)}>
+          <div className="bg-white rounded-xl w-full max-w-lg p-5 space-y-3" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between"><h3 className="text-[16px] font-semibold text-[#16274D]">{all.some(x => x.id === form.id) ? 'Edit staff' : 'Add staff'}</h3>
+              <button title="Close" onClick={() => setForm(null)} className="p-1 text-[#6B7280]"><X size={18} /></button></div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Staff ID"><input className={cx(inputCls, 'font-mono')} placeholder="D1024" value={form.staff_id} onChange={e => setForm({ ...form, staff_id: e.target.value })} /></Field>
+              <Field label="Role"><Select value={form.role} onChange={v => setForm({ ...form, role: v })} options={ROLES} /></Field>
+            </div>
+            <Field label="Name"><TriInput value={form.name} required onChange={v => setForm({ ...form, name: { ...form.name, ...v } as Tri })} /></Field>
+            <Field label="Photo"><ImageField value={form.photo} onChange={v => setForm({ ...form, photo: v })} /></Field>
+            <div className="flex justify-end gap-2 pt-1"><Btn onClick={() => setForm(null)}>Cancel</Btn><Btn variant="primary" onClick={() => save(form)}>Save</Btn></div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -664,7 +923,6 @@ const SITUATIONS = [
 
 function PreviewTab({ hospital }: { hospital: string }) {
   const db = useMomentsDb();
-  const [brand, setBrand] = useBrand();
   const journey = db.cardTypes.find(t => t.layout === 'journey-stepper');
   const now = new Date();
   const [s, setS] = useState<SimState>({
@@ -703,11 +961,6 @@ function PreviewTab({ hospital }: { hospital: string }) {
             <Field label="Day"><Select value={String(s.day)} onChange={v => setS({ ...s, day: +v })} options={DAYS.map((d, i) => ({ value: String(i), label: d }))} /></Field>
           </div>
           <Field label="Ward"><Select value={s.ward} onChange={v => setS({ ...s, ward: v })} options={WARDS.map(w => ({ value: w, label: w }))} /></Field>
-          <div className="flex items-center gap-1.5" aria-label="Brand colour">
-            {['#E21F26', '#4EBEE3', '#0E7C66', '#16274D', '#8A5CF6'].map(c => (
-              <button key={c} type="button" title={`Brand ${c}`} onClick={() => setBrand(c)} className={cx('w-5 h-5 rounded-full ring-offset-1', brand === c ? 'ring-2 ring-[#16274D]' : 'ring-1 ring-black/10')} style={{ background: c }} />
-            ))}
-          </div>
         </Section>
         <Section title="Patient">
           <Field label="Situation"><Chips options={SITUATIONS.map(x => ({ value: x.code, label: x.label }))} value={s.events} onChange={v => setS({ ...s, events: v })} /></Field>
@@ -721,9 +974,9 @@ function PreviewTab({ hospital }: { hospital: string }) {
         </Section>
       </div>
       <div className="space-y-4 min-w-0">
-        <ScreenPreview platform={s.platform} lang={s.lang} brand={brand} ctx={ctx} hospital={hospitalName(hospital)} count={shown.length} index={Math.min(index, shown.length - 1)}
+        <ScreenPreview platform={s.platform} lang={s.lang} brand={momentColor()} ctx={ctx} hospital={hospitalName(hospital)} count={shown.length} index={Math.min(index, shown.length - 1)}
           onCard={s.platform === 'signage' ? undefined : ok}
-          card={cur ? <MomentCard type={cur.type} moment={cur.moment} lang={s.lang} platform={s.platform} brand={brand} ctx={ctx} /> : null} />
+          card={cur ? <MomentCard type={cur.type} moment={cur.moment} lang={s.lang} platform={s.platform} brand={momentColor(cur.moment?.color)} ctx={ctx} /> : null} />
         <div className="bg-white rounded-xl border-2 border-gray-200 overflow-hidden shadow-sm">
           <table className="w-full">
             <thead className="bg-[#F8FAFC] border-b border-[#E5E7EB]">

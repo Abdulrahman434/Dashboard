@@ -6,14 +6,39 @@ export type Lang = 'en' | 'ar' | 'ur';
 export type Tri = { en: string; ar: string; ur: string };
 export type Platform = 'bedside' | 'tv' | 'signage';
 export type Category = 'automatic' | 'scheduled';
-export type Layout = 'image-left-gradient' | 'image-full-dark' | 'people' | 'countdown' | 'journey-stepper';
+export type Layout = 'image-left-gradient' | 'image-full-dark' | 'people' | 'countdown' | 'journey-stepper' | 'designed';
+
+/** One piece of a designed card, placed in % of the 675 × 380 card. */
+export interface DesignBox {
+  key: 'title' | 'subtitle' | 'badge' | 'action';
+  show: boolean;
+  x: number; y: number; w: number;      // % of the card
+  size: number;                        // text size in px at card size
+  align: 'start' | 'center' | 'end';
+  color: string;                       // hex, or 'brand'
+}
+/** A layout drawn in the designer: a background plus the pieces wherever they were dragged. */
+export interface CardDesign {
+  background: 'image' | 'video' | 'color';
+  color: string;                       // background colour (hex or 'brand') when background is 'color'
+  shade: number;                       // 0–0.9 darkening over an image or video, so text stays readable
+  boxes: DesignBox[];
+}
 export type Source = 'manual-schedule' | 'recurrence' | 'adhan-api' | 'his' | 'external-feed';
 export type Priority = 'high' | 'normal' | 'low';
 /** Fields a hospital may change on a moment of this card type. */
 export type Editable = 'active' | 'priority' | 'wards' | 'platforms' | 'title' | 'subtitle' | 'image' | 'cta' | 'schedule';
-export type Badge = 'none' | 'event-date' | 'today' | 'prayer' | 'time';
+export type Badge = 'none' | 'event-date' | 'today' | 'prayer' | 'time' | 'name';
 
-export interface Cta { type: 'none' | 'screen' | 'url'; target: string; label: Tri }
+/**
+ * One action per card, off unless switched on.
+ * screen  = System: open a CareInn screen (SERVICES key).
+ * service = an app (APK package), web link, PDF or image.
+ * stream  = live UDP, live URL or an uploaded video.
+ */
+export type CtaType = 'none' | 'screen' | 'service' | 'stream';
+export type CtaKind = 'apk' | 'url' | 'pdf' | 'image' | 'udp' | 'live' | 'video';
+export interface Cta { type: CtaType; kind?: CtaKind; target: string; label: Tri }
 
 export interface HisTrigger {
   his_event: string;
@@ -22,6 +47,20 @@ export interface HisTrigger {
   period: { mode: 'until_event' | 'duration' | 'once'; value: string };
   cancel_on: string[];
   conditions: { patientClass: string[] };
+  /** event = show right away when the event arrives; time = check once a day at `at`. */
+  start?: 'event' | 'time';
+  /** Fixed time: shown from `at` until `end` (HH:MM). On an event: shown for period.value (HH:MM). */
+  at?: string;
+  end?: string;
+  /** Fixed time only: how it repeats. weekly uses `days` (0=Sun); date and once use `date` (YYYY-MM-DD). */
+  repeat?: 'daily' | 'weekly' | 'date' | 'once';
+  days?: number[];
+  date?: string;
+  date_end?: string;
+  /** Hide the card again on one of cancel_on, and only if this condition holds (empty = always). */
+  cancel_condition?: string;
+  /** Optional rule, e.g. "{dischargeInDays} = 1 & {gender} = F". Kept with the card type; checked on the screen. */
+  condition?: string;
 }
 
 export interface Timing {
@@ -29,19 +68,53 @@ export interface Timing {
   days_of_week: number[];  // 0–6, Sunday = 0
   show_before_min: number;
   show_for_min: number;
-  max_per_day: number;
 }
 
 export interface Definition {
   trigger?: HisTrigger;                       // source "his"
   timing?: Timing;                            // scheduled / recurrence default timing
   prayer?: { prayers: string[]; show_before_min: number; show_for_min: number }; // source "adhan-api"
-  steps?: { key: string; label: Tri }[];      // layout "journey-stepper"
-  defaults: { title: Tri; subtitle: Tri; image: string; badge: Badge; cta: Cta };
+  /** Journey steps: each moves on by a HIS event or an API call (GET url), with an optional condition. */
+  steps?: { key: string; label: Tri; event?: string; url?: string; condition?: string }[];
+  defaults: { title: Tri; subtitle: Tri; image: string; badge: Badge; cta: Cta; video?: string };
+  /**
+   * People card: up to two people, in the order shown. Name, role and image use values, e.g. {nurseName}, {doctorImage}.
+   * A person whose name comes back empty is left out; with nobody left the card doesn't show.
+   */
+  people?: PersonSlot[];
+}
+export interface PersonSlot { name: Tri; role: Tri; image: string }
+
+/** A card layout: the look, where the data comes from, and what hospitals may change. Cards are made from layouts. */
+/** A card layout is only the design: where the image, title, subtitle, badge, people and action sit. */
+export interface CardLayout {
+  id: string;
+  name: string;
+  layout: Layout;
+  /** Hospitals may build their own recurring moments on this layout (Moments → Schedule moments → Add). */
+  hospital_use?: boolean;
+  /** Only for layout 'designed'. */
+  design?: CardDesign;
+  /** Screens the layout may show on, and what hospitals may change; cards made from it follow these. */
+  platforms_allowed?: Platform[];
+  hospital_editable?: Editable[];
+  /** Older layouts carried a source; it now lives on each card. */
+  source?: Source;
+  /** Built in (prayer): shown, never edited. */
+  standard?: boolean;
+  updated_at: string;
 }
 
 export interface CardType {
   id: string;
+  /** The card layout this card was made from. */
+  layout_id?: string;
+  /** For an External API card: the API it reads. */
+  feed_id?: string;
+  /** A hospital's own recurring card, built on a layout open to hospitals. Only that hospital sees it. */
+  hospital_id?: string;
+  /** Copied from its layout when the layout is 'designed'. */
+  design?: CardDesign;
   key: string;
   name: Tri;
   category: Category;
@@ -85,6 +158,10 @@ export interface ExternalFeed {
 
 export interface Moment {
   id: string;
+  /** Video for a designed card with a video background. */
+  video_url?: string | null;
+  /** Card colour: 'brand' (default, the hospital's primary colour), 'accent' (its secondary colour) or a hex colour. */
+  color?: string;
   hospital_id: string;
   card_type_id: string;
   active: boolean;
@@ -102,7 +179,6 @@ export interface Moment {
   end_date?: string | null;
   show_before_min?: number;
   show_for_min?: number;
-  max_per_day?: number;
   created_by: string;
   updated_at: string;
 }
@@ -117,18 +193,36 @@ export interface MomentSettings {
   quiet_hours_end: string;
   default_show_for_min: number;
   signage_allowed: boolean;
+  /** ROL-3 codes that mean "nurse" in this hospital's messages (O-Sense CareConnect uses RN, NUR, NURSE). */
+  nurse_role_codes?: string[];
+  /** Card colour on screens: the hospital's brand identity colour, or a custom one. */
+  card_color_mode?: 'brand' | 'custom';
+  card_color?: string;
+}
+
+/** A hospital's staff, by the ID the hospital system sends (PV1-7.1 doctor, ROL-4.1 nurse). Photos fill {doctorImage} / {nurseImage}. */
+export interface StaffMember {
+  id: string;
+  hospital_id: string;
+  staff_id: string;
+  role: 'doctor' | 'nurse' | 'other';
+  name: Tri;
+  photo: string;
+  updated_at: string;
 }
 
 export interface MomentsDb {
+  layouts: CardLayout[];
   cardTypes: CardType[];
   integrations: HospitalIntegration[];
   feeds: ExternalFeed[];
   moments: Moment[];
   settings: MomentSettings[];
+  staff: StaffMember[];
 }
 
 /** Live data a screen fills in at display time (never stored in the CMS). */
-export interface Person { name: Tri; role: Tri; photo: string }
+export interface Person { name: Tri; role: Tri; photo: string; id?: string }
 export interface LiveContext {
   patientName: Tri;
   room: string;

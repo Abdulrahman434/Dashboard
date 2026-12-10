@@ -1,3 +1,4 @@
+import { PACKAGE_PREFIX, localPackages } from './packages';
 /**
  * Publishes each hospital's moments to its screens: one row per site in the Supabase
  * "moments_published" table (docs/supabase-poc.sql), read by the bedside app.
@@ -7,6 +8,8 @@
  * Only what a screen may show goes out: published card types the hospital has available,
  * and that hospital's moments and settings. Bundled images become absolute URLs.
  */
+import { normalizeCta } from './catalog';
+import type { Cta } from './types';
 import { useSyncExternalStore } from 'react';
 import type { MomentsDb } from './types';
 
@@ -29,20 +32,37 @@ const abs = (src: string | null | undefined) => {
   const url = /^(https?:|data:)/.test(src) ? src : new URL(src, location.origin).href;
   return isLocal(url) ? null : url;
 };
+const fixCta = (raw?: Cta | null): Cta | null | undefined => {
+  if (!raw) return raw;
+  const c = normalizeCta(raw);
+  // Files and links must be public; apps, UDP and screens pass as they are.
+  if (c.target.startsWith(PACKAGE_PREFIX) || c.target.startsWith('service:')) return c; // a hospital service, opened by its package_id
+  if (c.kind === 'url' || c.kind === 'pdf' || c.kind === 'image' || c.kind === 'video') {
+    const u = abs(c.target);
+    return u ? { ...c, target: u } : { type: 'none', target: '', label: c.label };
+  }
+  return c;
+};
+
+/** Services in the production portal's package shape; links must be public. */
+const packagesForScreens = () => localPackages().map(p => ({ ...p, url: p.url ? abs(p.url) ?? null : null }));
 
 export function payloadFor(db: MomentsDb, site: string) {
-  const available = new Set(db.integrations.filter(i => i.hospital_id === site && i.available).map(i => i.card_type_id));
   const cardTypes = db.cardTypes
-    .filter(t => t.status === 'published' && available.has(t.id))
-    .map(t => ({ ...t, definition: { ...t.definition, defaults: { ...t.definition.defaults, image: abs(t.definition.defaults.image) ?? '' } } }));
+    .filter(t => t.status === 'published' && (!t.hospital_id || t.hospital_id === site))
+    .map(t => ({ ...t, definition: { ...t.definition, defaults: { ...t.definition.defaults, image: abs(t.definition.defaults.image) ?? '', video: abs(t.definition.defaults.video) ?? '', cta: fixCta(t.definition.defaults.cta)! } } }));
   const ids = new Set(cardTypes.map(t => t.id));
   return {
     version: 1,
     site,
     published_at: new Date().toISOString(),
     settings: db.settings.find(s => s.hospital_id === site) ?? null,
+    // Photos by staff ID; a photo that only works on this computer is dropped (initials show instead).
+    staff: (db.staff ?? []).filter(m => m.hospital_id === site).map(m => ({ staff_id: m.staff_id, role: m.role, name: m.name, photo: abs(m.photo) ?? '' })),
+    // Saved hospital services an action can point to (service:<id>). The terminal matches them to its own app list by name.
+    packages: packagesForScreens(),
     cardTypes,
-    moments: db.moments.filter(m => m.hospital_id === site && ids.has(m.card_type_id)).map(m => ({ ...m, image_url: abs(m.image_url) })),
+    moments: db.moments.filter(m => m.hospital_id === site && ids.has(m.card_type_id)).map(m => ({ ...m, image_url: abs(m.image_url), video_url: abs(m.video_url ?? undefined) ?? null, cta: fixCta(m.cta) })),
   };
 }
 

@@ -64,12 +64,13 @@ export default function DocsPage() {
                 ['Central', 'Device Inventory', 'All terminals, registration, organization assignment.'],
                 ['Central', 'Asset Manager', 'Global apps, APKs, PDFs and web links, and the categories each is active in.'],
                 ['Central', 'Channels, Templates & Themes, Third-Party Services', 'Global catalogs that organizations are assigned from.'],
-                ['Central', 'Moments Creator', 'Card types for the bedside screensaver (layout, source, timing, default text and image) and which hospitals can use each.'],
+                ['Central', 'Moments Creator', 'Three sections: Card layouts (the design, started from a template or a blank design: a background image, video or colour with the title, subtitle, badge and action button dragged into place, saved as positions, not code, and previewed as a card and on the screen; plus the screens allowed, what hospitals may change, and whether hospitals may build their own recurring moments on it), Card list (a new card starts by choosing a card layout or making one, then sets its English and Arabic name, source: HIS event, External API, Recurring or One-time, text, timing, conditions and journey steps; Prayer is standard) and External APIs (GET endpoint and field mapping). Published cards are available to every hospital.'],
                 ['Central', 'Store Manager / CareInn Installer', 'Software versions and deployments to devices.'],
                 ['Central', 'On-Premise Services, Control Panel', 'Servers, global configuration defaults and portal controls.'],
                 ['Central', 'Logs Manager, Web Visitors', 'Audit trail of every administrative action, and visits to the web portal.'],
                 ['Organization', 'Workspace sections', 'Subscription, devices, groups, content assignments, configuration overrides, patient display settings and users for one hospital.'],
-                ['Hospital dashboard', 'Moments', 'Switch moments on or off, schedule your own, see the day on the Timeline; saving updates the terminals right away.'],
+                ['Hospital dashboard', 'Control Panel → Staff', 'Doctors and nurses by the staff ID the hospital system sends, with photos; the bedside screens show these photos on care-team cards.'],
+                ['Hospital dashboard', 'Moments', 'Switch moments on or off, schedule your own (including recurring moments on layouts CareInn opened to hospitals), plan them in Schedule moments as a list or by day, week or month, filtered by card, screen and status; click any hour to add a one-hour moment there, or a moment to edit it, and choose each moment’s colour (brand by default, accent, others or custom); actions can open the hospital’s saved services; saving updates the terminals right away.'],
               ]} />
             </Card></div>
 
@@ -121,7 +122,7 @@ export default function DocsPage() {
                 ['Configuration & sync', <StatusBadge tone="amber">Demo / localStorage</StatusBadge>, 'Config resolution service and device acknowledgments for sync states.'],
                 ['Servers / on-premise services', <StatusBadge tone="amber">Demo / localStorage</StatusBadge>, 'Health checks run from the backend.'],
                 ['Users & roles', <StatusBadge tone="amber">Demo / localStorage</StatusBadge>, 'Identity provider, invitations and server-side permission checks.'],
-                ['Moments (published to terminals)', <StatusBadge tone="green">Supabase</StatusBadge>, 'Card types and hospital edits are still in localStorage; move them to the backend.'],
+                ['Moments (published to terminals)', <StatusBadge tone="green">Supabase</StatusBadge>, 'Card layouts, cards, APIs, hospital edits and Staff photos are still in localStorage; move them to the backend. Hospital-system values follow the O-Sense CareInn payload (docs/osense-hl7-analysis.md).'],
                 ['Audit log', <StatusBadge tone="amber">Demo / localStorage</StatusBadge>, 'Append-only audit storage written by the backend.'],
               ]} />
             </Card></div>

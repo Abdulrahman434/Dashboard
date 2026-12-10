@@ -40,9 +40,23 @@ These rules are strict. Apply them to every section of the dashboard and the adm
 ## 7. Bilingual
 - Names are entered as English + Arabic (RTL input) wherever content is shown on devices.
 
+## 8. Optional parts behind a checkbox
+- The **checkbox itself** has a clear grey border while off (`BoxCheck` in `src/moments/fields.tsx`: 2px `border-gray-400`, filled cyan when ticked). Don't outline the whole block while it's off.
+- Once ticked, the options it reveals sit in an outlined box (`rounded-lg border-2 border-[#4EBEE3]/40 p-3`).
+- Inside, pick values from dropdown lists, not rows of chip buttons; add another item with a **+ Add** button.
+
+## 9. Colours on hospital screens and previews
+- Anything a hospital previews or publishes to its screens (cards, buttons, panels) takes its colour from the **hospital**: its brand identity (Identity settings primary colour) or a custom colour the hospital set. Never a hard-coded or sample colour.
+- The bedside uses the hospital theme (`theme.primary`), or the custom colour when one is published.
+- The **admin portal keeps its own sample colour swatches** for previews; this rule is for the hospital dashboard and the terminals.
+
+## 10. Long forms
+- Each section of a long editor collapses and expands from its title (chevron), open by default.
+
 ## Checklist before finishing a UI change
 - [ ] Matches an existing dashboard screen's layout and behavior
 - [ ] No side drawer; inline or centered popup only
 - [ ] Only the requested columns; no notes/banners
 - [ ] Icon fields use the shared picker
+- [ ] Checkboxes have a clear grey border; ticked blocks are outlined; colours come from the hospital
 - [ ] Checked in the browser

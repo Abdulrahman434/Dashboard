@@ -9,14 +9,19 @@ import room from './img/patient-room.png';
 import lunch from './img/lunch.webp';
 import { tri } from './catalog';
 import { schedulePublish } from './publish';
-import type { CardType, HospitalIntegration, Moment, MomentSettings, MomentsDb } from './types';
+import type { CardLayout, CardType, HospitalIntegration, Moment, MomentSettings, MomentsDb } from './types';
+
+const LAYOUT_NAMES: Record<string, string> = { 'image-full-dark': 'Full image', 'image-left-gradient': 'Image left', people: 'People', countdown: 'Countdown', 'journey-stepper': 'Journey' };
+const SOURCE_NAMES: Record<string, string> = { his: 'HIS', 'external-feed': 'API', recurrence: 'Recurring', 'manual-schedule': 'One-time' };
 
 const KEYS = {
+  layouts: 'careinn_card_layouts',
   cardTypes: 'careinn_card_types',
   integrations: 'careinn_hospital_integrations',
   feeds: 'careinn_external_feeds',
   moments: 'careinn_moments',
   settings: 'careinn_moment_settings',
+  staff: 'careinn_moment_staff',
 } as const;
 
 export const uid = (p: string) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -33,7 +38,7 @@ const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 
 function seed(): MomentsDb {
   const t = '2026-11-01T08:00:00.000Z';
-  const myStay = { type: 'screen' as const, target: 'my-stay', label: tri('My stay', 'إقامتي', 'میرا قیام') };
+  const myStay = { type: 'screen' as const, target: 'careme', label: tri('CareMe', 'كير مي', 'کیئر می') };
   const none = { type: 'none' as const, target: '', label: tri() };
   const cardTypes: CardType[] = [
     {
@@ -47,6 +52,10 @@ function seed(): MomentsDb {
           subtitle: tri('With you step by step on your way to recovery', 'يرافقانك خطوة بخطوة في رحلة تعافيك', 'صحت یابی کے سفر میں قدم بہ قدم آپ کے ساتھ'),
           image: '', badge: 'none', cta: myStay,
         },
+        people: [
+          { name: tri('{nurseName}', '{nurseName}', ''), role: tri('Your nurse', 'ممرضتك', ''), image: '{nurseImage}' },
+          { name: tri('{doctorName}', '{doctorName}', ''), role: tri('Your doctor', 'طبيبك', ''), image: '{doctorImage}' },
+        ],
       },
     },
     {
@@ -54,7 +63,7 @@ function seed(): MomentsDb {
       layout: 'image-full-dark', source: 'his', status: 'published', version: 3, created_at: t, updated_at: t,
       platforms_allowed: ['bedside', 'tv'], hospital_editable: ['active', 'priority', 'wards', 'platforms', 'title', 'subtitle', 'image', 'cta'],
       definition: {
-        trigger: { his_event: 'A16', delay: '0m', period: { mode: 'until_event', value: 'A03' }, cancel_on: ['A13'], conditions: { patientClass: ['IP'] } },
+        trigger: { his_event: 'A16', delay: '0m', period: { mode: 'duration', value: '24:00' }, cancel_on: ['A13', 'A03'], conditions: { patientClass: ['IP'] } },
         defaults: {
           title: tri('Your discharge is tomorrow', 'موعد خروجك غدًا بإذن الله', 'آپ کا ڈسچارج کل ہے'),
           subtitle: tri('Before you leave: your medicines, nurse instructions and follow-up', 'قبل خروجك: أدويتك، وتعليمات الممرضة، وموعد المتابعة', 'جانے سے پہلے: دوائیں، نرس کی ہدایات اور فالو اپ'),
@@ -64,14 +73,14 @@ function seed(): MomentsDb {
     },
     {
       id: 'ct-prayer', key: 'prayer', name: tri('Prayer time', 'وقت الصلاة', 'نماز کا وقت'), category: 'automatic', slot: 'moment',
-      layout: 'image-full-dark', source: 'adhan-api', status: 'published', version: 2, created_at: t, updated_at: t,
-      platforms_allowed: ['bedside', 'tv', 'signage'], hospital_editable: ['active', 'priority', 'wards', 'platforms', 'title', 'subtitle', 'image', 'cta'],
+      layout: 'image-full-dark', source: 'adhan-api', status: 'published', version: 3, created_at: t, updated_at: t,
+      platforms_allowed: ['bedside', 'tv', 'signage'], hospital_editable: ['active', 'platforms', 'image'],
       definition: {
-        prayer: { prayers: ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'], show_before_min: 15, show_for_min: 10 },
+        prayer: { prayers: ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'], show_before_min: 10, show_for_min: 10 },
         defaults: {
           title: tri('{prayer} prayer in {minutes} min', 'صلاة {prayer} بعد {minutes} دقيقة', '{prayer} کی نماز {minutes} منٹ میں'),
           subtitle: tri('Pray as you are able', 'صلِّ على قدر استطاعتك', 'اپنی استطاعت کے مطابق نماز ادا کریں'),
-          image: room, badge: 'prayer', cta: { type: 'screen', target: 'prayer-times', label: tri('Prayer times', 'مواقيت الصلاة', 'نماز کے اوقات') },
+          image: room, badge: 'prayer', cta: none,
         },
       },
     },
@@ -98,11 +107,11 @@ function seed(): MomentsDb {
       layout: 'image-full-dark', source: 'recurrence', status: 'published', version: 2, created_at: t, updated_at: t,
       platforms_allowed: ['bedside', 'tv'], hospital_editable: ['active', 'priority', 'wards', 'platforms', 'title', 'subtitle', 'image', 'cta', 'schedule'],
       definition: {
-        timing: { time: '12:30', days_of_week: ALL_DAYS, show_before_min: 10, show_for_min: 20, max_per_day: 1 },
+        timing: { time: '12:30', days_of_week: ALL_DAYS, show_before_min: 10, show_for_min: 20 },
         defaults: {
           title: tri('Your meal is on its way', 'وجبتك في الطريق إليك', 'آپ کا کھانا آ رہا ہے'),
           subtitle: tri('Lunch will be served in your room shortly', 'سيُقدَّم الغداء في غرفتك بعد قليل', 'دوپہر کا کھانا جلد آپ کے کمرے میں پیش کیا جائے گا'),
-          image: lunch, badge: 'time', cta: { type: 'screen', target: 'food', label: tri('Food menu', 'قائمة الطعام', 'کھانے کا مینو') },
+          image: lunch, badge: 'time', cta: { type: 'screen', target: 'meal-ordering', label: tri('Food menu', 'قائمة الطعام', 'کھانے کا مینو') },
         },
       },
     },
@@ -111,7 +120,7 @@ function seed(): MomentsDb {
       layout: 'image-full-dark', source: 'manual-schedule', status: 'published', version: 1, created_at: t, updated_at: t,
       platforms_allowed: ['bedside', 'tv', 'signage'], hospital_editable: ['active', 'priority', 'wards', 'platforms', 'title', 'subtitle', 'image', 'cta', 'schedule'],
       definition: {
-        timing: { time: '10:00', days_of_week: ALL_DAYS, show_before_min: 0, show_for_min: 60, max_per_day: 2 },
+        timing: { time: '10:00', days_of_week: ALL_DAYS, show_before_min: 0, show_for_min: 60 },
         defaults: { title: tri('Announcement', 'إعلان', 'اعلان'), subtitle: tri(), image: '', badge: 'today', cta: none },
       },
     },
@@ -139,12 +148,12 @@ function seed(): MomentsDb {
     mo('m-care-team', 'ct-care-team'),
     mo('m-discharge', 'ct-discharge', { priority: 'high' }),
     mo('m-prayer', 'ct-prayer', { platforms: ['bedside', 'tv', 'signage'] }),
-    mo('m-lunch', 'ct-meal', { time: '12:30', days_of_week: ALL_DAYS, start_date: null, end_date: null, show_before_min: 10, show_for_min: 20, max_per_day: 1 }),
+    mo('m-lunch', 'ct-meal', { time: '12:30', days_of_week: ALL_DAYS, start_date: null, end_date: null, show_before_min: 10, show_for_min: 20 }),
     mo('m-visiting', 'ct-announcement', {
       title: tri('Visiting hours', 'مواعيد الزيارة', 'ملاقات کے اوقات'),
       subtitle: tri('Daily from 4 pm to 9 pm, two visitors at a time', 'يوميًا من ٤ مساءً حتى ٩ مساءً، زائران في كل مرة', 'روزانہ شام 4 سے 9 بجے تک، ایک وقت میں دو ملاقاتی'),
       image_url: corridor, cta: { type: 'screen', target: 'visitor-info', label: tri('Visitor info', 'معلومات الزوار', 'ملاقاتیوں کی معلومات') },
-      time: '15:30', days_of_week: ALL_DAYS, start_date: null, end_date: null, show_before_min: 0, show_for_min: 90, max_per_day: 1,
+      time: '15:30', days_of_week: ALL_DAYS, start_date: null, end_date: null, show_before_min: 0, show_for_min: 90,
     }),
   ];
   const settings: MomentSettings[] = [{
@@ -156,7 +165,7 @@ function seed(): MomentsDb {
     endpoint_url: '', webhook_secret_set: false, field_mapping: { title: 'name', start_at: 'startDate', image_url: 'cover' },
     active: false, last_sync_at: null, last_error: null,
   }];
-  return { cardTypes, integrations, feeds, moments, settings };
+  return { layouts: layoutsFrom(cardTypes), cardTypes, integrations, feeds, moments, settings, staff: [] };
 }
 
 function load(): MomentsDb {
@@ -168,9 +177,32 @@ function load(): MomentsDb {
       (out as any)[k] = Array.isArray(raw) ? raw : fresh[k];
     } catch { (out as any)[k] = fresh[k]; }
   });
+  // "Show until an event" and "Shown once" are gone: the event becomes a cancel event, and every card shows for a duration.
+  for (const c of out.cardTypes) {
+    const tr = c.definition.trigger;
+    if (!tr) continue;
+    if (tr.period.mode === 'until_event') { if (tr.period.value && !tr.cancel_on.includes(tr.period.value)) tr.cancel_on.push(tr.period.value); tr.period = { mode: 'duration', value: '24:00' }; }
+    else if (tr.period.mode === 'once') tr.period = { mode: 'duration', value: '00:10' };
+  }
+  // Hospitals may always change the image, on every layout and card.
+  for (const x of [...out.layouts, ...out.cardTypes]) if (!x.hospital_editable.includes('image')) x.hospital_editable.push('image');
+  // Every card belongs to a card layout; older cards get one made from their look and source.
+  for (const c of out.cardTypes) {
+    if (c.layout_id && out.layouts.some(l => l.id === c.layout_id)) continue;
+    let l = out.layouts.find(x => x.layout === c.layout && x.source === c.source);
+    if (!l) { l = layoutsFrom([c])[0]; out.layouts.push(l); }
+    c.layout_id = l.id;
+  }
+  // Layouts keep the screens and hospital rules; fill them where an older save left them out.
+  for (const l of out.layouts) {
+    if (!l.platforms_allowed?.length) l.platforms_allowed = out.cardTypes.find(c => c.layout_id === l.id)?.platforms_allowed ?? ['bedside', 'tv'];
+    if (!l.hospital_editable) l.hospital_editable = out.cardTypes.find(c => c.layout_id === l.id)?.hospital_editable ?? ['active', 'platforms', 'title', 'subtitle', 'image', 'cta', 'schedule'];
+  }
   // Seed card types redesigned after release (prayer and meal now use the full-image card), if never edited.
   out.cardTypes = out.cardTypes.map(t => {
     const f = fresh.cardTypes.find(x => x.id === t.id);
+    // The prayer card is standard: always the built-in version.
+    if (f && t.source === 'adhan-api') return { ...f, layout_id: t.layout_id };
     return f && t.updated_at === f.updated_at && t.version < f.version ? f : t;
   });
   return out;
@@ -228,8 +260,21 @@ export const integrationFor = (d: MomentsDb, hospitalId: string, cardTypeId: str
   d.integrations.find(i => i.hospital_id === hospitalId && i.card_type_id === cardTypeId);
 
 /** Card types this hospital can use: published and mapped as available. */
+/** Published cards from CareInn, plus this hospital's own recurring cards. */
 export const availableTypes = (d: MomentsDb, hospitalId: string) =>
-  d.cardTypes.filter(t => t.status === 'published' && integrationFor(d, hospitalId, t.id)?.available);
+  d.cardTypes.filter(t => t.status === 'published' && (!t.hospital_id || t.hospital_id === hospitalId));
+
+/** One card layout per look + source found in the given cards. */
+export function layoutsFrom(cards: CardType[]): CardLayout[] {
+  const out: CardLayout[] = [];
+  for (const c of cards) {
+    if (out.some(l => l.layout === c.layout && l.source === c.source)) continue;
+    const name = c.source === 'adhan-api' ? 'Prayer' : `${LAYOUT_NAMES[c.layout] ?? c.layout} · ${SOURCE_NAMES[c.source] ?? c.source}`;
+    out.push({ id: `cl-${c.layout}-${c.source}`, name, layout: c.layout, source: c.source, platforms_allowed: [...c.platforms_allowed],
+      hospital_editable: [...c.hospital_editable], standard: c.source === 'adhan-api' || undefined, updated_at: new Date().toISOString() });
+  }
+  return out;
+}
 
 /** A new moment with the card type's defaults (nothing overridden). */
 export function newMoment(t: CardType, hospitalId: string): Moment {
@@ -239,7 +284,7 @@ export function newMoment(t: CardType, hospitalId: string): Moment {
     platforms: [...t.platforms_allowed], wards: [], title: {}, subtitle: {}, image_url: null, cta: null,
     ...(t.category === 'scheduled' ? {
       time: tm?.time ?? '09:00', days_of_week: tm?.days_of_week ?? ALL_DAYS, start_date: null, end_date: null,
-      show_before_min: tm?.show_before_min ?? 0, show_for_min: tm?.show_for_min ?? 20, max_per_day: tm?.max_per_day ?? 1,
+      show_before_min: tm?.show_before_min ?? 0, show_for_min: tm?.show_for_min ?? 20,
     } : {}),
     created_by: currentUser(), updated_at: now(),
   };
