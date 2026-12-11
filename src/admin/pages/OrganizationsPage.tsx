@@ -4,6 +4,7 @@ import { useLiveDb } from '../lib/deviceLink';
  * organization workspace. Sites are never deleted: they can only be hidden,
  * which keeps every license, device and setting. TODO(backend): POST /organizations.
  */
+import { CITIES } from '../store/cities';
 import { useState } from 'react';
 import { Building2, Plus, Eye, EyeOff, LayoutList, LayoutGrid } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
@@ -97,7 +98,7 @@ export default function OrganizationsPage() {
   const fields: FormField<NewOrg>[] = [
     { name: 'name', label: 'Name (English)', required: true },
     { name: 'nameAr', label: 'Name (Arabic)', required: true, dir: 'rtl' },
-    { name: 'city', label: 'City', required: true },
+    { name: 'city', label: 'City', kind: 'select', required: true, options: CITIES.map(c => ({ value: c.name, label: `${c.name} · ${c.country}` })) },
     { name: 'status', label: 'Status', kind: 'select', required: true,
       options: [{ value: 'active', label: 'Active' }, { value: 'trial', label: 'Trial' }, { value: 'suspended', label: 'Suspended' }] },
   ];

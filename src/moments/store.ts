@@ -7,7 +7,7 @@ import { useSyncExternalStore } from 'react';
 import corridor from '../assets/login-corridor.jpg';
 import room from './img/patient-room.png';
 import lunch from './img/lunch.webp';
-import { tri } from './catalog';
+import { ALADHAN_API, tri } from './catalog';
 import { schedulePublish } from './publish';
 import type { CardLayout, CardType, HospitalIntegration, Moment, MomentSettings, MomentsDb } from './types';
 
@@ -22,10 +22,37 @@ const KEYS = {
   moments: 'careinn_moments',
   settings: 'careinn_moment_settings',
   staff: 'careinn_moment_staff',
+  apis: 'careinn_data_apis',
 } as const;
 
 export const uid = (p: string) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const now = () => new Date().toISOString();
+
+export const PRAYER_GROUP = 'Prayer times';
+const PRAYER_LAYOUT_ID = 'cl-image-full-dark-adhan-api';
+const PRAYER_CARDS: [string, string, string, string][] = [
+  ['fajr', 'Fajr', 'الفجر', 'فجر'], ['dhuhr', 'Dhuhr', 'الظهر', 'ظہر'], ['asr', 'Asr', 'العصر', 'عصر'],
+  ['maghrib', 'Maghrib', 'المغرب', 'مغرب'], ['isha', 'Isha', 'العشاء', 'عشاء'],
+];
+/** The five prayer cards, one per prayer, in the "Prayer times" group. Each reads its time from the Aladhan API. */
+export function prayerCards(base: CardType | undefined, layoutId: string | undefined): CardType[] {
+  const t = now();
+  return PRAYER_CARDS.map(([key, en, ar, ur]) => ({
+    id: `ct-prayer-${key}`, key: `prayer-${key}`, name: tri(`${en} prayer`, `صلاة ${ar}`, `${ur} کی نماز`),
+    group: PRAYER_GROUP, layout_id: layoutId, category: 'automatic', slot: 'moment', layout: base?.layout ?? 'image-full-dark', source: 'third-party',
+    status: 'published', version: 1, created_at: t, updated_at: t,
+    platforms_allowed: base?.platforms_allowed ?? ['bedside', 'tv', 'signage'], hospital_editable: base?.hospital_editable ?? ['active', 'platforms', 'image'],
+    definition: {
+      api: { api_id: ALADHAN_API.id, time_var: `data.timings.${en}`, offset_min: -10, show_for_min: 20 },
+      defaults: {
+        title: tri(`${en} prayer {countdown}`, `صلاة ${ar} {countdown}`, `${ur} کی نماز {countdown}`),
+        subtitle: base?.definition.defaults.subtitle ?? tri('Pray as you are able', 'صلِّ على قدر استطاعتك', 'اپنی استطاعت کے مطابق نماز ادا کریں'),
+        image: base?.definition.defaults.image ?? '', images: base?.definition.defaults.images, badge: 'time',
+        cta: base?.definition.defaults.cta ?? { type: 'none', target: '', label: tri() },
+      },
+    },
+  }));
+}
 
 /** The hospital this dashboard belongs to (the demo dashboard is CareInn Demo). */
 export const currentHospitalId = () => localStorage.getItem('careinn-hospital-id') || 'org-demo';
@@ -68,19 +95,6 @@ function seed(): MomentsDb {
           title: tri('Your discharge is tomorrow', 'موعد خروجك غدًا بإذن الله', 'آپ کا ڈسچارج کل ہے'),
           subtitle: tri('Before you leave: your medicines, nurse instructions and follow-up', 'قبل خروجك: أدويتك، وتعليمات الممرضة، وموعد المتابعة', 'جانے سے پہلے: دوائیں، نرس کی ہدایات اور فالو اپ'),
           image: corridor, badge: 'event-date', cta: myStay,
-        },
-      },
-    },
-    {
-      id: 'ct-prayer', key: 'prayer', name: tri('Prayer time', 'وقت الصلاة', 'نماز کا وقت'), category: 'automatic', slot: 'moment',
-      layout: 'image-full-dark', source: 'adhan-api', status: 'published', version: 3, created_at: t, updated_at: t,
-      platforms_allowed: ['bedside', 'tv', 'signage'], hospital_editable: ['active', 'platforms', 'image'],
-      definition: {
-        prayer: { prayers: ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'], show_before_min: 10, show_for_min: 10 },
-        defaults: {
-          title: tri('{prayer} prayer in {minutes} min', 'صلاة {prayer} بعد {minutes} دقيقة', '{prayer} کی نماز {minutes} منٹ میں'),
-          subtitle: tri('Pray as you are able', 'صلِّ على قدر استطاعتك', 'اپنی استطاعت کے مطابق نماز ادا کریں'),
-          image: room, badge: 'prayer', cta: none,
         },
       },
     },
@@ -130,13 +144,14 @@ function seed(): MomentsDb {
       platforms_allowed: ['bedside', 'tv', 'signage'], hospital_editable: ['active', 'priority', 'platforms'],
       definition: { defaults: { title: tri('Happening in the city', 'فعاليات في المدينة', 'شہر میں کیا ہو رہا ہے'), subtitle: tri(), image: '', badge: 'none', cta: none } },
     },
+    ...prayerCards(undefined, PRAYER_LAYOUT_ID).map(c => ({ ...c, definition: { ...c.definition, defaults: { ...c.definition.defaults, image: room } } })),
   ];
   const integ = (hospital_id: string, card_type_id: string, extra: Partial<HospitalIntegration> = {}): HospitalIntegration => ({
     hospital_id, card_type_id, available: true, event_mapping: {}, conditions_override: { wards: [], patientClass: [] },
     fallback: 'none', notes: '', updated_at: t, ...extra,
   });
   const integrations = [
-    ...['ct-care-team', 'ct-discharge', 'ct-prayer', 'ct-meal', 'ct-announcement'].map(id => integ('org-demo', id)),
+    ...['ct-care-team', 'ct-discharge', ...PRAYER_CARDS.map(p => `ct-prayer-${p[0]}`), 'ct-meal', 'ct-announcement'].map(id => integ('org-demo', id)),
     integ('org-demo', 'ct-journey', { fallback: 'nurse', event_mapping: { 'pre-op': 'A09', 'in-surgery': 'A09:OR', recovery: 'A10:PACU', returning: 'A10' }, notes: 'OR and PACU locations come in PV1-3.' }),
     integ('org-north', 'ct-care-team'), integ('org-north', 'ct-discharge', { notes: 'Pending discharge sent as A16 from the ward clerk.' }),
   ];
@@ -147,7 +162,7 @@ function seed(): MomentsDb {
   const moments: Moment[] = [
     mo('m-care-team', 'ct-care-team'),
     mo('m-discharge', 'ct-discharge', { priority: 'high' }),
-    mo('m-prayer', 'ct-prayer', { platforms: ['bedside', 'tv', 'signage'] }),
+    ...PRAYER_CARDS.map(p => mo(`m-prayer-${p[0]}`, `ct-prayer-${p[0]}`, { platforms: ['bedside', 'tv', 'signage'] })),
     mo('m-lunch', 'ct-meal', { time: '12:30', days_of_week: ALL_DAYS, start_date: null, end_date: null, show_before_min: 10, show_for_min: 20 }),
     mo('m-visiting', 'ct-announcement', {
       title: tri('Visiting hours', 'مواعيد الزيارة', 'ملاقات کے اوقات'),
@@ -165,7 +180,7 @@ function seed(): MomentsDb {
     endpoint_url: '', webhook_secret_set: false, field_mapping: { title: 'name', start_at: 'startDate', image_url: 'cover' },
     active: false, last_sync_at: null, last_error: null,
   }];
-  return { layouts: layoutsFrom(cardTypes), cardTypes, integrations, feeds, moments, settings, staff: [] };
+  return { layouts: layoutsFrom(cardTypes), cardTypes, integrations, feeds, moments, settings, staff: [], apis: [structuredClone(ALADHAN_API)] };
 }
 
 function load(): MomentsDb {
@@ -192,6 +207,21 @@ function load(): MomentsDb {
     let l = out.layouts.find(x => x.layout === c.layout && x.source === c.source);
     if (!l) { l = layoutsFrom([c])[0]; out.layouts.push(l); }
     c.layout_id = l.id;
+  }
+  // The single prayer card became five cards in the "Prayer times" group, each timed by the Aladhan API.
+  if (!out.cardTypes.some(c => c.group === PRAYER_GROUP)) {
+    const old = out.cardTypes.find(c => c.source === 'adhan-api');
+    const cards = prayerCards(old, old?.layout_id ?? PRAYER_LAYOUT_ID);
+    out.cardTypes.push(...cards);
+    for (const m of out.moments.filter(x => old && x.card_type_id === old.id))
+      cards.forEach(c => out.moments.push({ ...structuredClone(m), id: uid('m'), card_type_id: c.id }));
+    for (const i of out.integrations.filter(x => old && x.card_type_id === old.id))
+      cards.forEach(c => out.integrations.push({ ...structuredClone(i), card_type_id: c.id }));
+    if (old) {
+      out.cardTypes = out.cardTypes.filter(c => c !== old);
+      out.moments = out.moments.filter(m => m.card_type_id !== old.id);
+      out.integrations = out.integrations.filter(i => i.card_type_id !== old.id);
+    }
   }
   mergeLayouts(out);
   // Layouts keep the screens and hospital rules; fill them where an older save left them out.
@@ -287,11 +317,11 @@ export const availableTypes = (d: MomentsDb, hospitalId: string) =>
 export function layoutsFrom(cards: CardType[]): CardLayout[] {
   const out: CardLayout[] = [];
   for (const c of cards) {
-    const std = c.source === 'adhan-api';
+    const std = c.source === 'adhan-api' || c.group === PRAYER_GROUP;
     if (out.some(l => l.layout === c.layout && !!l.standard === std)) continue;
     const name = std ? 'Prayer' : LAYOUT_NAMES[c.layout] ?? c.layout;
-    out.push({ id: std ? `cl-${c.layout}-${c.source}` : `cl-${c.layout}`, name, layout: c.layout, source: c.source, platforms_allowed: [...c.platforms_allowed],
-      hospital_editable: [...c.hospital_editable], standard: c.source === 'adhan-api' || undefined, updated_at: new Date().toISOString() });
+    out.push({ id: std ? `cl-${c.layout}-adhan-api` : `cl-${c.layout}`, name, layout: c.layout, source: c.source, platforms_allowed: [...c.platforms_allowed],
+      hospital_editable: [...c.hospital_editable], standard: std || undefined, updated_at: new Date().toISOString() });
   }
   return out;
 }

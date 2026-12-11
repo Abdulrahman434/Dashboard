@@ -6,7 +6,7 @@
  * Hospitals then switch cards on in the dashboard (Content Manager → Moments).
  */
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowUp, ChevronLeft, ChevronRight, Copy, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowUp, ChevronLeft, ChevronRight, Copy, Layers, Pencil, Plus, Sparkles, Trash2, Unlink } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import PillTabs from '../../components/PillTabs';
 import { mutate, useAdminDb } from '../store/adminStore';
@@ -21,6 +21,7 @@ import {
   DAYS, EDITABLE, FEED_KEYS, fromHM, toHM, HIS_EVENTS, allParams, unknownParams, LAYOUTS, PLATFORMS, PRAYERS, PICKABLE_SOURCES, REPEATS, SOURCES, layoutLabel, sampleContext, sourceLabel, tri, whenText,
 } from '../../moments/catalog';
 import { Chips, Field, ImageField, ImagesField, PreviewPanel, Section, Segmented, Select, Tokens, TriInput, cx, inputCls, useBrand, CtaEditor, ParamInput , BoxCheck, VideoField } from '../../moments/fields';
+import { refreshIfStale } from '../../moments/apis';
 import { getMomentsDb, mergeLayouts, newMoment, uid, updateMoments, useMomentsDb } from '../../moments/store';
 import type { CardLayout, CardType, ExternalFeed, Layout, Platform, Source, Tri } from '../../moments/types';
 
@@ -58,10 +59,24 @@ function applyLayout(d: CardType, l: CardLayout) {
     d.definition.steps = [{ key: 'pre-op', label: tri('Preparing', 'التحضير', 'تیاری') }, { key: 'in-surgery', label: tri('In surgery', 'في العملية', 'آپریشن میں') }];
 }
 
+/** CareInn's address an outside system posts its items to (one per External API). */
+const pushUrl = (feedId: string) => `${(import.meta as unknown as { env: Record<string, string | undefined> }).env.VITE_POC_SUPABASE_URL ?? 'https://<careinn-backend>'}/functions/v1/moments-webhook?feed=${feedId}`;
+
+/** Cards of a group listed together, where the group's first card stands. */
+export function byGroup<T extends { group?: string }>(list: T[]): T[] {
+  const out: T[] = [];
+  for (const c of list) if (!out.includes(c)) out.push(...(c.group ? list.filter(x => x.group === c.group) : [c]));
+  return out;
+}
+
 /** Set a card's source, and fill what that source needs. */
 export function applySource(d: CardType, source: Source) {
   d.source = source;
-  d.category = source === 'his' || source === 'external-feed' || source === 'adhan-api' ? 'automatic' : 'scheduled';
+  d.category = source === 'his' || source === 'external-feed' || source === 'adhan-api' || source === 'third-party' ? 'automatic' : 'scheduled';
+  if (source === 'third-party') {
+    d.hospital_editable = d.hospital_editable.filter(e => e !== 'schedule');
+    d.definition.api ??= { api_id: getMomentsDb().apis[0]?.id ?? '', time_var: '', offset_min: -10, show_for_min: 20 };
+  } else delete d.definition.api;
   if (source === 'his') d.platforms_allowed = d.platforms_allowed.filter(p => p !== 'signage');
   if (source === 'his' || source === 'external-feed') d.hospital_editable = d.hospital_editable.filter(e => e !== 'schedule');
   if ((source === 'his' || source === 'external-feed') && d.layout !== 'journey-stepper' && !d.definition.trigger)
@@ -77,6 +92,7 @@ export default function MomentsCreatorPage() {
   const [editing, setEditing] = useState<{ type: CardType; isNew: boolean } | null>(null);
   const [layout, setLayout] = useState<{ l: CardLayout; isNew: boolean } | null>(null);
   const [addFeed, setAddFeed] = useState(false);
+  useEffect(() => { refreshIfStale(getMomentsDb().apis ?? []); }, []);
   // Older saves kept one layout per look and source; fold them into one per look and keep that.
   useEffect(() => { if (mergeLayouts(structuredClone(getMomentsDb()))) updateMoments(d => { mergeLayouts(d); }); }, []);
   const [picking, setPicking] = useState(false);
@@ -261,13 +277,13 @@ export function LayoutPicker({ selected, onPick, onNew, onClose, hospital }: { s
 function CardsTab({ onEdit }: { onEdit: (t: CardType, isNew?: boolean) => void }) {
   const db = useMomentsDb();
   const [layoutF, setLayoutF] = useState('');
-  const [status, setStatus] = useState('');
+  const [statusF, setStatusF] = useState('');
   const [deleting, setDeleting] = useState<CardType | null>(null);
   const [brand] = useBrand();
   const ctx = useMemo(() => sampleContext(), []);
   const layoutName = (id?: string) => db.layouts.find(l => l.id === id)?.name ?? '—';
   const inUse = (id: string) => db.moments.filter(m => m.card_type_id === id).length;
-  const rows = db.cardTypes.filter(t => !t.hospital_id && (!layoutF || t.layout_id === layoutF) && (!status || t.status === status));
+  const rows = byGroup(db.cardTypes.filter(t => !t.hospital_id && (!layoutF || t.layout_id === layoutF) && (!statusF || t.status === statusF)));
 
   const duplicate = (t: CardType) => {
     const copy: CardType = { ...structuredClone(t), id: uid('ct'), key: `${t.key}-copy`, name: { ...t.name, en: `${t.name.en} (copy)` }, status: 'draft', version: 0, created_at: nowIso(), updated_at: nowIso() };
@@ -280,39 +296,87 @@ function CardsTab({ onEdit }: { onEdit: (t: CardType, isNew?: boolean) => void }
     updateMoments(d => { d.cardTypes = d.cardTypes.filter(x => x.id !== t.id); d.integrations = d.integrations.filter(x => x.card_type_id !== t.id); });
     toast.success('Card deleted');
   };
-  const columns: Column<CardType>[] = [
-    { key: 'look', header: '', className: 'w-[132px]', render: t => (
-      <div className="w-[116px] rounded-md overflow-hidden bg-[#5E86B0] p-1"><Fit w={CARD_W} h={CARD_H}><MomentCard type={t} lang="en" platform="tv" brand={brand} ctx={ctx} /></Fit></div>
-    ) },
-    { key: 'name', header: 'Card', sort: t => t.name.en, render: t => <span className="font-medium">{t.name.en}</span> },
-    { key: 'layout', header: 'Card layout', sort: t => layoutName(t.layout_id), render: t => layoutName(t.layout_id) },
-    { key: 'source', header: 'Source', sort: t => sourceLabel(t.source), render: t => (
+  const [open, setOpen] = useState<string[]>([]);
+  const [grouping, setGrouping] = useState<{ ids: string[]; clear: () => void } | null>(null);
+  type Entry = { key: string; t: CardType; child?: boolean } | { key: string; group: string; cards: CardType[] };
+  /** One row per group (open it to see its cards), then cards with no group. */
+  const entries: Entry[] = [];
+  for (const t of rows) {
+    if (!t.group) { entries.push({ key: t.id, t }); continue; }
+    if (entries.some(e => 'group' in e && e.group === t.group)) continue;
+    const cards = rows.filter(x => x.group === t.group);
+    entries.push({ key: `g:${t.group}`, group: t.group, cards });
+    if (open.includes(t.group)) cards.forEach(c => entries.push({ key: c.id, t: c, child: true }));
+  }
+  const setGroup = (ids: string[], group: string | undefined) => updateMoments(d => { d.cardTypes.forEach(c => { if (ids.includes(c.id)) { c.group = group; c.updated_at = nowIso(); } }); });
+  const cardIds = (keys: string[]) => keys.flatMap(k => k.startsWith('g:') ? rows.filter(c => c.group === k.slice(2)).map(c => c.id) : [k]);
+  const thumb = (t: CardType) => <div className="w-[116px] rounded-md overflow-hidden bg-[#5E86B0] p-1"><Fit w={CARD_W} h={CARD_H}><MomentCard type={t} lang="en" platform="tv" brand={brand} ctx={ctx} /></Fit></div>;
+  const status = (t: CardType) => t.source === 'adhan-api' ? <StatusBadge tone="gray">Standard</StatusBadge> : t.status === 'published' ? <StatusBadge tone="green">Published v{t.version}</StatusBadge> : <StatusBadge tone="gray">Draft</StatusBadge>;
+  const columns: Column<Entry>[] = [
+    { key: 'look', header: '', className: 'w-[132px]', render: e => 'group' in e ? (
+      <div className="relative w-[116px] h-[66px]">
+        {e.cards.slice(0, 3).reverse().map((c, i, all) => <div key={c.id} className="absolute" style={{ left: (all.length - 1 - i) * 6, top: (all.length - 1 - i) * 4, transform: 'scale(0.9)', transformOrigin: 'top left' }}>{thumb(c)}</div>)}
+      </div>
+    ) : <div className={e.child ? 'pl-4' : ''}>{thumb(e.t)}</div> },
+    { key: 'name', header: 'Card', sort: e => 'group' in e ? e.group : `${e.t.group ?? e.t.name.en} ${e.t.name.en}`, render: e => 'group' in e ? (
+      <button type="button" onClick={ev => { ev.stopPropagation(); setOpen(o => o.includes(e.group) ? o.filter(x => x !== e.group) : [...o, e.group]); }} className="inline-flex items-center gap-1.5 font-medium text-[#16274D]">
+        <ChevronRight size={15} className={cx('transition-transform', open.includes(e.group) && 'rotate-90')} />{e.group}<StatusBadge tone="navy">{e.cards.length} cards</StatusBadge>
+      </button>
+    ) : <span className={cx('font-medium', e.child && 'pl-5')}>{e.t.name.en}</span> },
+    { key: 'layout', header: 'Card layout', render: e => 'group' in e ? [...new Set(e.cards.map(c => layoutName(c.layout_id)))].join(', ') : layoutName(e.t.layout_id) },
+    { key: 'source', header: 'Source', render: e => { const t = 'group' in e ? e.cards[0] : e.t; return (
       <span className="inline-flex items-center gap-1.5"><StatusBadge tone="blue">{sourceLabel(t.source)}</StatusBadge>{t.feed_id && <span className="text-[12px] text-[#6B7280]">{db.feeds.find(f => f.id === t.feed_id)?.name}</span>}</span>
-    ) },
-    { key: 'when', header: 'When it shows', render: t => <span className="text-[12.5px] text-[#6B7280]">{whenText(t)}</span> },
-    { key: 'status', header: 'Status', sort: t => t.status, render: t => t.source === 'adhan-api' ? <StatusBadge tone="gray">Standard</StatusBadge> : t.status === 'published' ? <StatusBadge tone="green">Published v{t.version}</StatusBadge> : <StatusBadge tone="gray">Draft</StatusBadge> },
-    { key: 'act', header: '', className: 'text-end', render: t => (
-      <span className="inline-flex" onClick={e => e.stopPropagation()}>
-        <IconBtn label="Edit" perm="content.manage" onClick={() => onEdit(t)}><Pencil size={15} /></IconBtn>
-        {t.source !== 'adhan-api' && <IconBtn label="Duplicate" tone="muted" perm="content.manage" onClick={() => duplicate(t)}><Copy size={15} /></IconBtn>}
-        <IconBtn label={t.source === 'adhan-api' ? 'Standard cards stay' : inUse(t.id) ? 'In use by hospitals — unpublish instead' : 'Delete'} tone="danger" perm="content.manage"
-          disabled={t.source === 'adhan-api' || inUse(t.id) > 0} onClick={() => setDeleting(t)}><Trash2 size={15} /></IconBtn>
+    ); } },
+    { key: 'when', header: 'When it shows', render: e => 'group' in e ? <span className="text-[12.5px] text-[#6B7280]">{e.cards.length} cards</span> : <span className="text-[12.5px] text-[#6B7280]">{whenText(e.t)}</span> },
+    { key: 'status', header: 'Status', render: e => 'group' in e ? status(e.cards[0]) : status(e.t) },
+    { key: 'act', header: '', className: 'text-end', render: e => 'group' in e ? (
+      <span className="inline-flex" onClick={ev => ev.stopPropagation()}>
+        <IconBtn label="Ungroup" tone="muted" perm="content.manage" onClick={() => { setGroup(e.cards.map(c => c.id), undefined); toast.success(`${e.group} ungrouped`); }}><Unlink size={15} /></IconBtn>
+      </span>
+    ) : (
+      <span className="inline-flex" onClick={ev => ev.stopPropagation()}>
+        <IconBtn label="Edit" perm="content.manage" onClick={() => onEdit(e.t)}><Pencil size={15} /></IconBtn>
+        {e.t.group && <IconBtn label={`Take out of ${e.t.group}`} tone="muted" perm="content.manage" onClick={() => { setGroup([e.t.id], undefined); toast.success('Taken out of the group'); }}><Unlink size={15} /></IconBtn>}
+        {e.t.source !== 'adhan-api' && <IconBtn label="Duplicate" tone="muted" perm="content.manage" onClick={() => duplicate(e.t)}><Copy size={15} /></IconBtn>}
+        <IconBtn label={e.t.source === 'adhan-api' ? 'Standard cards stay' : inUse(e.t.id) ? 'In use by hospitals — unpublish instead' : 'Delete'} tone="danger" perm="content.manage"
+          disabled={e.t.source === 'adhan-api' || inUse(e.t.id) > 0} onClick={() => setDeleting(e.t)}><Trash2 size={15} /></IconBtn>
       </span>
     ) },
   ];
   return (
     <>
-      <DataTable rows={rows} columns={columns} rowKey={t => t.id} search={t => `${t.name.en} ${layoutName(t.layout_id)}`} itemLabel="cards" onRowClick={t => onEdit(t)}
+      <DataTable rows={entries} columns={columns} rowKey={e => e.key} itemLabel="cards" selectable
+        search={e => 'group' in e ? `${e.group} ${e.cards.map(c => c.name.en).join(' ')}` : `${e.t.name.en} ${layoutName(e.t.layout_id)}`}
+        onRowClick={e => 'group' in e ? setOpen(o => o.includes(e.group) ? o.filter(x => x !== e.group) : [...o, e.group]) : onEdit(e.t)}
+        bulk={(sel, clear) => (
+          <Btn perm="content.manage" disabled={cardIds(sel).length < 2} onClick={() => setGrouping({ ids: cardIds(sel), clear })}><Layers size={15} />Group</Btn>
+        )}
         emptyTitle={db.cardTypes.length ? 'No cards match the filters' : 'No cards yet'}
         toolbar={<>
           <FilterSelect label="Card layout" value={layoutF} onChange={setLayoutF} options={db.layouts.map(l => ({ value: l.id, label: l.name }))} />
-          <FilterSelect label="Status" value={status} onChange={setStatus} options={[{ value: 'published', label: 'Published' }, { value: 'draft', label: 'Draft' }]} />
+          <FilterSelect label="Status" value={statusF} onChange={setStatusF} options={[{ value: 'published', label: 'Published' }, { value: 'draft', label: 'Draft' }]} />
         </>} />
+      {grouping && <GroupDialog groups={[...new Set(db.cardTypes.map(c => c.group).filter(Boolean) as string[])]} count={grouping.ids.length} onClose={() => setGrouping(null)}
+        onSave={name => { setGroup(grouping.ids, name); setOpen(o => [...new Set([...o, name])]); grouping.clear(); setGrouping(null); toast.success(`Grouped as ${name}`); }} />}
       {deleting && (
         <ConfirmDialog title={`Delete “${deleting.name.en}”?`} danger confirmLabel="Delete" onClose={() => setDeleting(null)} onConfirm={() => remove(deleting)}
           message="No hospital uses this card. It will be removed." />
       )}
     </>
+  );
+}
+
+/** Name the group for the selected cards: a new name, or an existing group to add them to. */
+function GroupDialog({ groups, count, onSave, onClose }: { groups: string[]; count: number; onSave: (name: string) => void; onClose: () => void }) {
+  const [name, setName] = useState('');
+  const ok = () => { const n = name.trim(); if (!n) return toast.error('Enter a group name.'); onSave(n); };
+  return (
+    <Modal title={`Group ${count} cards`} onClose={onClose} footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={ok}>Group</Btn></>}>
+      <Field label="Group name">
+        <input autoFocus className={inputCls} list="card-group-names" value={name} placeholder="e.g. Prayer times" onChange={e => setName(e.target.value)} onKeyDown={e => e.key === 'Enter' && ok()} />
+        <datalist id="card-group-names">{groups.map(g => <option key={g} value={g} />)}</datalist>
+      </Field>
+    </Modal>
   );
 }
 
@@ -343,6 +407,7 @@ export function CardTypeEditor({ initial, isNew, onClose, onBack, hospital }: { 
     if (!key) return 'Use letters or numbers in the name.';
     if (db.cardTypes.some(x => x.key === key && x.id !== t.id)) return 'A card with this name already exists.';
     if (isApi && !t.feed_id) return 'Pick the API this card reads.';
+    if (t.source === 'third-party' && (!def.api?.api_id || !def.api.time_var)) return 'Pick the API and the variable that holds the time.';
     if (def.defaults.badge === 'name' && !t.name.ar?.trim()) return 'Enter the Arabic name too: the badge shows it.';
     if (!def.defaults.title.en.trim()) return 'Enter the English title.';
     if (!t.platforms_allowed.length) return 'Allow at least one screen.';
@@ -411,7 +476,7 @@ export function CardTypeEditor({ initial, isNew, onClose, onBack, hospital }: { 
               <Field label="Look"><div className="h-[38px] flex items-center gap-1.5"><StatusBadge tone="gray">{layoutLabel(t.layout)}</StatusBadge></div></Field>
             </div>
             <Field label="Source">
-              <Segmented value={t.source} onChange={(v: Source) => set(d => applySource(d, v))}
+              <Select value={t.source} onChange={v => set(d => applySource(d, v as Source))}
                 options={(locked ? SOURCES.filter(x => x.value === 'adhan-api') : hospital ? SOURCES.filter(x => x.value === 'recurrence') : PICKABLE_SOURCES).map(x => ({ value: x.value, label: x.label }))} />
             </Field>
             {isApi && (
@@ -421,6 +486,34 @@ export function CardTypeEditor({ initial, isNew, onClose, onBack, hospital }: { 
                   : <span className="text-[13px] text-[#6B7280]">Add an API under External APIs first.</span>}
               </Field>
             )}
+            {t.source === 'third-party' && def.api && (() => {
+              const api = def.api; const vars = db.apis.find(a => a.id === api.api_id)?.variables ?? [];
+              const when = api.offset_min < 0 ? 'before' : api.offset_min > 0 ? 'after' : 'at';
+              const setApi = (p: Partial<typeof api>) => set(d => { d.definition.api = { ...d.definition.api!, ...p }; });
+              return (
+                <>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="API">
+                      {db.apis.length
+                        ? <Select value={api.api_id} onChange={v => setApi({ api_id: v, time_var: '' })} options={[{ value: '', label: 'Pick an API' }, ...db.apis.map(a => ({ value: a.id, label: a.name }))]} />
+                        : <span className="text-[13px] text-[#6B7280]">Add one under Third-Party Services → APIs first.</span>}
+                    </Field>
+                    <Field label="Time">
+                      <input className={cx(inputCls, 'font-mono text-[12.5px]')} list="api-time-vars" placeholder="{data.timings.Isha} or 19:30"
+                        value={api.time_var ? `{${api.time_var}}` : ''} onChange={e => setApi({ time_var: e.target.value.trim().replace(/^\{|\}$/g, '') })} />
+                      <datalist id="api-time-vars">{vars.map(v => <option key={v} value={`{${v}}`} />)}</datalist>
+                    </Field>
+                  </div>
+                  <div className="grid grid-cols-[110px_150px_1fr] gap-3 items-end">
+                    <Field label="Start"><input type="number" min={0} className={inputCls} disabled={when === 'at'} value={Math.abs(api.offset_min)}
+                      onChange={e => { const n = Math.max(0, +e.target.value || 0); setApi({ offset_min: when === 'before' ? -n : n }); }} /></Field>
+                    <Field label=" "><Select value={when} onChange={v => setApi({ offset_min: v === 'at' ? 0 : (v === 'before' ? -1 : 1) * (Math.abs(api.offset_min) || 10) })}
+                      options={[{ value: 'before', label: 'minutes before' }, { value: 'at', label: 'at the time' }, { value: 'after', label: 'minutes after' }]} /></Field>
+                    <Field label="Show for (minutes)"><input type="number" min={1} className={inputCls} value={api.show_for_min} onChange={e => setApi({ show_for_min: Math.max(1, +e.target.value || 1) })} /></Field>
+                  </div>
+                </>
+              );
+            })()}
           </Section>
 
           <Section defaultOpen={false} title="Default content" right={<Tokens />}>
@@ -684,7 +777,12 @@ function FeedDialog({ feed, isNew, orgs, onClose }: { feed: ExternalFeed; isNew:
             </select>
           </Field>
         </div>
-        <Field label="Endpoint (GET)"><input className={inputCls} placeholder="https://…" value={f.endpoint_url} onChange={e => setF({ ...f, endpoint_url: e.target.value.trim() })} /></Field>
+        <Field label="Their system posts to">
+          <div className="flex gap-2">
+            <input readOnly className={cx(inputCls, 'font-mono text-[12px] bg-gray-50')} value={pushUrl(f.id)} onFocus={e => e.currentTarget.select()} />
+            <Btn variant="secondary" onClick={() => { void navigator.clipboard?.writeText(pushUrl(f.id)); toast.success('Copied'); }}><Copy size={15} />Copy</Btn>
+          </div>
+        </Field>
         <Field label="Webhook secret (push)"><input type="password" autoComplete="new-password" className={inputCls} placeholder={f.webhook_secret_set ? '•••••••• (set — type to replace)' : 'Not set'} value={secret} onChange={e => setSecret(e.target.value)} /></Field>
         <Field label="Field mapping">
           <div className="border border-gray-200 rounded-lg overflow-hidden">

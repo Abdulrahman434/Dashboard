@@ -1,5 +1,5 @@
 /** Moments — labels, option lists and plain-word descriptions shared by both portals. */
-import type { ImageSet, Ratio,CardDesign, CardType, Category, Editable, Layout, LiveContext, Moment, Platform, Priority, Source, Tri, Cta, CtaKind, CtaType, Rotation } from './types';
+import type { DataApi, ImageSet, Lang, Ratio,CardDesign, CardType, Category, Editable, Layout, LiveContext, Moment, Platform, Priority, Source, Tri, Cta, CtaKind, CtaType, Rotation } from './types';
 
 export const tri = (en = '', ar = '', ur = ''): Tri => ({ en, ar, ur });
 
@@ -41,6 +41,7 @@ export const SOURCES: { value: Source; label: string; category: Category }[] = [
   { value: 'his', label: 'HIS event', category: 'automatic' },
   { value: 'adhan-api', label: 'Standard', category: 'automatic' },
   { value: 'external-feed', label: 'External API', category: 'automatic' },
+  { value: 'third-party', label: 'Third-party API', category: 'automatic' },
   { value: 'recurrence', label: 'Recurring', category: 'scheduled' },
   { value: 'manual-schedule', label: 'One-time schedule', category: 'scheduled' },
 ];
@@ -229,6 +230,12 @@ function repeatText(tr: { repeat?: string; days?: number[]; date?: string; date_
 
 export function whenText(t: CardType, m?: Moment): string {
   const d = t.definition;
+  if (t.source === 'third-party' && d.api) {
+    const a = d.api, n = Math.abs(a.offset_min);
+    const start = a.offset_min < 0 ? `${n} min before` : a.offset_min > 0 ? `${n} min after` : 'At';
+    const what = a.time_var.split('.').pop() || 'the time';
+    return `${start} ${what}, for ${a.show_for_min} min`;
+  }
   if (t.source === 'his') {
     if (t.layout === 'journey-stepper') return 'While the patient is on this journey (surgery, procedure)';
     const tr = d.trigger;
@@ -280,3 +287,23 @@ export function pickImage(set: ImageSet | undefined, want: Ratio, fallback = '')
   const best = have.sort((a, b) => Math.abs(Math.log(ratioOf(a) / ratioOf(want))) - Math.abs(Math.log(ratioOf(b) / ratioOf(want))))[0];
   return { src: set![best]!, from: best };
 }
+
+/** "in 7 minutes" / "now" / "since 3 minutes": minutes from now to the time (negative = it has passed). */
+export function countdownText(minutesLeft: number, lang: Lang): string {
+  const n = Math.abs(Math.round(minutesLeft));
+  if (lang === 'ar') {
+    const m = n === 1 ? 'دقيقة' : n === 2 ? 'دقيقتين' : n <= 10 ? `${n} دقائق` : `${n} دقيقة`;
+    return n === 0 ? 'الآن' : minutesLeft > 0 ? `بعد ${m}` : `منذ ${m}`;
+  }
+  if (lang === 'ur') return n === 0 ? 'اب' : minutesLeft > 0 ? `${n} منٹ میں` : `${n} منٹ پہلے`;
+  const m = `${n} minute${n === 1 ? '' : 's'}`;
+  return n === 0 ? 'now' : minutesLeft > 0 ? `in ${m}` : `since ${m}`;
+}
+
+/** Prayer times from Aladhan, one call per site per day ahead (Umm Al-Qura). */
+export const ALADHAN_API: DataApi = {
+  id: 'api-aladhan', name: 'Prayer times (Aladhan)',
+  url: 'https://api.aladhan.com/v1/timings/{date}?latitude={site.lat}&longitude={site.lng}&method=4',
+  days: 7, variables: ['data.timings.Fajr', 'data.timings.Dhuhr', 'data.timings.Asr', 'data.timings.Maghrib', 'data.timings.Isha'],
+  updated_at: '2026-12-11T00:00:00.000Z',
+};

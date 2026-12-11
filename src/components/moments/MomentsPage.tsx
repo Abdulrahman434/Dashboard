@@ -18,6 +18,8 @@ import { Chips, Field, ImageField, ImagesField, PreviewPanel, Section, Segmented
 import { simContext, simulate, type SimState } from '../../moments/resolve';
 import { availableTypes, currentHospitalId, currentUser, newMoment, settingsFor, uid, updateMoments, useMomentsDb } from '../../moments/store';
 import { usePublishState } from '../../moments/publish';
+import { apiTime, refreshIfStale } from '../../moments/apis';
+import { byGroup } from '../../admin/pages/MomentsCreatorPage';
 import type {CardLayout, CardType, Lang, Moment, MomentSettings, Platform, Priority, StaffMember, Tri } from '../../moments/types';
 
 const thLeft = "py-3 px-4 text-left text-[12px] font-semibold text-[#16274D] font-['Poppins',sans-serif]";
@@ -121,6 +123,7 @@ export default function MomentsPage() {
   const sched = [...saved, ...types.filter(t => t.category === 'scheduled' && !t.hospital_id && !saved.some(m => m.card_type_id === t.id)).map(t => newMoment(t, hospital))];
   const open = (t: CardType, m: Moment | null) => setEditing({ t, m, isNew: !m || !db.moments.some(x => x.id === m.id) });
   const pub = usePublishState();
+  useEffect(() => { refreshIfStale(db.apis ?? []); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const autoOn = auto.filter(t => db.moments.some(m => m.hospital_id === hospital && m.card_type_id === t.id && m.active)).length;
 
   const switchTab = (v: string) => { setTab(v); setSelected([]); };
@@ -219,7 +222,7 @@ function AutomaticTab({ types, hospital, selected, setSelected, onOpen, setActiv
   const [fSource, setFSource] = useState<string[]>([]);
   const [fScreen, setFScreen] = useState<string[]>([]);
   const [fStatus, setFStatus] = useState<string[]>([]);
-  const all: Row[] = types.map(t => ({ t, m: db.moments.find(m => m.hospital_id === hospital && m.card_type_id === t.id) ?? null }));
+  const all: Row[] = byGroup(types).map(t => ({ t, m: db.moments.find(m => m.hospital_id === hospital && m.card_type_id === t.id) ?? null }));
   const screens = (r: Row) => r.m?.platforms ?? r.t.platforms_allowed;
   const rows = all.filter(r => {
     const s = q.trim().toLowerCase();
@@ -271,7 +274,7 @@ function AutomaticTab({ types, hospital, selected, setSelected, onOpen, setActiv
                         onChange={() => setSelected(selected.includes(r.t.id) ? selected.filter(x => x !== r.t.id) : [...selected, r.t.id])} /></td>
                       <td className={tdCls}><Thumb r={r} /></td>
                       <td className={tdCls}>
-                        <div className={nameCls}>{r.t.name.en}</div>
+                        <div className={nameCls}>{r.t.name.en}{r.t.group && <span className="ml-2 align-middle px-2 py-0.5 rounded-full bg-[#16274D]/8 text-[11px] font-medium text-[#16274D]">{r.t.group}</span>}</div>
                         <div className="text-[12.5px] text-[#5d6678] text-left" dir="rtl">{r.t.name.ar}</div>
                       </td>
                       <td className={cx(tdCls, 'text-[13px] text-[#16274D] max-w-[260px]')}>{whenText(r.t)}</td>
@@ -627,6 +630,10 @@ function dayRows(db: ReturnType<typeof useMomentsDb>, hospital: string, types: C
         const chosen = PRAYERS.filter(x => !p?.prayers?.length || p.prayers.includes(x.key));
         chosen.forEach(x => bars.push(...spans(toMin(x.at) - before, toMin(x.at) + dur)));
         sub = chosen.map(x => `${x.name.en} ${x.at}`).join(' · ');
+      } else if (t.source === 'third-party') {
+        const tm = apiTime(t, hospital, date); const a = t.definition.api!;
+        if (tm) { const from = toMin(tm.at) + a.offset_min; bars = spans(from, from + a.show_for_min); sub = `${tm.at}${tm.live ? '' : ' · sample'}`; }
+        else sub = 'No time from the API yet';
       } else if (t.source === 'his') {
         sub = whenText(t);
       } else if (t.source === 'external-feed') {

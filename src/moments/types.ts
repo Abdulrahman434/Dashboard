@@ -24,7 +24,7 @@ export interface CardDesign {
   shade: number;                       // 0–0.9 darkening over an image or video, so text stays readable
   boxes: DesignBox[];
 }
-export type Source = 'manual-schedule' | 'recurrence' | 'adhan-api' | 'his' | 'external-feed';
+export type Source = 'manual-schedule' | 'recurrence' | 'adhan-api' | 'his' | 'external-feed' | 'third-party';
 export type Priority = 'critical' | 'high' | 'normal' | 'low';
 /** How long a card of each priority stays on screen before the next: minutes, or 'always' (stays until it ends). */
 export type Rotation = Record<Priority, number | 'always'>;
@@ -79,7 +79,9 @@ export interface Timing {
 export interface Definition {
   trigger?: HisTrigger;                       // source "his"
   timing?: Timing;                            // scheduled / recurrence default timing
-  prayer?: { prayers: string[]; show_before_min: number; show_for_min: number }; // source "adhan-api"
+  prayer?: { prayers: string[]; show_before_min: number; show_for_min: number }; // source "adhan-api" (older prayer card)
+  /** Source "third-party": the time comes from a data API variable, e.g. {data.timings.Isha}. */
+  api?: ApiTiming;
   /** Journey steps: each moves on by a HIS event or an API call (GET url), with an optional condition. */
   steps?: { key: string; label: Tri; event?: string; url?: string; condition?: string }[];
   defaults: { title: Tri; subtitle: Tri; image: string; images?: ImageSet; badge: Badge; cta: Cta; video?: string };
@@ -117,6 +119,8 @@ export interface CardType {
   layout_id?: string;
   /** For an External API card: the API it reads. */
   feed_id?: string;
+  /** Cards in the same group are listed, switched on and off together (e.g. "Prayer times"). */
+  group?: string;
   /** A hospital's own recurring card, built on a layout open to hospitals. Only that hospital sees it. */
   hospital_id?: string;
   /** Copied from its layout when the layout is 'designed'. */
@@ -235,7 +239,26 @@ export interface MomentsDb {
   moments: Moment[];
   settings: MomentSettings[];
   staff: StaffMember[];
+  /** Data APIs CareInn calls (Third-Party Integrations), e.g. prayer times. */
+  apis: DataApi[];
 }
+
+/**
+ * A data API CareInn calls on a schedule. The URL may use {site.city}, {site.country}, {site.lat}, {site.lng},
+ * {site.tz} and {date} (DD-MM-YYYY); each site gets its own call. Variables are paths into the response.
+ */
+export interface DataApi {
+  id: string;
+  name: string;
+  url: string;
+  /** Days fetched ahead each run, so a missed run still leaves times on the screens. */
+  days: number;
+  variables: string[];
+  updated_at: string;
+}
+
+/** When a third-party card shows: around the time in a variable. offset_min < 0 = before, 0 = at, > 0 = after. */
+export interface ApiTiming { api_id: string; time_var: string; offset_min: number; show_for_min: number }
 
 /** Live data a screen fills in at display time (never stored in the CMS). */
 export interface Person { name: Tri; role: Tri; photo: string; id?: string }
@@ -246,5 +269,7 @@ export interface LiveContext {
   dischargeDate: Date;
   journeyStep: string | null;
   prayer: { name: Tri; at: string; minutesLeft: number } | null;
+  /** Minutes to a third-party card's time ({countdown}); negative once it has passed. Previews use 10. */
+  countdown?: number;
   now: Date;
 }

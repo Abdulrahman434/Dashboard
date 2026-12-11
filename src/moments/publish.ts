@@ -11,6 +11,7 @@ import { PACKAGE_PREFIX, localPackages } from './packages';
 import { normalizeCta } from './catalog';
 import type { ImageSet, Cta } from './types';
 import { useSyncExternalStore } from 'react';
+import { getApiValues, siteVars } from './apis';
 import type { MomentsDb } from './types';
 
 const env = (import.meta as unknown as { env: Record<string, string | undefined> }).env;
@@ -64,6 +65,10 @@ export function payloadFor(db: MomentsDb, site: string) {
     // Saved hospital services an action can point to (service:<id>). The terminal matches them to its own app list by name.
     packages: packagesForScreens(),
     cardTypes,
+    // Data API values for this site (e.g. prayer times by day), and what the night job needs to refresh them.
+    api_values: Object.fromEntries((db.apis ?? []).filter(a => cardTypes.some(t => t.definition.api?.api_id === a.id)).map(a => [a.id, getApiValues()[a.id]?.[site] ?? {}])),
+    apis: (db.apis ?? []).filter(a => cardTypes.some(t => t.definition.api?.api_id === a.id)).map(a => ({ id: a.id, url: a.url, days: a.days, variables: a.variables })),
+    site_vars: siteVars(site),
     moments: db.moments.filter(m => m.hospital_id === site && ids.has(m.card_type_id)).map(m => ({ ...m, image_url: abs(m.image_url), images: absSet(m.images), video_url: abs(m.video_url ?? undefined) ?? null, cta: fixCta(m.cta) })),
   };
 }

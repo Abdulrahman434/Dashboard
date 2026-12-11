@@ -3,7 +3,8 @@
  * The dashboard preview runs it today; the Moments API runs the same rules for devices later
  * (docs/moments-strategy.md, section 5).
  */
-import { PRAYERS, tri } from './catalog';
+import { PRAYERS, countdownText, tri } from './catalog';
+import { apiTime, ymd } from './apis';
 import { integrationFor, settingsFor } from './store';
 import { normalizeCta } from './catalog';
 import type { ImageSet, Person, Badge, CardType, Cta, Lang, LiveContext, Moment, MomentsDb, Platform, Tri } from './types';
@@ -48,6 +49,7 @@ export function fill(text: string, ctx: LiveContext, lang: Lang): string {
     dischargeDate: ctx.dischargeDate.toLocaleDateString(locale(lang), { weekday: 'long', day: 'numeric', month: 'long' }),
     prayer: ctx.prayer ? pick(ctx.prayer.name, lang) || ctx.prayer.name.en : '',
     minutes: ctx.prayer ? String(ctx.prayer.minutesLeft) : '',
+    countdown: countdownText(ctx.countdown ?? 10, lang),
   };
   return text.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
 }
@@ -172,6 +174,13 @@ export function simulate(d: MomentsDb, hospitalId: string, s: SimState): Outcome
       const hit = p && prayerAround(s.time, p.show_before_min, p.show_for_min);
       if (!p || !hit || !p.prayers.includes(hit.key)) return no('Not near a prayer time');
       reason = `${hit.name.en} at ${hit.at}`;
+    } else if (type.source === 'third-party') {
+      const a = type.definition.api;
+      const tm = a && apiTime(type, hospitalId, ymd(new Date()));
+      if (!a || !tm) return no('No time from the API yet');
+      const from = mins(tm.at) + a.offset_min; const to = from + a.show_for_min;
+      if (!inWindow(t, ((from % 1440) + 1440) % 1440, ((to % 1440) + 1440) % 1440)) return no(`Shows ${fmt(from)}–${fmt(to)}${tm.live ? '' : ' (sample time)'}`);
+      reason = `${a.time_var.split('.').pop()} at ${tm.at}${tm.live ? '' : ' (sample time)'}`;
     } else if (type.source === 'external-feed') {
       return no('No current item from the feed');
     } else {

@@ -12,18 +12,22 @@ import {
   type Column, type FormField,
 } from '../ui';
 import { isHttpUrl, plural, probeUrl } from './content/shared';
+import PillTabs from '../../components/PillTabs';
+import DataApisTab from './DataApisTab';
 
 const AUTH_LABEL: Record<ThirdPartyService['authType'], string> = { none: 'None', 'api-key': 'API key', basic: 'Basic auth', oauth2: 'OAuth 2.0' };
 type SvcForm = { name: string; type: string; endpoint: string; authType: string; secret: string; clearSecret: boolean; enabled: boolean };
 
 export default function ThirdPartyPage() {
   const [adding, setAdding] = useState(false);
+  const [tab, setTab] = useState('services');
   return (
     <div className="h-full flex flex-col">
       <PageHeader icon={<Plug size={18} />} title="Third-Party Services" subtitle="External integrations."
-        actions={<Btn perm="infra.manage" onClick={() => setAdding(true)}><Plus size={16} />Add service</Btn>} />
+        actions={<Btn perm="infra.manage" onClick={() => setAdding(true)}><Plus size={16} />{tab === 'apis' ? 'Add API' : 'Add service'}</Btn>} />
       <PageBody>
-        <ServicesTab adding={adding} onAddDone={() => setAdding(false)} />
+        <PillTabs className="mb-4" tabs={[{ id: 'services', label: 'Services' }, { id: 'apis', label: 'APIs' }]} activeTab={tab} onChange={t => { setAdding(false); setTab(t); }} />
+        {tab === 'apis' ? <DataApisTab adding={adding} onAddDone={() => setAdding(false)} /> : <ServicesTab adding={adding} onAddDone={() => setAdding(false)} />}
       </PageBody>
     </div>
   );
