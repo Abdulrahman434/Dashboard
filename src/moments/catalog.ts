@@ -62,7 +62,7 @@ export const DEFAULT_ROTATION: Rotation = { critical: 'always', high: 2, normal:
 export const EDITABLE: { value: Editable; label: string }[] = [
   { value: 'active', label: 'On / off' },
   { value: 'priority', label: 'Priority' },
-  { value: 'wards', label: 'Wards' },
+  { value: 'wards', label: 'Groups' },
   { value: 'platforms', label: 'Screens' },
   { value: 'title', label: 'Title' },
   { value: 'subtitle', label: 'Subtitle' },

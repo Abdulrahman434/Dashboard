@@ -13,12 +13,11 @@ import { Btn, Card, Toggle } from '../food/foodAtoms';
 import { getDb as getAdminDb } from '../../admin/store/adminStore';
 import { CARD_H, CARD_W, Fit, MomentCard, Scaled } from '../../moments/MomentCard';
 import { ScreenPreview } from '../../moments/ScreenPreview';
-import { DAYS, DEFAULT_ROTATION, PLATFORMS, PRAYERS, PRIORITIES, WARDS, platformLabel, sampleContext, sourceLabel, tri, whenText } from '../../moments/catalog';
+import { DAYS, DEFAULT_ROTATION, LAYOUTS, PLATFORMS, PRAYERS, PRIORITIES, WARDS, platformLabel, sampleContext, sourceLabel, tri, whenText } from '../../moments/catalog';
 import { Chips, Field, ImageField, PreviewPanel, Section, Segmented, Select, Tokens, TriInput, cx, inputCls, momentColor, CardColorPicker, CtaEditor, VideoField } from '../../moments/fields';
 import { simContext, simulate, type SimState } from '../../moments/resolve';
 import { availableTypes, currentHospitalId, currentUser, newMoment, settingsFor, uid, updateMoments, useMomentsDb } from '../../moments/store';
 import { usePublishState } from '../../moments/publish';
-import { CardTypeEditor, LayoutPicker, applySource, blankType } from '../../admin/pages/MomentsCreatorPage';
 import type {CardLayout, CardType, Lang, Moment, MomentSettings, Platform, Priority, StaffMember, Tri } from '../../moments/types';
 
 const thLeft = "py-3 px-4 text-left text-[12px] font-semibold text-[#16274D] font-['Poppins',sans-serif]";
@@ -34,7 +33,11 @@ type Row = { m: Moment | null; t: CardType };
 
 const hospitalName = (id: string) => getAdminDb().organizations.find(o => o.id === id)?.name ?? 'CareInn Hospital';
 const screensText = (p: Platform[]) => p.map(platformLabel).join(', ') || '—';
-const wardsText = (w: string[]) => (w.length ? w.join(', ') : 'All wards');
+/** Names of the device groups a moment is limited to; none = every screen. */
+const groupsText = (ids: string[] | undefined) => {
+  const names = (ids ?? []).map(id => getAdminDb().groups.find(g => g.id === id)?.name).filter(Boolean);
+  return names.length ? names.join(', ') : 'All screens';
+};
 const title = (r: Row, lang: Lang = 'en') => (r.m?.title?.[lang] || r.t.definition.defaults.title[lang] || '').trim();
 
 function Thumb({ r }: { r: Row }) {
@@ -110,13 +113,13 @@ export default function MomentsPage() {
   const [editing, setEditing] = useState<{ t: CardType | null; m: Moment | null; isNew: boolean; at?: At } | null>(null);
   const [rotationOpen, setRotationOpen] = useState(false);
   /** New card: the admin Card list's editor, with the source fixed to Recurring (see CardTypeEditor's hospital mode). */
-  const [picking, setPicking] = useState(false);
-  const [newCard, setNewCard] = useState<CardType | null>(null);
-  const startCard = (l: CardLayout) => { const c = blankType(l); applySource(c, 'recurrence'); setPicking(false); setNewCard(c); };
   const addAt = (at: At) => setEditing({ t: null, m: null, isNew: true, at });
   const types = availableTypes(db, hospital);
   const auto = types.filter(t => t.category === 'automatic');
-  const sched = db.moments.filter(m => m.hospital_id === hospital && types.some(t => t.id === m.card_type_id && t.category === 'scheduled'));
+  const saved = db.moments.filter(m => m.hospital_id === hospital && types.some(t => t.id === m.card_type_id && t.category === 'scheduled'));
+  /** Scheduled cards CareInn made show here before the hospital touches them; saving one keeps it. */
+  const sched = [...saved, ...types.filter(t => t.category === 'scheduled' && !t.hospital_id && !saved.some(m => m.card_type_id === t.id)).map(t => newMoment(t, hospital))];
+  const open = (t: CardType, m: Moment | null) => setEditing({ t, m, isNew: !m || !db.moments.some(x => x.id === m.id) });
   const pub = usePublishState();
   const autoOn = auto.filter(t => db.moments.some(m => m.hospital_id === hospital && m.card_type_id === t.id && m.active)).length;
 
@@ -162,7 +165,6 @@ export default function MomentsPage() {
               </>
             )}
             <Btn onClick={() => setRotationOpen(true)}>Rotation</Btn>
-            {tab === 'scheduled' && <Btn onClick={() => setPicking(true)}>+ New card</Btn>}
             {tab === 'scheduled' && <Btn variant="primary" onClick={() => setEditing({ t: null, m: null, isNew: true })}>+ Add moment</Btn>}
           </div>
         </div>
@@ -171,12 +173,10 @@ export default function MomentsPage() {
         ]} />
         <div className="p-5">
           {tab === 'automatic' && <AutomaticTab types={auto} hospital={hospital} selected={selected} setSelected={setSelected} onOpen={(t, m) => setEditing({ t, m, isNew: false })} setActive={setActive} />}
-          {tab === 'scheduled' && <ScheduledTab rows={sched} hospital={hospital} selected={selected} setSelected={setSelected} onOpen={(t, m) => setEditing({ t, m, isNew: false })} onOpenAny={(t, m) => setEditing({ t, m, isNew: false })} onAdd={addAt} />}
+          {tab === 'scheduled' && <ScheduledTab rows={sched} hospital={hospital} selected={selected} setSelected={setSelected} onOpen={open} onOpenAny={open} onAdd={addAt} />}
           {tab === 'preview' && <PreviewTab hospital={hospital} />}
         </div>
       </Card>
-      {picking && <LayoutPicker hospital onPick={startCard} onClose={() => setPicking(false)} />}
-      {newCard && <CardTypeEditor initial={newCard} isNew hospital={hospital} onClose={() => setNewCard(null)} onBack={() => { setNewCard(null); setPicking(true); }} />}
       {rotationOpen && <RotationPopup hospital={hospital} onClose={() => setRotationOpen(false)} />}
       {editing && <MomentEditor hospital={hospital} type={editing.t} moment={editing.m} isNew={editing.isNew} at={editing.at} onClose={() => setEditing(null)} />}
     </div>
@@ -229,7 +229,7 @@ function AutomaticTab({ types, hospital, selected, setSelected, onOpen, setActiv
     if (fStatus.length && !fStatus.includes(r.m?.active ? 'On' : 'Off')) return false;
     return true;
   });
-  const { sorted, head } = useSort(rows, { name: r => r.t.name.en, when: r => whenText(r.t), wards: r => wardsText(r.m?.wards ?? []), priority: r => r.m?.priority ?? 'normal', on: r => (r.m?.active ? 1 : 0) });
+  const { sorted, head } = useSort(rows, { name: r => r.t.name.en, when: r => whenText(r.t), wards: r => groupsText(r.m?.groups), priority: r => r.m?.priority ?? 'normal', on: r => (r.m?.active ? 1 : 0) });
   const filtered = !!(q || fSource.length || fScreen.length || fStatus.length);
   const ids = sorted.map(r => r.t.id);
   const patch = (r: Row, p: Partial<Moment>) => updateMoments(d => {
@@ -256,7 +256,7 @@ function AutomaticTab({ types, hospital, selected, setSelected, onOpen, setActiv
                   <th className={cx(thLeft, 'w-[150px]')}>Preview</th>
                   {head('name', 'Moment')}
                   {head('when', 'When it shows')}
-                  {head('wards', 'Wards', thCenter)}
+                  {head('wards', 'Groups', thCenter)}
                   <th className={thCenter}>Screens</th>
                   {head('priority', 'Priority', thCenter)}
                   {head('on', 'On', thCenter)}
@@ -275,7 +275,7 @@ function AutomaticTab({ types, hospital, selected, setSelected, onOpen, setActiv
                         <div className="text-[12.5px] text-[#5d6678] text-left" dir="rtl">{r.t.name.ar}</div>
                       </td>
                       <td className={cx(tdCls, 'text-[13px] text-[#16274D] max-w-[260px]')}>{whenText(r.t)}</td>
-                      <td className={cx(tdCls, 'text-center text-[13px]')}>{wardsText(r.m?.wards ?? [])}</td>
+                      <td className={cx(tdCls, 'text-center text-[13px]')}>{groupsText(r.m?.groups)}</td>
                       <td className={cx(tdCls, 'text-center text-[13px]')}>{screensText(screens(r))}</td>
                       <td className={cx(tdCls, 'text-center')}>
                         {can('priority') ? (
@@ -338,10 +338,14 @@ function ScheduledList({ rows: moments, hospital, selected, setSelected, onOpen 
     if (fStatus.length && !fStatus.includes(r.m!.active ? 'On' : 'Off')) return false;
     return true;
   });
-  const { sorted, head } = useSort(rows, { name: r => title(r), type: r => r.t.name.en, when: r => r.m!.time ?? '', dates: r => r.m!.start_date ?? '', wards: r => wardsText(r.m!.wards), on: r => (r.m!.active ? 1 : 0) });
+  const { sorted, head } = useSort(rows, { name: r => title(r), type: r => r.t.name.en, when: r => r.m!.time ?? '', dates: r => r.m!.start_date ?? '', wards: r => groupsText(r.m!.groups), on: r => (r.m!.active ? 1 : 0) });
   const filtered = !!(q || fType.length || fScreen.length || fStatus.length);
   const ids = sorted.map(r => r.m!.id);
-  const patch = (id: string, p: Partial<Moment>) => updateMoments(d => { const m = d.moments.find(x => x.id === id); if (m) Object.assign(m, p, { updated_at: nowIso() }); });
+  const patch = (id: string, p: Partial<Moment>) => updateMoments(d => {
+    let m = d.moments.find(x => x.id === id);
+    if (!m) { const r = all.find(x => x.m!.id === id); if (r) { m = structuredClone(r.m!); d.moments.push(m); } }
+    if (m) Object.assign(m, p, { updated_at: nowIso() });
+  });
 
   const startEdit = (r: Row, field: 'en' | 'ar') => { setEditingField({ id: r.m!.id, field }); setEditValue(r.m!.title[field] ?? ''); };
   const cancelEdit = () => setEditingField(null);
@@ -403,7 +407,7 @@ function ScheduledList({ rows: moments, hospital, selected, setSelected, onOpen 
                   {head('type', 'Card type', thCenter)}
                   {head('when', 'Schedule', thCenter)}
                   {head('dates', 'Dates', thCenter)}
-                  {head('wards', 'Wards', thCenter)}
+                  {head('wards', 'Groups', thCenter)}
                   <th className={thCenter}>Screens</th>
                   {head('on', 'On', thCenter)}
                   <th className={cx(thCenter, 'w-[96px]')}>Actions</th>
@@ -421,7 +425,7 @@ function ScheduledList({ rows: moments, hospital, selected, setSelected, onOpen 
                     <td className={cx(tdCls, 'text-center text-[13px]')}>{r.t.name.en}</td>
                     <td className={cx(tdCls, 'text-center text-[13px]')}>{schedule(r.m!)}<div className="text-[12px] text-[#5d6678]">{r.m!.show_before_min ?? 0} min before · {r.m!.show_for_min ?? 0} min</div></td>
                     <td className={cx(tdCls, 'text-center text-[13px]')}>{dates(r.m!)}</td>
-                    <td className={cx(tdCls, 'text-center text-[13px]')}>{wardsText(r.m!.wards)}</td>
+                    <td className={cx(tdCls, 'text-center text-[13px]')}>{groupsText(r.m!.groups)}</td>
                     <td className={cx(tdCls, 'text-center text-[13px]')}>{screensText(r.m!.platforms)}</td>
                     <td className={cx(tdCls, 'text-center')}>
                       <span className="inline-flex" onClick={e => e.stopPropagation()}>
@@ -460,8 +464,12 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
   const settings = settingsFor(db, hospital);
 
   if (!t || !m) {
-    const choices = availableTypes(db, hospital).filter(x => x.category === 'scheduled' && !x.hospital_id);
-    const own = db.layouts.filter(l => l.hospital_use && !l.standard && l.layout !== 'people' && l.layout !== 'journey-stepper');
+    const usable = (l: CardLayout) => !l.standard;
+    const saved = db.layouts.filter(l => usable(l) && l.hospital_use !== false);
+    /** Every built-in look is offered, even one no admin card uses yet; the hospital's moment on it is always Recurring. */
+    const own = [...saved, ...LAYOUTS.filter(x => x.value !== 'designed' && usable({ layout: x.value } as CardLayout)
+      && !db.layouts.some(l => !l.standard && l.layout === x.value))
+      .map(x => ({ id: `cl-${x.value}`, name: x.label, layout: x.value, updated_at: nowIso() }) as CardLayout)];
     /** A recurring card of the hospital's own, on a layout CareInn opened to hospitals. Saved with the moment. */
     const ownCard = (l: CardLayout): CardType => ({
       id: uid('ct'), key: `${hospital}-${uid('own')}`, name: tri(l.name, l.name, ''), category: 'scheduled', slot: 'moment', layout: l.layout, layout_id: l.id, source: 'recurrence', design: l.design ? structuredClone(l.design) : undefined,
@@ -472,36 +480,20 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
     });
     const pick = (c: CardType) => { setT(c); setM(fresh(c)); };
     return (
-      <Popup title="Add moment" sub={at ? `Choose a card · ${at.date} at ${at.time}` : 'Choose a card'} onClose={onClose} width="max-w-[1000px]">
-        {own.length > 0 && (
-          <div className="mb-5">
-            <div className="text-[13px] font-semibold text-[#16274D] mb-2">Your own recurring moment</div>
+      <Popup title="Add moment" sub={at ? `Choose a card layout · ${at.date} at ${at.time}` : 'Choose a card layout'} onClose={onClose} width="max-w-[1000px]">
+        {!own.length ? <Empty filtered={false} what="card layouts open to hospitals" /> : (
+          <div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {own.map(l => { const c = ownCard(l); return (
                 <button key={l.id} onClick={() => pick(c)} className="text-left rounded-xl border-2 border-gray-200 hover:border-[#4EBEE3] overflow-hidden transition-colors">
                   <div className="bg-[#5E86B0] p-3"><Fit w={CARD_W} h={CARD_H}><MomentCard type={{ ...c, definition: { ...c.definition, defaults: { ...c.definition.defaults, title: tri('Your title', 'عنوانك', '') } } }} lang="en" platform="tv" brand={momentColor()} ctx={ctx} /></Fit></div>
                   <div className="p-3 flex items-center justify-between">
-                    <div><div className={nameCls}>{l.name}</div><div className="text-[12px] text-[#5d6678]">Your own text, image and schedule</div></div>
+                    <div><div className={nameCls}>{l.name}</div><div className="text-[12px] text-[#5d6678]">Your text, image and schedule</div></div>
                     <ChevronRight size={18} className="text-[#4EBEE3]" />
                   </div>
                 </button>
               ); })}
             </div>
-            {choices.length > 0 && <div className="text-[13px] font-semibold text-[#16274D] mt-5">From CareInn</div>}
-          </div>
-        )}
-        {choices.length === 0 && !own.length ? <Empty filtered={false} what="scheduled card types" /> : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {choices.map(c => (
-              <button key={c.id} onClick={() => pick(c)}
-                className="text-left rounded-xl border-2 border-gray-200 hover:border-[#4EBEE3] overflow-hidden transition-colors">
-                <div className="bg-[#5E86B0] p-3"><Fit w={CARD_W} h={CARD_H}><MomentCard type={c} lang="ar" platform="tv" brand={momentColor()} ctx={ctx} /></Fit></div>
-                <div className="p-3 flex items-center justify-between">
-                  <div><div className={nameCls}>{c.name.en}</div><div className="text-[12px] text-[#5d6678]">{whenText(c)}</div></div>
-                  <ChevronRight size={18} className="text-[#4EBEE3]" />
-                </div>
-              </button>
-            ))}
           </div>
         )}
       </Popup>
@@ -583,7 +575,7 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
           )}
           <Section title="Where">
             {can('platforms') && <Field label="Screens"><Chips options={screenOptions} value={m.platforms} onChange={(v: Platform[]) => set(d => { d.platforms = v; })} /></Field>}
-            {can('wards') && <Field label="Wards (none selected = all wards)"><Chips options={WARDS.map(w => ({ value: w, label: w }))} value={m.wards} onChange={v => set(d => { d.wards = v; })} /></Field>}
+            {can('wards') && <Field label="Groups (none selected = all screens)"><Chips options={getAdminDb().groups.filter(g => g.orgId === hospital && g.active).map(g => ({ value: g.id, label: g.name }))} value={m.groups ?? []} onChange={v => set(d => { d.groups = v; d.wards = []; })} /></Field>}
             {can('priority') && <Field label="Priority"><Segmented value={m.priority} onChange={v => set(d => { d.priority = v; })} options={PRIORITIES} /></Field>}
           </Section>
         </div>
@@ -620,7 +612,7 @@ function dayRows(db: ReturnType<typeof useMomentsDb>, hospital: string, types: C
   const rows: TRow[] = [];
   types.forEach(t => {
     const ms = db.moments.filter(m => m.hospital_id === hospital && m.card_type_id === t.id);
-    const list: (Moment | null)[] = t.category === 'automatic' ? [ms[0] ?? null] : ms;
+    const list: (Moment | null)[] = t.category === 'automatic' || (!ms.length && !t.hospital_id) ? [ms[0] ?? null] : ms;
     list.forEach(m => {
       const name = m?.title?.en || t.name.en;
       let bars: [number, number][] = [];

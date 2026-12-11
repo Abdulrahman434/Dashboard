@@ -173,7 +173,9 @@ export interface Moment {
   active: boolean;
   priority: Priority;
   platforms: Platform[];
-  wards: string[];               // empty = all wards
+  wards: string[];               // older moments; groups replace it
+  /** Device groups (admin → Devices) this moment shows on; empty = every screen. */
+  groups?: string[];
   title: Partial<Tri>;           // missing language = card type default
   subtitle: Partial<Tri>;
   image_url: string | null;      // null = card type default

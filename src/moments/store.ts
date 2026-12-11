@@ -193,6 +193,18 @@ function load(): MomentsDb {
     if (!l) { l = layoutsFrom([c])[0]; out.layouts.push(l); }
     c.layout_id = l.id;
   }
+  // One layout per built-in look: older saves had one per look and source ("Full image · HIS", "Full image · Recurring").
+  for (const l of [...out.layouts]) {
+    if (l.standard || l.layout === 'designed') continue;
+    const keep = out.layouts.find(x => !x.standard && x.layout === l.layout);
+    if (!keep) continue;
+    if (keep !== l) {
+      out.cardTypes.forEach(c => { if (c.layout_id === l.id) c.layout_id = keep.id; });
+      keep.platforms_allowed = [...new Set([...(keep.platforms_allowed ?? []), ...(l.platforms_allowed ?? [])])];
+      if (l.hospital_use) keep.hospital_use = true;
+      out.layouts = out.layouts.filter(x => x !== l);
+    } else if (/ · /.test(l.name) && LAYOUT_NAMES[l.layout]) l.name = LAYOUT_NAMES[l.layout];
+  }
   // Layouts keep the screens and hospital rules; fill them where an older save left them out.
   for (const l of out.layouts) {
     if (!l.platforms_allowed?.length) l.platforms_allowed = out.cardTypes.find(c => c.layout_id === l.id)?.platforms_allowed ?? ['bedside', 'tv'];
@@ -268,9 +280,10 @@ export const availableTypes = (d: MomentsDb, hospitalId: string) =>
 export function layoutsFrom(cards: CardType[]): CardLayout[] {
   const out: CardLayout[] = [];
   for (const c of cards) {
-    if (out.some(l => l.layout === c.layout && l.source === c.source)) continue;
-    const name = c.source === 'adhan-api' ? 'Prayer' : `${LAYOUT_NAMES[c.layout] ?? c.layout} · ${SOURCE_NAMES[c.source] ?? c.source}`;
-    out.push({ id: `cl-${c.layout}-${c.source}`, name, layout: c.layout, source: c.source, platforms_allowed: [...c.platforms_allowed],
+    const std = c.source === 'adhan-api';
+    if (out.some(l => l.layout === c.layout && !!l.standard === std)) continue;
+    const name = std ? 'Prayer' : LAYOUT_NAMES[c.layout] ?? c.layout;
+    out.push({ id: std ? `cl-${c.layout}-${c.source}` : `cl-${c.layout}`, name, layout: c.layout, source: c.source, platforms_allowed: [...c.platforms_allowed],
       hospital_editable: [...c.hospital_editable], standard: c.source === 'adhan-api' || undefined, updated_at: new Date().toISOString() });
   }
   return out;

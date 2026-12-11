@@ -116,7 +116,7 @@ function LayoutsTab({ onEdit }: { onEdit: (l: CardLayout) => void }) {
     ) },
     { key: 'look', header: 'Look', sort: l => layoutLabel(l.layout), render: l => layoutLabel(l.layout) },
     { key: 'screens', header: 'Screens', render: l => (l.platforms_allowed ?? []).map(p => PLATFORMS.find(x => x.value === p)?.label).join(' · ') },
-    { key: 'hospital', header: 'Hospitals can use', sort: l => (l.hospital_use ? 1 : 0), render: l => l.hospital_use ? <StatusBadge tone="green">For recurring moments</StatusBadge> : <span className="text-[#9CA3AF]">—</span> },
+    { key: 'hospital', header: 'Hospitals can use', sort: l => (l.hospital_use !== false ? 1 : 0), render: l => l.hospital_use !== false && !l.standard && l.layout !== 'people' && l.layout !== 'journey-stepper' ? <StatusBadge tone="green">For recurring moments</StatusBadge> : <span className="text-[#9CA3AF]">—</span> },
     { key: 'cards', header: 'Cards', sort: l => cards(l.id), render: l => cards(l.id) },
     { key: 'act', header: '', className: 'text-end', render: l => (
       <span onClick={e => e.stopPropagation()}>
@@ -215,7 +215,7 @@ function LayoutDialog({ initial, isNew, onClose, onSaved }: { initial: CardLayou
         </Field>
         {!locked && (
           <label className="inline-flex items-center gap-2 cursor-pointer text-[13px] text-[#16274D]">
-            <BoxCheck checked={!!l.hospital_use} onChange={v => setL({ ...l, hospital_use: v })} />
+            <BoxCheck checked={l.hospital_use !== false} onChange={v => setL({ ...l, hospital_use: v })} />
             Hospitals can use this layout for their own recurring moments
           </label>
         )}
@@ -230,7 +230,7 @@ export function LayoutPicker({ selected, onPick, onNew, onClose, hospital }: { s
   const db = useMomentsDb();
   const [brand] = useBrand();
   const ctx = useMemo(() => sampleContext(), []);
-  const layouts = db.layouts.filter(l => !l.standard && (!hospital || (l.hospital_use && l.layout !== 'people' && l.layout !== 'journey-stepper')));
+  const layouts = db.layouts.filter(l => !l.standard && (!hospital || (l.hospital_use !== false && l.layout !== 'people' && l.layout !== 'journey-stepper')));
   return (
     <Modal title="New card · choose a card layout" width="max-w-5xl" onClose={onClose}
       footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn></>}>
@@ -404,7 +404,7 @@ export function CardTypeEditor({ initial, isNew, onClose, onBack, hospital }: { 
             <div className="grid grid-cols-2 gap-3">
               <Field label="Card layout">
                 <Select value={t.layout_id ?? ''} onChange={pickLayout}
-                  options={db.layouts.filter(l => l.id === t.layout_id || (!l.standard && (!hospital || (l.hospital_use && l.layout !== 'people' && l.layout !== 'journey-stepper')))).map(l => ({ value: l.id, label: l.name }))} />
+                  options={db.layouts.filter(l => l.id === t.layout_id || (!l.standard && (!hospital || (l.hospital_use !== false && l.layout !== 'people' && l.layout !== 'journey-stepper')))).map(l => ({ value: l.id, label: l.name }))} />
               </Field>
               <Field label="Look"><div className="h-[38px] flex items-center gap-1.5"><StatusBadge tone="gray">{layoutLabel(t.layout)}</StatusBadge></div></Field>
             </div>
