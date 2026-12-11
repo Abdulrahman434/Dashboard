@@ -25,7 +25,9 @@ export interface CardDesign {
   boxes: DesignBox[];
 }
 export type Source = 'manual-schedule' | 'recurrence' | 'adhan-api' | 'his' | 'external-feed';
-export type Priority = 'high' | 'normal' | 'low';
+export type Priority = 'critical' | 'high' | 'normal' | 'low';
+/** How long a card of each priority stays on screen before the next: minutes, or 'always' (stays until it ends). */
+export type Rotation = Record<Priority, number | 'always'>;
 /** Fields a hospital may change on a moment of this card type. */
 export type Editable = 'active' | 'priority' | 'wards' | 'platforms' | 'title' | 'subtitle' | 'image' | 'cta' | 'schedule';
 export type Badge = 'none' | 'event-date' | 'today' | 'prayer' | 'time' | 'name';
@@ -193,6 +195,8 @@ export interface MomentSettings {
   quiet_hours_end: string;
   default_show_for_min: number;
   signage_allowed: boolean;
+  /** Rotation time per priority on screens (bedside Moments card and screensaver). Missing: DEFAULT_ROTATION. */
+  rotation?: Rotation;
   /** ROL-3 codes that mean "nurse" in this hospital's messages (O-Sense CareConnect uses RN, NUR, NURSE). */
   nurse_role_codes?: string[];
   /** Card colour on screens: the hospital's brand identity colour, or a custom one. */

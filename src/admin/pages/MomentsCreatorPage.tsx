@@ -21,7 +21,7 @@ import {
   DAYS, EDITABLE, FEED_KEYS, fromHM, toHM, HIS_EVENTS, allParams, unknownParams, LAYOUTS, PLATFORMS, PRAYERS, PICKABLE_SOURCES, REPEATS, SOURCES, layoutLabel, sampleContext, sourceLabel, tri, whenText,
 } from '../../moments/catalog';
 import { Chips, Field, ImageField, PreviewPanel, Section, Segmented, Select, Tokens, TriInput, cx, inputCls, useBrand, CtaEditor, ParamInput , BoxCheck, VideoField } from '../../moments/fields';
-import { uid, updateMoments, useMomentsDb } from '../../moments/store';
+import { newMoment, uid, updateMoments, useMomentsDb } from '../../moments/store';
 import type { CardLayout, CardType, ExternalFeed, Layout, Platform, Source, Tri } from '../../moments/types';
 
 const deny = () => toast.error('You do not have permission to change moments.');
@@ -29,7 +29,7 @@ const audit = (action: string, resource: string, detail?: string) => mutate('con
 const nowIso = () => new Date().toISOString();
 const slug = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-function blankType(layout?: CardLayout): CardType {
+export function blankType(layout?: CardLayout): CardType {
   const t = nowIso();
   const c: CardType = {
     id: uid('ct'), key: '', name: tri(), category: 'scheduled', slot: 'moment', layout: 'image-full-dark', source: 'manual-schedule',
@@ -225,11 +225,12 @@ function LayoutDialog({ initial, isNew, onClose, onSaved }: { initial: CardLayou
 }
 
 /** Step 1 of a new card: use a card layout, or make a new one. */
-function LayoutPicker({ selected, onPick, onNew, onClose }: { selected?: string; onPick: (l: CardLayout) => void; onNew: () => void; onClose: () => void }) {
+/** hospital: the hospital dashboard's New card — only the layouts CareInn opened to hospitals, and no new layout. */
+export function LayoutPicker({ selected, onPick, onNew, onClose, hospital }: { selected?: string; onPick: (l: CardLayout) => void; onNew?: () => void; onClose: () => void; hospital?: boolean }) {
   const db = useMomentsDb();
   const [brand] = useBrand();
   const ctx = useMemo(() => sampleContext(), []);
-  const layouts = db.layouts.filter(l => !l.standard);
+  const layouts = db.layouts.filter(l => !l.standard && (!hospital || (l.hospital_use && l.layout !== 'people' && l.layout !== 'journey-stepper')));
   return (
     <Modal title="New card · choose a card layout" width="max-w-5xl" onClose={onClose}
       footer={<><Btn variant="ghost" onClick={onClose}>Cancel</Btn></>}>
@@ -244,10 +245,11 @@ function LayoutPicker({ selected, onPick, onNew, onClose }: { selected?: string;
             </div>
           </button>
         ))}
-        <button type="button" onClick={onNew}
+        {hospital && !layouts.length && <p className="col-span-full text-[13px] text-[#6B7280]">No card layouts are open to hospitals yet. CareInn opens them in Moments Creator.</p>}
+        {onNew && <button type="button" onClick={onNew}
           className="rounded-xl border-2 border-dashed border-[#4EBEE3] text-[#4EBEE3] text-[13px] font-medium flex flex-col items-center justify-center gap-2 min-h-[160px] hover:bg-[#4EBEE3]/5">
           <Plus size={22} />New card layout
-        </button>
+        </button>}
       </div>
     </Modal>
   );
@@ -315,7 +317,11 @@ function CardsTab({ onEdit }: { onEdit: (t: CardType, isNew?: boolean) => void }
 // ── Card type editor ─────────────────────────────────────────────────────────
 const IMAGE_LAYOUTS: Layout[] = ['image-full-dark', 'image-left-gradient'];
 
-function CardTypeEditor({ initial, isNew, onClose, onBack }: { initial: CardType; isNew: boolean; onClose: () => void; onBack?: () => void }) {
+/**
+ * hospital: the hospital dashboard's New card. Same editor; the source is Recurring and fixed, the card belongs to that
+ * hospital, and saving publishes it and adds it to the hospital's scheduled moments, switched on.
+ */
+export function CardTypeEditor({ initial, isNew, onClose, onBack, hospital }: { initial: CardType; isNew: boolean; onClose: () => void; onBack?: () => void; hospital?: string }) {
   const db = useMomentsDb();
   const [t, setT] = useState<CardType>(initial);
   const ctx = useMemo(() => sampleContext(), []);
@@ -365,10 +371,14 @@ function CardTypeEditor({ initial, isNew, onClose, onBack }: { initial: CardType
     const wasPublished = initial.status === 'published' && !isNew;
     const next: CardType = { ...t, key: t.key || slug(t.name.en), status, updated_at: nowIso(), version: status === 'published' ? t.version + 1 : t.version };
     const action = status === 'published' ? `Card published v${next.version}` : wasPublished ? 'Card unpublished' : isNew ? 'Card created' : 'Card updated';
-    if (!audit(action, `Card: ${next.name.en}`)) return deny();
+    if (!hospital && !audit(action, `Card: ${next.name.en}`)) return deny();
+    if (hospital) next.hospital_id = hospital;
     updateMoments(d => {
       const i = d.cardTypes.findIndex(x => x.id === next.id);
       if (i >= 0) d.cardTypes[i] = next; else d.cardTypes.push(next);
+      if (hospital && !d.moments.some(m => m.hospital_id === hospital && m.card_type_id === next.id)) {
+        const m = newMoment(next, hospital); m.active = true; d.moments.push(m);
+      }
     });
     toast.success(status === 'published' ? `Published v${next.version}` : wasPublished ? 'Unpublished' : 'Saved as draft');
     onClose();
@@ -381,8 +391,8 @@ function CardTypeEditor({ initial, isNew, onClose, onBack }: { initial: CardType
       footer={locked ? <Btn variant="ghost" onClick={onClose}>Close</Btn> : <>
         {onBack && <Btn variant="ghost" onClick={onBack}><ChevronLeft size={16} />Back to card layout</Btn>}
         <Btn variant="ghost" onClick={onClose}>Cancel</Btn>
-        <Btn variant="secondary" perm="content.manage" onClick={() => save('draft')}>{published ? 'Unpublish' : 'Save draft'}</Btn>
-        <Btn perm="content.manage" onClick={() => save('published')}>{published ? `Publish v${t.version + 1}` : 'Publish'}</Btn>
+        {!hospital && <Btn variant="secondary" perm="content.manage" onClick={() => save('draft')}>{published ? 'Unpublish' : 'Save draft'}</Btn>}
+        <Btn perm={hospital ? undefined : 'content.manage'} onClick={() => save('published')}>{hospital ? 'Save' : published ? `Publish v${t.version + 1}` : 'Publish'}</Btn>
       </>}>
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-6 items-start">
         <fieldset disabled={locked} className="space-y-4 min-w-0">
@@ -394,13 +404,13 @@ function CardTypeEditor({ initial, isNew, onClose, onBack }: { initial: CardType
             <div className="grid grid-cols-2 gap-3">
               <Field label="Card layout">
                 <Select value={t.layout_id ?? ''} onChange={pickLayout}
-                  options={db.layouts.filter(l => !l.standard || l.id === t.layout_id).map(l => ({ value: l.id, label: l.name }))} />
+                  options={db.layouts.filter(l => l.id === t.layout_id || (!l.standard && (!hospital || (l.hospital_use && l.layout !== 'people' && l.layout !== 'journey-stepper')))).map(l => ({ value: l.id, label: l.name }))} />
               </Field>
               <Field label="Look"><div className="h-[38px] flex items-center gap-1.5"><StatusBadge tone="gray">{layoutLabel(t.layout)}</StatusBadge></div></Field>
             </div>
             <Field label="Source">
               <Segmented value={t.source} onChange={(v: Source) => set(d => applySource(d, v))}
-                options={(locked ? SOURCES.filter(x => x.value === 'adhan-api') : PICKABLE_SOURCES).map(x => ({ value: x.value, label: x.label }))} />
+                options={(locked ? SOURCES.filter(x => x.value === 'adhan-api') : hospital ? SOURCES.filter(x => x.value === 'recurrence') : PICKABLE_SOURCES).map(x => ({ value: x.value, label: x.label }))} />
             </Field>
             {isApi && (
               <Field label="API">

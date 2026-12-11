@@ -13,11 +13,12 @@ import { Btn, Card, Toggle } from '../food/foodAtoms';
 import { getDb as getAdminDb } from '../../admin/store/adminStore';
 import { CARD_H, CARD_W, Fit, MomentCard, Scaled } from '../../moments/MomentCard';
 import { ScreenPreview } from '../../moments/ScreenPreview';
-import { DAYS, PLATFORMS, PRAYERS, PRIORITIES, WARDS, platformLabel, sampleContext, sourceLabel, tri, whenText } from '../../moments/catalog';
+import { DAYS, DEFAULT_ROTATION, PLATFORMS, PRAYERS, PRIORITIES, WARDS, platformLabel, sampleContext, sourceLabel, tri, whenText } from '../../moments/catalog';
 import { Chips, Field, ImageField, PreviewPanel, Section, Segmented, Select, Tokens, TriInput, cx, inputCls, momentColor, CardColorPicker, CtaEditor, VideoField } from '../../moments/fields';
 import { simContext, simulate, type SimState } from '../../moments/resolve';
 import { availableTypes, currentHospitalId, currentUser, newMoment, settingsFor, uid, updateMoments, useMomentsDb } from '../../moments/store';
 import { usePublishState } from '../../moments/publish';
+import { CardTypeEditor, LayoutPicker, applySource, blankType } from '../../admin/pages/MomentsCreatorPage';
 import type {CardLayout, CardType, Lang, Moment, MomentSettings, Platform, Priority, StaffMember, Tri } from '../../moments/types';
 
 const thLeft = "py-3 px-4 text-left text-[12px] font-semibold text-[#16274D] font-['Poppins',sans-serif]";
@@ -107,6 +108,11 @@ export default function MomentsPage() {
   const [tab, setTab] = useState('automatic');
   const [selected, setSelected] = useState<string[]>([]);
   const [editing, setEditing] = useState<{ t: CardType | null; m: Moment | null; isNew: boolean; at?: At } | null>(null);
+  const [rotationOpen, setRotationOpen] = useState(false);
+  /** New card: the admin Card list's editor, with the source fixed to Recurring (see CardTypeEditor's hospital mode). */
+  const [picking, setPicking] = useState(false);
+  const [newCard, setNewCard] = useState<CardType | null>(null);
+  const startCard = (l: CardLayout) => { const c = blankType(l); applySource(c, 'recurrence'); setPicking(false); setNewCard(c); };
   const addAt = (at: At) => setEditing({ t: null, m: null, isNew: true, at });
   const types = availableTypes(db, hospital);
   const auto = types.filter(t => t.category === 'automatic');
@@ -155,6 +161,8 @@ export default function MomentsPage() {
                 )}
               </>
             )}
+            <Btn onClick={() => setRotationOpen(true)}>Rotation</Btn>
+            {tab === 'scheduled' && <Btn onClick={() => setPicking(true)}>+ New card</Btn>}
             {tab === 'scheduled' && <Btn variant="primary" onClick={() => setEditing({ t: null, m: null, isNew: true })}>+ Add moment</Btn>}
           </div>
         </div>
@@ -167,8 +175,37 @@ export default function MomentsPage() {
           {tab === 'preview' && <PreviewTab hospital={hospital} />}
         </div>
       </Card>
+      {picking && <LayoutPicker hospital onPick={startCard} onClose={() => setPicking(false)} />}
+      {newCard && <CardTypeEditor initial={newCard} isNew hospital={hospital} onClose={() => setNewCard(null)} onBack={() => { setNewCard(null); setPicking(true); }} />}
+      {rotationOpen && <RotationPopup hospital={hospital} onClose={() => setRotationOpen(false)} />}
       {editing && <MomentEditor hospital={hospital} type={editing.t} moment={editing.m} isNew={editing.isNew} at={editing.at} onClose={() => setEditing(null)} />}
     </div>
+  );
+}
+
+/** How long each priority's card stays on screen before the next. Saving updates the terminals right away. */
+function RotationPopup({ hospital, onClose }: { hospital: string; onClose: () => void }) {
+  const db = useMomentsDb();
+  const rotation = { ...DEFAULT_ROTATION, ...settingsFor(db, hospital).rotation };
+  const options = [{ value: 'always', label: 'Always on' }, ...[1, 2, 3, 5, 10].map(n => ({ value: String(n), label: `${n} min` }))];
+  const set = (p: Priority, v: string) => updateMoments(d => {
+    let s = d.settings.find(x => x.hospital_id === hospital);
+    if (!s) { s = settingsFor(d, hospital); d.settings.push(s); }
+    s.rotation = { ...DEFAULT_ROTATION, ...s.rotation, [p]: v === 'always' ? 'always' : Number(v) };
+  });
+  return (
+    <Popup title="Rotation" sub="How long a moment of each priority stays on screen before the next one" onClose={onClose} width="max-w-[520px]"
+      footer={<Btn variant="primary" onClick={onClose}>Done</Btn>}>
+      <div className="flex flex-col gap-3">
+        {PRIORITIES.map(p => (
+          <div key={p.value} className="flex items-center justify-between gap-4">
+            <span className="text-[14px] font-medium text-[#19233a]">{p.label}</span>
+            <div className="w-[180px]"><Select value={String(rotation[p.value])} onChange={v => set(p.value, v)} options={options} /></div>
+          </div>
+        ))}
+        <p className="text-[12.5px] text-[#6B7280]">Always on keeps that moment on screen while it is due; other moments wait until it ends.</p>
+      </div>
+    </Popup>
   );
 }
 

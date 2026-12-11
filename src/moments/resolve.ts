@@ -117,7 +117,7 @@ export interface Outcome { moment: Moment; type: CardType; show: boolean; reason
 const mins = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return (h || 0) * 60 + (m || 0); };
 const fmt = (n: number) => `${two(Math.floor(((n % 1440) + 1440) % 1440 / 60))}:${two(((n % 60) + 60) % 60)}`;
 const inWindow = (t: number, from: number, to: number) => (from <= to ? t >= from && t < to : t >= from || t < to);
-const PRIORITY = { high: 0, normal: 1, low: 2 } as const;
+const PRIORITY = { critical: 0, high: 1, normal: 2, low: 3 } as const;
 
 /** Next / current prayer around the given time, for the countdown card. */
 export function prayerAround(time: string, before: number, after: number) {

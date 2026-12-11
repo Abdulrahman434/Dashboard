@@ -1,5 +1,5 @@
 /** Moments — labels, option lists and plain-word descriptions shared by both portals. */
-import type {CardDesign, CardType, Category, Editable, Layout, LiveContext, Moment, Platform, Priority, Source, Tri, Cta, CtaKind, CtaType } from './types';
+import type {CardDesign, CardType, Category, Editable, Layout, LiveContext, Moment, Platform, Priority, Source, Tri, Cta, CtaKind, CtaType, Rotation } from './types';
 
 export const tri = (en = '', ar = '', ur = ''): Tri => ({ en, ar, ur });
 
@@ -54,8 +54,10 @@ export const PLATFORMS: { value: Platform; label: string }[] = [
 export const platformLabel = (p: Platform) => PLATFORMS.find(x => x.value === p)?.label ?? p;
 
 export const PRIORITIES: { value: Priority; label: string }[] = [
-  { value: 'high', label: 'High' }, { value: 'normal', label: 'Normal' }, { value: 'low', label: 'Low' },
+  { value: 'critical', label: 'Critical' }, { value: 'high', label: 'High' }, { value: 'normal', label: 'Medium' }, { value: 'low', label: 'Low' },
 ];
+
+export const DEFAULT_ROTATION: Rotation = { critical: 'always', high: 2, normal: 1, low: 1 };
 
 export const EDITABLE: { value: Editable; label: string }[] = [
   { value: 'active', label: 'On / off' },
