@@ -5,7 +5,7 @@
  *  - External APIs: endpoints and their field mapping; a card on an API layout picks one.
  * Hospitals then switch cards on in the dashboard (Content Manager → Moments).
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowUp, ChevronLeft, ChevronRight, Copy, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import PillTabs from '../../components/PillTabs';
@@ -16,12 +16,12 @@ import {
 import { CARD_H, CARD_W, Fit, MomentCard } from '../../moments/MomentCard';
 import { ScreenPreview } from '../../moments/ScreenPreview';
 import { Designer, sampleCard } from '../../moments/Designer';
-import { BLANK_DESIGN, DESIGN_TEMPLATES } from '../../moments/catalog';
+import { BLANK_DESIGN, DESIGN_TEMPLATES , pickImage } from '../../moments/catalog';
 import {
   DAYS, EDITABLE, FEED_KEYS, fromHM, toHM, HIS_EVENTS, allParams, unknownParams, LAYOUTS, PLATFORMS, PRAYERS, PICKABLE_SOURCES, REPEATS, SOURCES, layoutLabel, sampleContext, sourceLabel, tri, whenText,
 } from '../../moments/catalog';
-import { Chips, Field, ImageField, PreviewPanel, Section, Segmented, Select, Tokens, TriInput, cx, inputCls, useBrand, CtaEditor, ParamInput , BoxCheck, VideoField } from '../../moments/fields';
-import { newMoment, uid, updateMoments, useMomentsDb } from '../../moments/store';
+import { Chips, Field, ImageField, ImagesField, PreviewPanel, Section, Segmented, Select, Tokens, TriInput, cx, inputCls, useBrand, CtaEditor, ParamInput , BoxCheck, VideoField } from '../../moments/fields';
+import { getMomentsDb, mergeLayouts, newMoment, uid, updateMoments, useMomentsDb } from '../../moments/store';
 import type { CardLayout, CardType, ExternalFeed, Layout, Platform, Source, Tri } from '../../moments/types';
 
 const deny = () => toast.error('You do not have permission to change moments.');
@@ -77,6 +77,8 @@ export default function MomentsCreatorPage() {
   const [editing, setEditing] = useState<{ type: CardType; isNew: boolean } | null>(null);
   const [layout, setLayout] = useState<{ l: CardLayout; isNew: boolean } | null>(null);
   const [addFeed, setAddFeed] = useState(false);
+  // Older saves kept one layout per look and source; fold them into one per look and keep that.
+  useEffect(() => { if (mergeLayouts(structuredClone(getMomentsDb()))) updateMoments(d => { mergeLayouts(d); }); }, []);
   const [picking, setPicking] = useState(false);
   const [pickedLayout, setPickedLayout] = useState<CardLayout | null>(null);
   const startCard = (l: CardLayout) => { setPickedLayout(l); setPicking(false); setEditing({ type: blankType(l), isNew: true }); };
@@ -421,12 +423,9 @@ export function CardTypeEditor({ initial, isNew, onClose, onBack, hospital }: { 
             )}
           </Section>
 
-          <Section title="Default content" right={<Tokens />}>
+          <Section defaultOpen={false} title="Default content" right={<Tokens />}>
             <Field label="Title"><TriInput value={def.defaults.title} required onChange={v => set(d => { d.definition.defaults.title = { ...d.definition.defaults.title, ...v } as Tri; })} /></Field>
             <Field label="Subtitle"><TriInput multiline value={def.defaults.subtitle} onChange={v => set(d => { d.definition.defaults.subtitle = { ...d.definition.defaults.subtitle, ...v } as Tri; })} /></Field>
-            {(IMAGE_LAYOUTS.includes(t.layout) || (t.layout === 'designed' && t.design?.background === 'image')) && (
-              <Field label="Image"><ImageField value={def.defaults.image} onChange={v => set(d => { d.definition.defaults.image = v; })} /></Field>
-            )}
             {t.layout === 'designed' && t.design?.background === 'video' && (
               <Field label="Video"><VideoField value={def.defaults.video ?? ''} onChange={v => set(d => { d.definition.defaults.video = v; })} /></Field>
             )}
@@ -445,8 +444,15 @@ export function CardTypeEditor({ initial, isNew, onClose, onBack, hospital }: { 
             <Field label="Action"><CtaEditor value={def.defaults.cta} onChange={c => set(d => { d.definition.defaults.cta = c; })} /></Field>
           </Section>
 
+          {(IMAGE_LAYOUTS.includes(t.layout) || (t.layout === 'designed' && t.design?.background === 'image')) && (
+            <Section title="Images" defaultOpen={false}>
+              <ImagesField value={def.defaults.images ?? (def.defaults.image ? { '16:9': def.defaults.image } : {})}
+                onChange={v => set(d => { d.definition.defaults.images = v; d.definition.defaults.image = pickImage(v, '16:9').src; })} />
+            </Section>
+          )}
+
           {(isHis || isApi) && !journey && def.trigger && (
-            <Section title={isApi ? 'When the API sends an item' : 'Hospital system trigger'}>
+            <Section defaultOpen={false} title={isApi ? 'When the API sends an item' : 'Hospital system trigger'}>
               <Field label="Show">
                 <Segmented value={def.trigger.start ?? 'event'} onChange={v => set(d => { const tr = d.definition.trigger!; tr.start = v; if (v === 'time') { tr.at ||= '10:00'; tr.end ||= '10:10'; } })}
                   options={[{ value: 'event', label: isApi ? 'New item' : 'Event' }, { value: 'time', label: 'Time' }]} />
@@ -528,7 +534,7 @@ export function CardTypeEditor({ initial, isNew, onClose, onBack, hospital }: { 
           )}
 
           {t.layout === 'people' && (
-            <Section title="People" right={(def.people?.length ?? 0) < 2 ? <Btn variant="ghost" className="h-[30px]" onClick={() => set(d => { d.definition.people = [...(d.definition.people ?? []), { name: tri(), role: tri(), image: '' }]; })}><Plus size={14} />Person</Btn> : undefined}>
+            <Section defaultOpen={false} title="People" right={(def.people?.length ?? 0) < 2 ? <Btn variant="ghost" className="h-[30px]" onClick={() => set(d => { d.definition.people = [...(d.definition.people ?? []), { name: tri(), role: tri(), image: '' }]; })}><Plus size={14} />Person</Btn> : undefined}>
               {(def.people ?? []).map((p, i) => (
                 <div key={i} className="rounded-lg border border-gray-200 p-3 space-y-2">
                   <div className="flex items-center justify-between">
@@ -548,7 +554,7 @@ export function CardTypeEditor({ initial, isNew, onClose, onBack, hospital }: { 
           )}
 
           {journey && (
-            <Section title="Journey steps" right={<Btn variant="ghost" className="h-[30px]" onClick={() => set(d => { d.definition.steps = [...(d.definition.steps ?? []), { key: '', label: tri() }]; })}><Plus size={14} />Step</Btn>}>
+            <Section defaultOpen={false} title="Journey steps" right={<Btn variant="ghost" className="h-[30px]" onClick={() => set(d => { d.definition.steps = [...(d.definition.steps ?? []), { key: '', label: tri() }]; })}><Plus size={14} />Step</Btn>}>
               {(def.steps ?? []).map((s, i) => (
                 <div key={i} className="rounded-lg border border-gray-200 p-3 space-y-2">
                   <div className="grid grid-cols-[110px_1fr_1fr_auto] gap-2 items-center">
@@ -570,7 +576,7 @@ export function CardTypeEditor({ initial, isNew, onClose, onBack, hospital }: { 
           )}
 
           {t.source === 'adhan-api' && def.prayer && (
-            <Section title="Prayer timing">
+            <Section defaultOpen={false} title="Prayer timing">
               <Field label="Prayers"><Chips options={PRAYERS.map(p => ({ value: p.key, label: p.name.en }))} value={def.prayer.prayers} onChange={v => set(d => { d.definition.prayer!.prayers = v; })} /></Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Minutes before"><input type="number" min={0} className={inputCls} value={def.prayer.show_before_min} onChange={e => set(d => { d.definition.prayer!.show_before_min = Math.max(0, +e.target.value); })} /></Field>
@@ -580,7 +586,7 @@ export function CardTypeEditor({ initial, isNew, onClose, onBack, hospital }: { 
           )}
 
           {t.category === 'scheduled' && def.timing && (
-            <Section title="Default timing">
+            <Section defaultOpen={false} title="Default timing">
               <div className="grid grid-cols-3 gap-3">
                 <Field label="Time"><input type="time" className={inputCls} value={def.timing.time} onChange={e => set(d => { d.definition.timing!.time = e.target.value; })} /></Field>
                 <Field label="Min before"><input type="number" min={0} className={inputCls} value={def.timing.show_before_min} onChange={e => set(d => { d.definition.timing!.show_before_min = Math.max(0, +e.target.value); })} /></Field>

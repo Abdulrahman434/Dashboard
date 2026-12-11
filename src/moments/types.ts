@@ -30,6 +30,10 @@ export type Priority = 'critical' | 'high' | 'normal' | 'low';
 export type Rotation = Record<Priority, number | 'always'>;
 /** Fields a hospital may change on a moment of this card type. */
 export type Editable = 'active' | 'priority' | 'wards' | 'platforms' | 'title' | 'subtitle' | 'image' | 'cta' | 'schedule';
+/** Image shapes a card can carry; screens use the closest one uploaded. */
+export type Ratio = '16:9' | '4:3' | '3:1' | '3:4' | '9:16' | '1:3';
+export type ImageSet = Partial<Record<Ratio, string>>;
+
 export type Badge = 'none' | 'event-date' | 'today' | 'prayer' | 'time' | 'name';
 
 /**
@@ -78,7 +82,7 @@ export interface Definition {
   prayer?: { prayers: string[]; show_before_min: number; show_for_min: number }; // source "adhan-api"
   /** Journey steps: each moves on by a HIS event or an API call (GET url), with an optional condition. */
   steps?: { key: string; label: Tri; event?: string; url?: string; condition?: string }[];
-  defaults: { title: Tri; subtitle: Tri; image: string; badge: Badge; cta: Cta; video?: string };
+  defaults: { title: Tri; subtitle: Tri; image: string; images?: ImageSet; badge: Badge; cta: Cta; video?: string };
   /**
    * People card: up to two people, in the order shown. Name, role and image use values, e.g. {nurseName}, {doctorImage}.
    * A person whose name comes back empty is left out; with nobody left the card doesn't show.
@@ -162,6 +166,8 @@ export interface Moment {
   id: string;
   /** The hospital's badge for this moment; falls back to the card's. */
   badge?: Badge;
+  /** The hospital's images by shape; any one fills the others. */
+  images?: ImageSet;
   /** The hospital's own name for the card, shown by the 'name' badge; falls back to the card name. */
   name?: Partial<Tri>;
   /** Video for a designed card with a video background. */

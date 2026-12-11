@@ -1,5 +1,5 @@
 /** Moments — labels, option lists and plain-word descriptions shared by both portals. */
-import type {CardDesign, CardType, Category, Editable, Layout, LiveContext, Moment, Platform, Priority, Source, Tri, Cta, CtaKind, CtaType, Rotation } from './types';
+import type { ImageSet, Ratio,CardDesign, CardType, Category, Editable, Layout, LiveContext, Moment, Platform, Priority, Source, Tri, Cta, CtaKind, CtaType, Rotation } from './types';
 
 export const tri = (en = '', ar = '', ur = ''): Tri => ({ en, ar, ur });
 
@@ -263,4 +263,20 @@ export function sampleContext(now = new Date()): LiveContext {
     prayer: { name: PRAYERS[2].name, at: PRAYERS[2].at, minutesLeft: 12 },
     now,
   };
+}
+
+/** Image shapes, in the order the editor shows them (the ones screens use today first). */
+export const RATIOS: { value: Ratio; w: number; h: number }[] = [
+  { value: '16:9', w: 16, h: 9 }, // screen saver and TV cards
+  { value: '3:1', w: 3, h: 1 },   // Layout 5 home card
+  // Add a shape here when a moment of that size is added (4:3, 3:4, 9:16, 1:3 are in Ratio already).
+];
+const RATIO_VALUE: Record<Ratio, number> = { '16:9': 16 / 9, '4:3': 4 / 3, '3:1': 3, '3:4': 3 / 4, '9:16': 9 / 16, '1:3': 1 / 3 };
+const ratioOf = (r: Ratio) => RATIO_VALUE[r];
+/** The image for a shape: the one uploaded for it, else the closest shape uploaded, else the fallback. */
+export function pickImage(set: ImageSet | undefined, want: Ratio, fallback = ''): { src: string; from?: Ratio } {
+  const have = (Object.keys(set ?? {}) as Ratio[]).filter(k => set![k]);
+  if (!have.length) return { src: fallback };
+  const best = have.sort((a, b) => Math.abs(Math.log(ratioOf(a) / ratioOf(want))) - Math.abs(Math.log(ratioOf(b) / ratioOf(want))))[0];
+  return { src: set![best]!, from: best };
 }

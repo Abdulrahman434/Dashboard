@@ -6,7 +6,7 @@
 import { PRAYERS, tri } from './catalog';
 import { integrationFor, settingsFor } from './store';
 import { normalizeCta } from './catalog';
-import type { Person, Badge, CardType, Cta, Lang, LiveContext, Moment, MomentsDb, Platform, Tri } from './types';
+import type { ImageSet, Person, Badge, CardType, Cta, Lang, LiveContext, Moment, MomentsDb, Platform, Tri } from './types';
 
 export const pick = (t: Partial<Tri> | undefined, lang: Lang) => (t?.[lang] || '').trim();
 export const isRtl = (lang: Lang) => lang !== 'en';
@@ -19,6 +19,8 @@ export interface CardView {
   layout: CardType['layout'];
   /** The card's name, for the 'name' badge. */
   name: string;
+  /** Images by shape; screens take the closest one. */
+  images?: ImageSet;
   title: string;
   subtitle: string;
   image: string;
@@ -91,6 +93,7 @@ export function cardView(t: CardType, m: Moment | null, lang: Lang, ctx: LiveCon
     title: fixed ? fixed.title : fill(text(m?.title, d.title, lang), ctx, lang),
     subtitle: fixed ? fixed.subtitle : fill(text(m?.subtitle, d.subtitle, lang), ctx, lang),
     image: m?.image_url || d.image,
+    images: m?.images && Object.keys(m.images).length ? m.images : d.images,
     video: m?.video_url || d.video || '',
     badge: m?.badge ?? d.badge,
     cta,

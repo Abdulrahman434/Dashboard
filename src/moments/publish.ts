@@ -9,7 +9,7 @@ import { PACKAGE_PREFIX, localPackages } from './packages';
  * and that hospital's moments and settings. Bundled images become absolute URLs.
  */
 import { normalizeCta } from './catalog';
-import type { Cta } from './types';
+import type { ImageSet, Cta } from './types';
 import { useSyncExternalStore } from 'react';
 import type { MomentsDb } from './types';
 
@@ -45,12 +45,14 @@ const fixCta = (raw?: Cta | null): Cta | null | undefined => {
 };
 
 /** Services in the production portal's package shape; links must be public. */
+/** Each shape's image as a public link; shapes without one are left out. */
+const absSet = (set?: ImageSet) => set ? Object.fromEntries(Object.entries(set).map(([k, v]) => [k, abs(v)]).filter(([, v]) => v)) : undefined;
 const packagesForScreens = () => localPackages().map(p => ({ ...p, url: p.url ? abs(p.url) ?? null : null }));
 
 export function payloadFor(db: MomentsDb, site: string) {
   const cardTypes = db.cardTypes
     .filter(t => t.status === 'published' && (!t.hospital_id || t.hospital_id === site))
-    .map(t => ({ ...t, definition: { ...t.definition, defaults: { ...t.definition.defaults, image: abs(t.definition.defaults.image) ?? '', video: abs(t.definition.defaults.video) ?? '', cta: fixCta(t.definition.defaults.cta)! } } }));
+    .map(t => ({ ...t, definition: { ...t.definition, defaults: { ...t.definition.defaults, image: abs(t.definition.defaults.image) ?? '', images: absSet(t.definition.defaults.images), video: abs(t.definition.defaults.video) ?? '', cta: fixCta(t.definition.defaults.cta)! } } }));
   const ids = new Set(cardTypes.map(t => t.id));
   return {
     version: 1,
@@ -62,7 +64,7 @@ export function payloadFor(db: MomentsDb, site: string) {
     // Saved hospital services an action can point to (service:<id>). The terminal matches them to its own app list by name.
     packages: packagesForScreens(),
     cardTypes,
-    moments: db.moments.filter(m => m.hospital_id === site && ids.has(m.card_type_id)).map(m => ({ ...m, image_url: abs(m.image_url), video_url: abs(m.video_url ?? undefined) ?? null, cta: fixCta(m.cta) })),
+    moments: db.moments.filter(m => m.hospital_id === site && ids.has(m.card_type_id)).map(m => ({ ...m, image_url: abs(m.image_url), images: absSet(m.images), video_url: abs(m.video_url ?? undefined) ?? null, cta: fixCta(m.cta) })),
   };
 }
 

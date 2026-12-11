@@ -1,13 +1,13 @@
 /** Form controls and the live preview panel shared by the Moments Creator (admin) and Moments (hospital). */
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { Check,ChevronDown, ImagePlus, Link2, X } from 'lucide-react';
+import { Check,ChevronDown, Crop, ImagePlus, Link2, X } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import { CARD_H, CARD_W, Fit, MomentCard } from './MomentCard';
 import { ScreenPreview } from './ScreenPreview';
 import { PACKAGE_PREFIX, localPackages, packageName } from './packages';
-import { CTA_KINDS, CTA_TYPES, OPEN_NOW, SERVICES, TOKENS, allParams, normalizeCta, type Param } from './catalog';
+import { CTA_KINDS, CTA_TYPES, OPEN_NOW, RATIOS, SERVICES, TOKENS, allParams, normalizeCta, pickImage, type Param } from './catalog';
 import { useMomentsDb } from './store';
-import type { Cta, CtaType, CardType, Lang, LiveContext, Moment, Platform, Tri } from './types';
+import type { Cta, CtaType, CardType, ImageSet, Lang, LiveContext, Moment, Platform, Ratio, Tri } from './types';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 export const inputCls = "w-full h-[38px] px-3 border-2 border-gray-200 rounded-lg text-[13.5px] text-[#16274D] font-['Poppins',sans-serif] focus:outline-none focus:border-[#4EBEE3] bg-white disabled:bg-gray-50 disabled:text-gray-400";
@@ -145,6 +145,110 @@ function shrink(file: File, maxDim = 1400, maxBytes = 400 * 1024): Promise<strin
 }
 
 /** Upload an image (PNG/JPG/WebP) or paste a URL. Empty = default. */
+/** One slot per image shape. Any slot may be left empty: the closest uploaded shape fills it.
+ *  An upload that is not that shape shows the part screens will keep. */
+export function ImagesField({ value, onChange, fallback }: { value: ImageSet; onChange: (v: ImageSet) => void; fallback?: ImageSet }) {
+  return (
+    <div className="flex flex-wrap gap-4 items-end">
+      {RATIOS.map(r => <RatioSlot key={r.value} ratio={r.value} w={r.w} h={r.h} own={value[r.value] ?? ''}
+        filled={pickImage(Object.keys(value).some(k => value[k as Ratio]) ? value : fallback, r.value)}
+        onChange={v => { const n = { ...value }; if (v) n[r.value] = v; else delete n[r.value]; onChange(n); }} />)}
+    </div>
+  );
+}
+
+const readFile = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onerror = rej; r.onload = () => res(String(r.result)); r.readAsDataURL(f); });
+
+function RatioSlot({ ratio, w, h, own, filled, onChange }: { key?: Ratio; ratio: Ratio; w: number; h: number; own: string; filled: { src: string; from?: Ratio }; onChange: (v: string) => void }) {
+  const [cropping, setCropping] = useState<string | null>(null);
+  const r = w / h;
+  const [bw, bh] = r >= 2 ? [252, Math.round(252 / r)] : [168, Math.round(168 / r)];
+  const src = own || filled.src;
+  const take = async (data: string) => {
+    const img = new Image();
+    img.onload = () => { if (Math.abs(img.width / img.height / r - 1) > 0.02) setCropping(data); else onChange(data); };
+    img.onerror = () => toast.error('Could not read that image');
+    img.src = data;
+  };
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-2 text-[12px]">
+        <span className="font-semibold text-[#16274D]">{ratio}</span>
+        {!own && filled.from && <span className="text-[#9CA3AF]">{filled.from}</span>}
+      </div>
+      <label className={cx('relative rounded-lg overflow-hidden cursor-pointer flex items-center justify-center bg-gray-50',
+        own ? 'border-2 border-[#4EBEE3]' : 'border-2 border-dashed border-gray-300 hover:border-[#4EBEE3]')} style={{ width: bw, height: bh }}>
+        {src ? <img src={src} alt="" className={cx('w-full h-full object-cover', !own && 'opacity-60')} /> : <ImagePlus size={18} className="text-gray-400" />}
+        <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={async e => {
+          const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+          try { take(await readFile(f)); } catch { toast.error('Could not read that image'); }
+        }} />
+        {own && (
+          <div className="absolute top-1 right-1 flex gap-1">
+            <button type="button" title="Crop" onClick={e => { e.preventDefault(); setCropping(own); }}
+              className="w-6 h-6 rounded-full bg-black/55 text-white flex items-center justify-center hover:bg-[#4EBEE3]"><Crop size={13} /></button>
+            <button type="button" title="Remove" onClick={e => { e.preventDefault(); onChange(''); }}
+              className="w-6 h-6 rounded-full bg-black/55 text-white flex items-center justify-center hover:bg-red-500"><X size={13} /></button>
+          </div>
+        )}
+      </label>
+      {cropping && <Cropper src={cropping} ratio={r} label={ratio} onCancel={() => setCropping(null)} onDone={v => { setCropping(null); onChange(v); }} />}
+    </div>
+  );
+}
+
+/** Pick the part of the image that fits the shape: drag the frame, resize it with the slider. */
+function Cropper({ src, ratio, label, onCancel, onDone }: { src: string; ratio: number; label: string; onCancel: () => void; onDone: (v: string) => void }) {
+  const [nat, setNat] = useState<{ w: number; h: number } | null>(null);
+  const [size, setSize] = useState(1);            // frame size, 1 = as large as fits
+  const [pos, setPos] = useState({ x: 0.5, y: 0.5 }); // frame centre, 0–1 of the image
+  const drag = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
+  const BOX_W = 720, BOX_H = 420;
+  if (!nat) return <img src={src} alt="" className="hidden" onLoad={e => setNat({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />;
+  const scale = Math.min(BOX_W / nat.w, BOX_H / nat.h);
+  const iw = nat.w * scale, ih = nat.h * scale;
+  const maxFw = Math.min(iw, ih * ratio);
+  const fw = maxFw * size, fh = fw / ratio;
+  const cx_ = Math.min(Math.max(pos.x * iw, fw / 2), iw - fw / 2), cy_ = Math.min(Math.max(pos.y * ih, fh / 2), ih - fh / 2);
+  const left = cx_ - fw / 2, top = cy_ - fh / 2;
+  const done = () => {
+    const sx = left / scale, sy = top / scale, sw = fw / scale, sh = fh / scale;
+    const outW = Math.min(1920, Math.round(sw)), outH = Math.round(outW / ratio);
+    const c = document.createElement('canvas'); c.width = outW; c.height = outH;
+    const img = new Image();
+    img.onload = () => { c.getContext('2d')!.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH); onDone(c.toDataURL('image/jpeg', 0.85)); };
+    img.src = src;
+  };
+  return (
+    <div className="fixed inset-0 z-[100] bg-black/50 flex items-center justify-center p-4" onMouseDown={e => e.target === e.currentTarget && onCancel()}>
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-[800px] p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-[18px] font-semibold text-[#16274D]">Crop to {label}</h3>
+          <button type="button" onClick={onCancel} className="text-[#6B7280] hover:text-[#16274D]"><X size={18} /></button>
+        </div>
+        <div className="flex justify-center bg-gray-100 rounded-lg py-3">
+          <div className="relative select-none touch-none" style={{ width: iw, height: ih }}>
+            <img src={src} alt="" draggable={false} className="w-full h-full" />
+            <div className="absolute inset-0 bg-black/55 pointer-events-none" style={{ clipPath: `polygon(0 0,100% 0,100% 100%,0 100%,0 ${top}px,${left}px ${top}px,${left}px ${top + fh}px,${left + fw}px ${top + fh}px,${left + fw}px ${top}px,0 ${top}px)` }} />
+            <div className="absolute border-2 border-[#4EBEE3] cursor-move" style={{ left, top, width: fw, height: fh }}
+              onPointerDown={e => { (e.target as HTMLElement).setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, px: cx_ / iw, py: cy_ / ih }; }}
+              onPointerMove={e => { const d = drag.current; if (d) setPos({ x: d.px + (e.clientX - d.x) / iw, y: d.py + (e.clientY - d.y) / ih }); }}
+              onPointerUp={() => { drag.current = null; }} />
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-[12.5px] text-[#6B7280] w-10">Size</span>
+          <input type="range" min={0.3} max={1} step={0.01} value={size} onChange={e => setSize(+e.target.value)} className="flex-1 accent-[#4EBEE3]" />
+        </div>
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onCancel} className="h-[40px] px-4 rounded-lg text-[14px] font-medium text-[#16274D] hover:bg-gray-100">Cancel</button>
+          <button type="button" onClick={done} className="h-[40px] px-5 rounded-lg bg-[#4EBEE3] text-white text-[14px] font-medium hover:bg-[#3aaed4]">Crop</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ImageField({ value, onChange, fallback, disabled }: { value: string; onChange: (v: string) => void; fallback?: string; disabled?: boolean }) {
   const [url, setUrl] = useState(false);
   const shown = value || fallback || '';

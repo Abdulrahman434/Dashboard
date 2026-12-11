@@ -13,8 +13,8 @@ import { Btn, Card, Toggle } from '../food/foodAtoms';
 import { getDb as getAdminDb } from '../../admin/store/adminStore';
 import { CARD_H, CARD_W, Fit, MomentCard, Scaled } from '../../moments/MomentCard';
 import { ScreenPreview } from '../../moments/ScreenPreview';
-import { DAYS, DEFAULT_ROTATION, LAYOUTS, PLATFORMS, PRAYERS, PRIORITIES, WARDS, platformLabel, sampleContext, sourceLabel, tri, whenText } from '../../moments/catalog';
-import { Chips, Field, ImageField, PreviewPanel, Section, Segmented, Select, Tokens, TriInput, cx, inputCls, momentColor, CardColorPicker, CtaEditor, VideoField } from '../../moments/fields';
+import { DAYS, DEFAULT_ROTATION, LAYOUTS, pickImage, PLATFORMS, PRAYERS, PRIORITIES, WARDS, platformLabel, sampleContext, sourceLabel, tri, whenText } from '../../moments/catalog';
+import { Chips, Field, ImageField, ImagesField, PreviewPanel, Section, Segmented, Select, Tokens, TriInput, cx, inputCls, momentColor, CardColorPicker, CtaEditor, VideoField } from '../../moments/fields';
 import { simContext, simulate, type SimState } from '../../moments/resolve';
 import { availableTypes, currentHospitalId, currentUser, newMoment, settingsFor, uid, updateMoments, useMomentsDb } from '../../moments/store';
 import { usePublishState } from '../../moments/publish';
@@ -307,7 +307,7 @@ function AutomaticTab({ types, hospital, selected, setSelected, onOpen, setActiv
 function ScheduledTab({ rows: moments, hospital, selected, setSelected, onOpen, onOpenAny, onAdd }: {
   rows: Moment[]; hospital: string; selected: string[]; setSelected: (v: string[]) => void; onOpen: (t: CardType, m: Moment) => void; onOpenAny: (t: CardType, m: Moment | null) => void; onAdd: (at: At) => void;
 }) {
-  const [view, setView] = useState<'list' | CalView>('week');
+  const [view, setView] = useState<'list' | CalView>('day');
   return (
     <>
       <div className="mb-4"><Segmented value={view} onChange={setView} options={[{ value: 'list', label: 'List' }, { value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }]} /></div>
@@ -537,9 +537,6 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
             <Section title="Content" right={<Tokens />}>
               {can('title') && <Field label="Title"><TriInput value={m.title} placeholder={def.title} onChange={v => set(d => { d.title = v; })} /></Field>}
               {can('subtitle') && <Field label="Subtitle"><TriInput multiline value={m.subtitle} placeholder={def.subtitle} onChange={v => set(d => { d.subtitle = v; })} /></Field>}
-              {can('image') && (t.layout === 'image-full-dark' || t.layout === 'image-left-gradient' || (t.layout === 'designed' && t.design?.background === 'image')) && (
-                <Field label="Image"><ImageField value={m.image_url ?? ''} fallback={def.image} onChange={v => set(d => { d.image_url = v || null; })} /></Field>
-              )}
               {can('image') && t.layout === 'designed' && t.design?.background === 'video' && (
                 <Field label="Video"><VideoField value={m.video_url ?? def.video ?? ''} onChange={v => set(d => { d.video_url = v || null; })} /></Field>
               )}
@@ -559,8 +556,14 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
               )}
             </Section>
           )}
+          {can('image') && (t.layout === 'image-full-dark' || t.layout === 'image-left-gradient' || (t.layout === 'designed' && t.design?.background === 'image')) && (
+            <Section title="Images" defaultOpen={false}>
+              <ImagesField value={m.images ?? (m.image_url ? { '16:9': m.image_url } : {})} fallback={def.images ?? (def.image ? { '16:9': def.image } : {})}
+                onChange={v => set(d => { d.images = v; d.image_url = pickImage(v, '16:9').src || null; })} />
+            </Section>
+          )}
           {scheduled && can('schedule') && (
-            <Section title="Schedule">
+            <Section title="Schedule" defaultOpen={false}>
               <div className="grid grid-cols-3 gap-3">
                 <Field label="Time"><input type="time" className={inputCls} value={m.time ?? ''} onChange={e => set(d => { d.time = e.target.value; })} /></Field>
                 <Field label="Min before"><input type="number" min={0} className={inputCls} value={m.show_before_min ?? 0} onChange={e => set(d => { d.show_before_min = Math.max(0, +e.target.value); })} /></Field>
@@ -573,7 +576,7 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
               </div>
             </Section>
           )}
-          <Section title="Where">
+          <Section title="Where" defaultOpen={false}>
             {can('platforms') && <Field label="Screens"><Chips options={screenOptions} value={m.platforms} onChange={(v: Platform[]) => set(d => { d.platforms = v; })} /></Field>}
             {can('wards') && <Field label="Groups (none selected = all screens)"><Chips options={getAdminDb().groups.filter(g => g.orgId === hospital && g.active).map(g => ({ value: g.id, label: g.name }))} value={m.groups ?? []} onChange={v => set(d => { d.groups = v; d.wards = []; })} /></Field>}
             {can('priority') && <Field label="Priority"><Segmented value={m.priority} onChange={v => set(d => { d.priority = v; })} options={PRIORITIES} /></Field>}

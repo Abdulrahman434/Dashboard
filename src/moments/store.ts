@@ -193,18 +193,7 @@ function load(): MomentsDb {
     if (!l) { l = layoutsFrom([c])[0]; out.layouts.push(l); }
     c.layout_id = l.id;
   }
-  // One layout per built-in look: older saves had one per look and source ("Full image · HIS", "Full image · Recurring").
-  for (const l of [...out.layouts]) {
-    if (l.standard || l.layout === 'designed') continue;
-    const keep = out.layouts.find(x => !x.standard && x.layout === l.layout);
-    if (!keep) continue;
-    if (keep !== l) {
-      out.cardTypes.forEach(c => { if (c.layout_id === l.id) c.layout_id = keep.id; });
-      keep.platforms_allowed = [...new Set([...(keep.platforms_allowed ?? []), ...(l.platforms_allowed ?? [])])];
-      if (l.hospital_use) keep.hospital_use = true;
-      out.layouts = out.layouts.filter(x => x !== l);
-    } else if (/ · /.test(l.name) && LAYOUT_NAMES[l.layout]) l.name = LAYOUT_NAMES[l.layout];
-  }
+  mergeLayouts(out);
   // Layouts keep the screens and hospital rules; fill them where an older save left them out.
   for (const l of out.layouts) {
     if (!l.platforms_allowed?.length) l.platforms_allowed = out.cardTypes.find(c => c.layout_id === l.id)?.platforms_allowed ?? ['bedside', 'tv'];
@@ -218,6 +207,24 @@ function load(): MomentsDb {
     return f && t.updated_at === f.updated_at && t.version < f.version ? f : t;
   });
   return out;
+}
+
+/** One layout per built-in look: older saves had one per look and source ("Full image · HIS", "Full image · Recurring"). */
+export function mergeLayouts(d: MomentsDb): boolean {
+  const before = d.layouts.length;
+  let renamed = false;
+for (const l of [...d.layouts]) {
+  if (l.standard || l.layout === 'designed') continue;
+  const keep = d.layouts.find(x => !x.standard && x.layout === l.layout);
+  if (!keep) continue;
+  if (keep !== l) {
+    d.cardTypes.forEach(c => { if (c.layout_id === l.id) c.layout_id = keep.id; });
+    keep.platforms_allowed = [...new Set([...(keep.platforms_allowed ?? []), ...(l.platforms_allowed ?? [])])];
+    if (l.hospital_use) keep.hospital_use = true;
+    d.layouts = d.layouts.filter(x => x !== l);
+  } else if (/ · /.test(l.name) && LAYOUT_NAMES[l.layout]) { l.name = LAYOUT_NAMES[l.layout]; renamed = true; }
+}
+  return renamed || d.layouts.length !== before;
 }
 
 let db: MomentsDb = load();
