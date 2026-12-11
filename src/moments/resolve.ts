@@ -87,7 +87,7 @@ export function cardView(t: CardType, m: Moment | null, lang: Lang, ctx: LiveCon
   const fixed = t.source === 'adhan-api' ? prayerText(ctx, lang) : null;
   return {
     layout: t.layout,
-    name: pick(t.name, lang) || t.name.en,
+    name: (m?.name ? pick(m.name as Tri, lang) || m.name.en : '') || pick(t.name, lang) || t.name.en,
     title: fixed ? fixed.title : fill(text(m?.title, d.title, lang), ctx, lang),
     subtitle: fixed ? fixed.subtitle : fill(text(m?.subtitle, d.subtitle, lang), ctx, lang),
     image: m?.image_url || d.image,

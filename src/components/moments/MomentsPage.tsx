@@ -557,6 +557,11 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
                     options={[{ value: 'none', label: 'None' }, { value: 'name', label: 'Card name' }, { value: 'today', label: 'Today' }, { value: 'event-date', label: 'Event date' }, { value: 'time', label: 'Time' }]} />
                 </Field>
               )}
+              {(m.badge ?? def.badge) === 'name' && (
+                <Field label="Card name on the badge">
+                  <TriInput value={m.name ?? {}} placeholder={t.name} onChange={v => set(d => { d.name = { ...(d.name ?? {}), ...v }; })} />
+                </Field>
+              )}
               {can('cta') && (
                 <Field label="Action"><CtaEditor value={cta} placeholder={def.cta.label} onChange={c => set(d => { d.cta = c; })} /></Field>
               )}

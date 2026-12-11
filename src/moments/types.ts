@@ -162,6 +162,8 @@ export interface Moment {
   id: string;
   /** The hospital's badge for this moment; falls back to the card's. */
   badge?: Badge;
+  /** The hospital's own name for the card, shown by the 'name' badge; falls back to the card name. */
+  name?: Partial<Tri>;
   /** Video for a designed card with a video background. */
   video_url?: string | null;
   /** Card colour: 'brand' (default, the hospital's primary colour), 'accent' (its secondary colour) or a hex colour. */
