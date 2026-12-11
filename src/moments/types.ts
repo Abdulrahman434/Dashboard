@@ -160,6 +160,8 @@ export interface ExternalFeed {
 
 export interface Moment {
   id: string;
+  /** The hospital's badge for this moment; falls back to the card's. */
+  badge?: Badge;
   /** Video for a designed card with a video background. */
   video_url?: string | null;
   /** Card colour: 'brand' (default, the hospital's primary colour), 'accent' (its secondary colour) or a hex colour. */

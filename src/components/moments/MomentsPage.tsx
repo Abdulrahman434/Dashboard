@@ -551,6 +551,12 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
               {can('image') && t.layout === 'designed' && t.design?.background === 'video' && (
                 <Field label="Video"><VideoField value={m.video_url ?? def.video ?? ''} onChange={v => set(d => { d.video_url = v || null; })} /></Field>
               )}
+              {t.source !== 'adhan-api' && (t.layout === 'image-full-dark' || (t.layout === 'designed' && t.design?.boxes.some(b => b.key === 'badge' && b.show))) && (
+                <Field label="Badge">
+                  <Segmented value={m.badge ?? def.badge} onChange={v => set(d => { d.badge = v; })}
+                    options={[{ value: 'none', label: 'None' }, { value: 'name', label: 'Card name' }, { value: 'today', label: 'Today' }, { value: 'event-date', label: 'Event date' }, { value: 'time', label: 'Time' }]} />
+                </Field>
+              )}
               {can('cta') && (
                 <Field label="Action"><CtaEditor value={cta} placeholder={def.cta.label} onChange={c => set(d => { d.cta = c; })} /></Field>
               )}

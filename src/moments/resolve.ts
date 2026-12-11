@@ -92,7 +92,7 @@ export function cardView(t: CardType, m: Moment | null, lang: Lang, ctx: LiveCon
     subtitle: fixed ? fixed.subtitle : fill(text(m?.subtitle, d.subtitle, lang), ctx, lang),
     image: m?.image_url || d.image,
     video: m?.video_url || d.video || '',
-    badge: d.badge,
+    badge: m?.badge ?? d.badge,
     cta,
     ctaLabel: cta.type === 'none' ? '' : fill(pick(cta.label, lang) || cta.label.en, ctx, lang),
     time: m?.time ?? t.definition.timing?.time ?? '',
