@@ -182,7 +182,7 @@ function ViewToggle({ view, onChange }: { view: 'table' | 'cards'; onChange: (v:
   );
 }
 
-/** A site's tablet key: tablets enter it once (Settings → Site key) and the server links them to this site. Shown once. */
+/** A site's tablet key: registered tablets receive it automatically; also shown on the site's API Key page. */
 function TabletKeyDialog({ org, current, onClose, onMade }: { org: Organization; current?: SiteKey; onClose: () => void; onMade: () => void }) {
   const [made, setMade] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -198,7 +198,7 @@ function TabletKeyDialog({ org, current, onClose, onMade }: { org: Organization;
       footer={made ? <Btn onClick={onClose}>Done</Btn> : <><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={make} disabled={busy}>{busy ? 'Making…' : current ? 'Replace key' : 'Make key'}</Btn></>}>
       {made ? (
         <div className="space-y-3">
-          <p className="text-[13px] text-[#16274D]">Copy it now; it will not be shown again. On each tablet: Settings → server → Site key.</p>
+          <p className="text-[13px] text-[#16274D]">Tablets registered to this site in Device Inventory switch to it by themselves. It is also on the site's API Key page.</p>
           <div className="flex items-center gap-2">
             <code className="flex-1 px-3 py-2.5 rounded-lg bg-[#F8FAFC] border border-[#E5E7EB] font-mono text-[13px] text-[#16274D] break-all select-all">{made}</code>
             <IconBtn label="Copy key" onClick={copy}><Copy size={15} /></IconBtn>

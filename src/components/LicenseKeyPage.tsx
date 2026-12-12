@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { backendOn, getAccess } from '../backend/sync';
+import { getSiteKey, rotateSiteKey } from '../usage/tablets';
 import { Eye, EyeOff, Copy, Plus, Check } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import { Key } from 'lucide-react';
@@ -65,6 +67,15 @@ export default function LicenseKeyPage() {
   ]);
 
   const [visibleKeys, setVisibleKeys] = useState<Set<string>>(new Set());
+  // With the backend on, the page shows this site's real key: the one registered tablets receive.
+  const site = getAccess()?.orgId ?? '';
+  const [siteKey, setSiteKey] = useState<string | null>(null);
+  const [keyError, setKeyError] = useState('');
+  useEffect(() => {
+    if (!backendOn || !site) return;
+    getSiteKey(site).then(setSiteKey).catch(e => setKeyError(e.message));
+  }, [site]);
+  const shownKeys: APIKey[] = backendOn ? (siteKey ? [{ id: 'site', title: 'Site API key', key: siteKey, active: true }] : []) : apiKeys;
   const [confirmModal, setConfirmModal] = useState<{
     isOpen: boolean;
     type: 'activate' | 'deactivate' | 'delete' | 'generate' | null;
@@ -147,7 +158,9 @@ export default function LicenseKeyPage() {
       type: 'generate',
       keyId: null,
       title: 'Generate New API Key',
-      message: 'Generate a new key? You will need to update systems using the previous one.',
+      message: backendOn
+        ? 'Replace this site\'s key? The old key stops working; registered tablets pick up the new one by themselves within a minute.'
+        : 'Generate a new key? You will need to update systems using the previous one.',
       confirmText: 'Generate',
       confirmType: 'primary'
     });
@@ -178,6 +191,10 @@ export default function LicenseKeyPage() {
         description: 'The API key has been permanently deleted',
         duration: 2000,
       });
+    } else if (type === 'generate' && backendOn) {
+      rotateSiteKey(site)
+        .then(k => { setSiteKey(k); toast.success('New API key made', { description: 'Registered tablets switch to it within a minute.', duration: 3000 }); })
+        .catch(e => toast.error('Could not make a new key', { description: e.message }));
     } else if (type === 'generate') {
       const newId = (apiKeys.length + 1).toString();
       const newKey: APIKey = {
@@ -252,7 +269,7 @@ export default function LicenseKeyPage() {
 
       {/* API Keys Grid */}
       <div className="grid grid-cols-2 gap-4">
-        {apiKeys.map((apiKey) => (
+        {shownKeys.map((apiKey) => (
           <div
             key={apiKey.id}
             className="bg-white rounded-xl border-2 border-gray-200 shadow-sm hover:shadow-md transition-all"
@@ -300,6 +317,11 @@ export default function LicenseKeyPage() {
               </div>
 
               {/* Footer Actions */}
+              {apiKey.id === 'site' ? (
+                <div className="pt-4 border-t border-gray-200 text-[13px] text-[#6B7280] font-['Poppins',sans-serif]">
+                  Sent automatically to every tablet registered to this site in Device Inventory.
+                </div>
+              ) : (
               <div className="flex items-center justify-between pt-4 border-t border-gray-200">
                 <div className="flex items-center gap-3">
                   <span className="text-[13px] font-medium text-[#16274D] font-['Poppins',sans-serif]">
@@ -326,13 +348,18 @@ export default function LicenseKeyPage() {
                   Delete
                 </button>
               </div>
+              )}
             </div>
           </div>
         ))}
       </div>
 
+      {backendOn && keyError && (
+        <div className="bg-white rounded-xl border-2 border-gray-200 shadow-sm p-6 text-[14px] text-[#EF4444] font-['Poppins',sans-serif]">Could not load the site key: {keyError}</div>
+      )}
+
       {/* Empty State (if no keys) */}
-      {apiKeys.length === 0 && (
+      {!backendOn && apiKeys.length === 0 && (
         <div className="bg-white rounded-xl border-2 border-gray-200 shadow-sm p-12 text-center">
           <div className="max-w-md mx-auto">
             <div className="w-16 h-16 bg-[#4EBEE3]/10 rounded-full flex items-center justify-center mx-auto mb-4">

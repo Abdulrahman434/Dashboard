@@ -90,6 +90,12 @@ export async function fetchSiteKeys(): Promise<SiteKey[]> {
   const { data } = await supabase().from('site_keys').select('site,last4,created_at,created_by');
   return (data ?? []) as SiteKey[];
 }
+/** The site's key (made if the site has none). Only admins of the site get it. */
+export async function getSiteKey(site: string): Promise<string> {
+  const { data, error } = await supabase().rpc('site_key_get', { p_site: site });
+  if (error) throw new Error(error.message);
+  return data as string;
+}
 /** Makes a new key for the site (the old one stops working) and returns it, once. */
 export async function rotateSiteKey(site: string): Promise<string> {
   const { data, error } = await supabase().rpc('site_key_rotate', { p_site: site });

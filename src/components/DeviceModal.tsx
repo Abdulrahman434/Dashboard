@@ -665,7 +665,7 @@ export default function DeviceModal({ isOpen, deviceId, isConnected = true, serv
           {activeTab === 'device-usage' && !live && real && (
             <div className="bg-white rounded-xl border-2 border-gray-200 flex flex-col items-center justify-center text-center py-14 px-5 font-['Poppins',sans-serif]">
               <div className="font-semibold text-[#16274D]">No usage from this tablet yet</div>
-              <div className="text-[13px] text-[#5d6678] mt-1 max-w-md">It shows usage once it runs the latest CareInn version and its site key is entered in Settings → server → Site key.</div>
+              <div className="text-[13px] text-[#5d6678] mt-1 max-w-md">It shows usage once it runs the latest CareInn version; registered tablets receive their site key automatically.</div>
             </div>
           )}
 

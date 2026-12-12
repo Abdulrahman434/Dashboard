@@ -145,3 +145,63 @@ grant execute on function public.tablet_upload_usage(text, text, jsonb) to anon,
 
 -- Live updates for the dashboard (status changes and finished uploads).
 do $$ begin alter publication supabase_realtime add table public.device_live; exception when duplicate_object then null; end $$;
+
+-- ── Automatic registration ────────────────────────────────────────────────────
+-- A tablet reports itself to the device registry on first open (status 'detected').
+-- Once an admin marks it Registered in Device Inventory, tablet_claim hands it that
+-- site's key, the same key shown on the dashboard's API Key page. Nothing is typed on
+-- the tablet, and the hospital chosen on the tablet does not matter.
+alter table public.site_keys add column if not exists key text;
+
+create or replace function public.site_key_new(p_site text, p_by text) returns text
+language plpgsql security definer set search_path = public, extensions as $$
+declare k text := 'ck_' || p_site || '_' || encode(gen_random_bytes(18), 'hex');
+begin
+  insert into public.site_keys (site, key, key_hash, last4, created_at, created_by)
+  values (p_site, k, encode(digest(k, 'sha256'), 'hex'), right(k, 4), now(), p_by)
+  on conflict (site) do update set key = excluded.key, key_hash = excluded.key_hash, last4 = excluded.last4,
+    created_at = now(), created_by = excluded.created_by;
+  return k;
+end $$;
+revoke all on function public.site_key_new(text, text) from public, anon, authenticated;
+
+-- Admins of CareInn, or of that site, can replace its key.
+create or replace function public.site_key_rotate(p_site text) returns text
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if public.dashboard_role() <> 'super-admin' and coalesce(public.dashboard_org(), '') <> p_site then
+    raise exception 'Only admins of this site can change its API key.';
+  end if;
+  return public.site_key_new(p_site, auth.jwt() ->> 'email');
+end $$;
+revoke all on function public.site_key_rotate(text) from public, anon;
+grant execute on function public.site_key_rotate(text) to authenticated;
+
+-- The site's key for its own admins (makes one if the site has none).
+create or replace function public.site_key_get(p_site text) returns text
+language plpgsql security definer set search_path = public, extensions as $$
+declare k text;
+begin
+  if public.dashboard_role() <> 'super-admin' and coalesce(public.dashboard_org(), '') <> p_site then
+    raise exception 'Only admins of this site can see its API key.';
+  end if;
+  select key into k from public.site_keys where site = p_site;
+  return coalesce(k, public.site_key_new(p_site, auth.jwt() ->> 'email'));
+end $$;
+revoke all on function public.site_key_get(text) from public, anon;
+grant execute on function public.site_key_get(text) to authenticated;
+
+-- Tablet: "am I registered yet?" Returns the site and its key once registered.
+create or replace function public.tablet_claim(p_serial text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare d record; k text;
+begin
+  select status, site into d from public.devices where serial = p_serial;
+  if not found then return jsonb_build_object('status', 'unknown'); end if;
+  if d.status <> 'registered' or d.site is null then return jsonb_build_object('status', d.status); end if;
+  select key into k from public.site_keys where site = d.site;
+  if k is null then k := public.site_key_new(d.site, 'auto: ' || p_serial); end if;
+  return jsonb_build_object('status', 'registered', 'site', d.site, 'key', k);
+end $$;
+revoke all on function public.tablet_claim(text) from public;
+grant execute on function public.tablet_claim(text) to anon, authenticated;
