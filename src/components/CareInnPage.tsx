@@ -3,6 +3,7 @@ import { Monitor, Search, Download, Trash2, ChevronDown, ChevronLeft, ChevronRig
 import { toast } from 'sonner@2.0.3';
 import { SingleSelectDropdown } from './UnifiedDropdown';
 import DeviceModal from './DeviceModal';
+import { isOnline, useLiveDevices } from '../usage/tablets';
 import InlineEditCell from './InlineEditCell';
 import TablePagination from './TablePagination';
 import MoreActionsModal from './MoreActionsModal';
@@ -347,8 +348,16 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isQuickActionsOpen, openRowMenuId]);
 
+  // Real tablets reporting to the server (live status), listed first; the rest is the sample inventory.
+  const { devices: liveDevices, now: liveNow } = useLiveDevices();
+  const liveRows: Device[] = liveDevices.filter(l => !devices.some(d => d.deviceId === l.serial)).map(l => ({
+    id: `live-${l.serial}`, deviceId: l.serial, mrn: l.admitted ? 'Admitted' : '', roomNo: l.room ?? '', bedNo: '', building: '', floor: '',
+    poc: '', group: 'Live tablet', server: 'CareInn cloud', isConnected: isOnline(l, liveNow), isActive: l.state === 'active', tag: '', selected: false,
+  }));
+  const withLive = (list: Device[]) => list.map(d => { const l = liveDevices.find(x => x.serial === d.deviceId); return l ? { ...d, isConnected: isOnline(l, liveNow), isActive: l.state === 'active' } : d; });
+
   // Filter and sort for Device Location
-  const filteredDevices = devices.filter(device => {
+  const filteredDevices = [...liveRows, ...withLive(devices)].filter(device => {
     // Search filter
     const matchesSearch = device.deviceId.toLowerCase().includes(searchQuery.toLowerCase()) ||
       device.mrn.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -692,7 +701,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
   };
 
   const handleDeviceClick = (deviceId: string) => {
-    const device = devices.find(d => d.deviceId === deviceId);
+    const device = [...liveRows, ...withLive(devices)].find(d => d.deviceId === deviceId);
     setSelectedDeviceId(deviceId);
     setSelectedDeviceConnected(device?.isConnected ?? true);
     setSelectedDeviceServer(device?.server ?? '192.156.68/api');
@@ -793,8 +802,8 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
   };
 
   // Calculate summary statistics
-  const totalUnits = devices.length;
-  const connectedUnits = devices.filter(d => d.isConnected).length;
+  const totalUnits = devices.length + liveRows.length;
+  const connectedUnits = [...liveRows, ...withLive(devices)].filter(d => d.isConnected).length;
   const offlineUnits = totalUnits - connectedUnits;
 
   return (
@@ -1454,6 +1463,8 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
         isConnected={selectedDeviceConnected}
         server={selectedDeviceServer}
         onClose={handleCloseModal}
+        live={liveDevices.find(l => l.serial === selectedDeviceId)}
+        now={liveNow}
       />
       {isModalOpen && false && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">

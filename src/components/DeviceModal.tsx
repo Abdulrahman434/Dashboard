@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { toast } from 'sonner@2.0.3';
 import { useSIPContacts } from '../contexts/SIPContext';
+import DeviceUsagePanel from '../usage/DeviceUsagePanel';
+import type { LiveDevice } from '../usage/tablets';
 
 type ModalTabType = 'device-info' | 'device-usage';
 type UsageTabType = 'engagement' | 'patient-services' | 'channels';
@@ -13,6 +15,9 @@ interface DeviceModalProps {
   isConnected?: boolean;
   server?: string;
   onClose: () => void;
+  /** A real tablet reporting to the server: its Device usage tab shows real data. */
+  live?: LiveDevice;
+  now?: number;
 }
 
 const getUsageData = (tab: UsageTabType) => {
@@ -195,7 +200,7 @@ const getTabSpecificPeakHours = (tab: UsageTabType) => {
  * - Update Frequency: Recalculate daily or in real-time based on performance needs
  */
 
-export default function DeviceModal({ isOpen, deviceId, isConnected = true, server = '192.156.68/api', onClose }: DeviceModalProps) {
+export default function DeviceModal({ isOpen, deviceId, isConnected = true, server = '192.156.68/api', onClose, live, now = Date.now() }: DeviceModalProps) {
   const { contacts } = useSIPContacts();
   const [activeTab, setActiveTab] = useState<ModalTabType>('device-info');
   const [usageTab, setUsageTab] = useState<UsageTabType>('engagement');
@@ -645,7 +650,9 @@ export default function DeviceModal({ isOpen, deviceId, isConnected = true, serv
             </div>
           )}
 
-          {activeTab === 'device-usage' && (
+          {activeTab === 'device-usage' && live && <DeviceUsagePanel device={live} now={now} />}
+
+          {activeTab === 'device-usage' && !live && (
             <div className="space-y-4">
               {/* Main Container */}
               <div className="grid grid-cols-3 gap-4">

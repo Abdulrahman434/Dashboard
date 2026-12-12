@@ -5,13 +5,15 @@ import { useLiveDb } from '../lib/deviceLink';
  * which keeps every license, device and setting. TODO(backend): POST /organizations.
  */
 import { CITIES } from '../store/cities';
-import { useState } from 'react';
-import { Building2, Plus, Eye, EyeOff, LayoutList, LayoutGrid } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { backendOn } from '../../backend/sync';
+import { fetchSiteKeys, rotateSiteKey, type SiteKey } from '../../usage/tablets';
+import { Building2, Plus, Eye, EyeOff, LayoutList, LayoutGrid, KeyRound, Copy } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import { useAdminDb, mutate, uid, orgDeviceStats, subscriptionStatus } from '../store/adminStore';
 import type { Organization, DeploymentType, Group } from '../store/types';
 import {
-  PageHeader, PageBody, Btn, IconBtn, DataTable, StatusBadge, Meter, FormDrawer, EmptyState, cx, fmtDate,
+  PageHeader, PageBody, Btn, IconBtn, DataTable, StatusBadge, Meter, FormDrawer, EmptyState, Modal, cx, fmtDate,
   type Column, type FormField,
 } from '../ui';
 import { navigate } from '../router';
@@ -72,6 +74,10 @@ export default function OrganizationsPage() {
   };
 
   const stats = (o: Organization) => orgDeviceStats(db, o.id);
+  const [keys, setKeys] = useState<SiteKey[]>([]);
+  const [keyFor, setKeyFor] = useState<Organization | null>(null);
+  useEffect(() => { void fetchSiteKeys().then(setKeys); }, []);
+  const keyOf = (o: Organization) => keys.find(k => k.site === o.id);
 
   const columns: Column<Organization>[] = [
     { key: 'name', header: 'Site', sort: o => o.name, render: o => (
@@ -87,8 +93,12 @@ export default function OrganizationsPage() {
       </div>); } },
     { key: 'expiry', header: 'License expiry', sort: o => stats(o).expiry ?? '', render: o => { const e = stats(o).expiry; return (
       <span className={EXPIRY_COLOR[subscriptionStatus(e)]}>{fmtDate(e)}</span>); } },
+    ...(backendOn ? [{ key: 'tabletKey', header: 'Tablet key', sort: (o: Organization) => keyOf(o)?.created_at ?? '', render: (o: Organization) => { const k = keyOf(o); return k
+      ? <span className="font-mono text-[12.5px] text-[#16274D]">•••• {k.last4}</span>
+      : <span className="text-[#9CA3AF]">None</span>; } }] : []),
     { key: 'actions', header: '', className: 'w-10', render: o => (
-      <span onClick={e => e.stopPropagation()}>
+      <span onClick={e => e.stopPropagation()} className="inline-flex">
+        {backendOn && <IconBtn label={`Tablet key for ${o.name}`} perm="org.manage" onClick={() => setKeyFor(o)}><KeyRound size={15} /></IconBtn>}
         {o.hidden
           ? <IconBtn label={`Show ${o.name}`} perm="org.manage" onClick={() => setHidden(o, false)}><Eye size={15} /></IconBtn>
           : <IconBtn label={`Hide ${o.name}`} tone="muted" perm="org.manage" onClick={() => setHidden(o, true)}><EyeOff size={15} /></IconBtn>}
@@ -144,6 +154,7 @@ export default function OrganizationsPage() {
           initial={{ name: '', nameAr: '', city: '', status: 'trial' }}
           onSave={create} onClose={() => setAdding(false)} />
       )}
+      {keyFor && <TabletKeyDialog org={keyFor} current={keyOf(keyFor)} onClose={() => setKeyFor(null)} onMade={() => void fetchSiteKeys().then(setKeys)} />}
     </div>
   );
 }
@@ -170,3 +181,35 @@ function ViewToggle({ view, onChange }: { view: 'table' | 'cards'; onChange: (v:
     </div>
   );
 }
+
+/** A site's tablet key: tablets enter it once (Settings → Site key) and the server links them to this site. Shown once. */
+function TabletKeyDialog({ org, current, onClose, onMade }: { org: Organization; current?: SiteKey; onClose: () => void; onMade: () => void }) {
+  const [made, setMade] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const make = async () => {
+    setBusy(true);
+    try { setMade(await rotateSiteKey(org.id)); onMade(); toast.success(current ? 'New key made. The old key no longer works.' : 'Key made'); }
+    catch (e) { toast.error(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  };
+  const copy = async () => { if (!made) return; try { await navigator.clipboard.writeText(made); toast.success('Key copied'); } catch { toast.error('Could not copy; select the key and copy it.'); } };
+  return (
+    <Modal title={`Tablet key — ${org.name}`} icon={<KeyRound size={18} />} onClose={onClose}
+      footer={made ? <Btn onClick={onClose}>Done</Btn> : <><Btn variant="ghost" onClick={onClose}>Cancel</Btn><Btn onClick={make} disabled={busy}>{busy ? 'Making…' : current ? 'Replace key' : 'Make key'}</Btn></>}>
+      {made ? (
+        <div className="space-y-3">
+          <p className="text-[13px] text-[#16274D]">Copy it now; it will not be shown again. On each tablet: Settings → server → Site key.</p>
+          <div className="flex items-center gap-2">
+            <code className="flex-1 px-3 py-2.5 rounded-lg bg-[#F8FAFC] border border-[#E5E7EB] font-mono text-[13px] text-[#16274D] break-all select-all">{made}</code>
+            <IconBtn label="Copy key" onClick={copy}><Copy size={15} /></IconBtn>
+          </div>
+        </div>
+      ) : current ? (
+        <p className="text-[13px] text-[#16274D]">Current key ends in <span className="font-mono">{current.last4}</span>, made {fmtDate(current.created_at)}{current.created_by ? ` by ${current.created_by}` : ''}. Replacing it disconnects every tablet of this site until they get the new key.</p>
+      ) : (
+        <p className="text-[13px] text-[#16274D]">This site has no tablet key yet.</p>
+      )}
+    </Modal>
+  );
+}
+
