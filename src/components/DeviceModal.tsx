@@ -1,5 +1,5 @@
 import { X, RefreshCw, Power, Download, RotateCcw, Monitor, Settings, Info } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { toast } from 'sonner@2.0.3';
 import { useSIPContacts } from '../contexts/SIPContext';
@@ -20,6 +20,8 @@ interface DeviceModalProps {
   now?: number;
   /** A real tablet that has not reported usage yet: no sample charts. */
   real?: boolean;
+  /** What a real tablet reports about itself; other fields start empty instead of sample values. */
+  info?: { version?: string; ip?: string; patient?: string };
 }
 
 const getUsageData = (tab: UsageTabType) => {
@@ -202,7 +204,7 @@ const getTabSpecificPeakHours = (tab: UsageTabType) => {
  * - Update Frequency: Recalculate daily or in real-time based on performance needs
  */
 
-export default function DeviceModal({ isOpen, deviceId, isConnected = true, server = '192.156.68/api', onClose, live, now = Date.now(), real = false }: DeviceModalProps) {
+export default function DeviceModal({ isOpen, deviceId, isConnected = true, server = '192.156.68/api', onClose, live, now = Date.now(), real = false, info }: DeviceModalProps) {
   const { contacts } = useSIPContacts();
   const [activeTab, setActiveTab] = useState<ModalTabType>('device-info');
   const [usageTab, setUsageTab] = useState<UsageTabType>('engagement');
@@ -216,6 +218,12 @@ export default function DeviceModal({ isOpen, deviceId, isConnected = true, serv
   const [sipPassword, setSipPassword] = useState('');
   const [emergencyExtension, setEmergencyExtension] = useState('1'); // Store contact ID
   const [selectedGroup, setSelectedGroup] = useState('Kids');
+  const isReal = real || !!live;
+  useEffect(() => {
+    if (!isReal) return;
+    setCareinnVersion(info?.version ?? ''); setIpAddress(info?.ip ?? ''); setPatientAssigned(info?.patient ?? '');
+    setSipExtension(''); setSipUsername(''); setSipPassword(''); setSelectedGroup('');
+  }, [deviceId, isReal, info?.version, info?.ip, info?.patient]);
   const [sipEnabled, setSipEnabled] = useState(true);
   const [kioskMode, setKioskMode] = useState(false);
   const [patientServices, setPatientServices] = useState(true);

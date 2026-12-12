@@ -5,7 +5,7 @@ import { SingleSelectDropdown } from './UnifiedDropdown';
 import DeviceModal from './DeviceModal';
 import { isOnline, useLiveDevices } from '../usage/tablets';
 import { useRegistry, useLiveDevices as usePresence } from '../admin/lib/deviceLink';
-import { getAccess } from '../backend/sync';
+import { backendOn, getAccess } from '../backend/sync';
 import InlineEditCell from './InlineEditCell';
 import TablePagination from './TablePagination';
 import MoreActionsModal from './MoreActionsModal';
@@ -367,7 +367,15 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
       poc: '', group: 'Registered tablet', server: 'CareInn cloud', isConnected: !!presence[r.serial], isActive: !!presence[r.serial], tag: '', selected: false,
     })),
   ];
-  const withLive = (list: Device[]) => list.map(d => { const l = liveDevices.find(x => x.serial === d.deviceId); return l ? { ...d, isConnected: isOnline(l, liveNow), isActive: l.state === 'active' } : d; });
+  // With the backend on, only real tablets are listed: no sample terminals in any tab.
+  const realInfos: DeviceInfo[] = liveRows.map(d => {
+    const reg = registry.find(r => r.serial === d.deviceId); const p = presence[d.deviceId]; const l = liveDevices.find(x => x.serial === d.deviceId);
+    return { id: d.id, deviceId: d.deviceId, mrn: d.mrn, appVersion: l?.app_version || p?.version || reg?.info.appVersion || '', ipAddress: p?.ip || reg?.info.ip || '',
+      patientId: '', deviceExtension: '', connected: d.isConnected, logs: '', selected: false };
+  });
+  const realActions: DeviceAction[] = liveRows.map(d => ({ id: d.id, deviceId: d.deviceId, mrn: d.mrn, patientId: '', pendingNotification: 'No', isActive: d.isActive, selected: false }));
+  const realServices: DeviceService[] = liveRows.map(d => ({ id: d.id, deviceId: d.deviceId, mrn: d.mrn, selected: false }));
+  const withLive = (list: Device[]) => backendOn ? [] : list.map(d => { const l = liveDevices.find(x => x.serial === d.deviceId); return l ? { ...d, isConnected: isOnline(l, liveNow), isActive: l.state === 'active' } : d; });
 
   // Filter and sort for Device Location
   const filteredDevices = [...liveRows, ...withLive(devices)].filter(device => {
@@ -410,7 +418,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
   });
 
   // Filter and sort for Device Info
-  const filteredDeviceInfos = deviceInfos.filter(device => 
+  const filteredDeviceInfos = (backendOn ? realInfos : deviceInfos).filter(device => 
     device.deviceId.toLowerCase().includes(searchQuery.toLowerCase()) ||
     device.mrn.toLowerCase().includes(searchQuery.toLowerCase()) ||
     device.ipAddress.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -428,7 +436,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
   });
 
   // Filter and sort for Device Action
-  const filteredDeviceActions = deviceActions.filter(device => 
+  const filteredDeviceActions = (backendOn ? realActions : deviceActions).filter(device => 
     device.deviceId.toLowerCase().includes(searchQuery.toLowerCase()) ||
     device.mrn.toLowerCase().includes(searchQuery.toLowerCase()) ||
     device.patientId.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -446,7 +454,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
   });
 
   // Filter and sort for Device Services
-  const filteredDeviceServices = deviceServices.filter(device => 
+  const filteredDeviceServices = (backendOn ? realServices : deviceServices).filter(device => 
     device.deviceId.toLowerCase().includes(searchQuery.toLowerCase()) ||
     device.mrn.toLowerCase().includes(searchQuery.toLowerCase())
   ).sort((a, b) => {
@@ -815,7 +823,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
   };
 
   // Calculate summary statistics
-  const totalUnits = devices.length + liveRows.length;
+  const totalUnits = (backendOn ? 0 : devices.length) + liveRows.length;
   const connectedUnits = [...liveRows, ...withLive(devices)].filter(d => d.isConnected).length;
   const offlineUnits = totalUnits - connectedUnits;
 
@@ -1478,6 +1486,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
         onClose={handleCloseModal}
         live={liveDevices.find(l => l.serial === selectedDeviceId)}
         real={registered.some(r => r.serial === selectedDeviceId)}
+        info={(() => { const i = realInfos.find(r => r.deviceId === selectedDeviceId); return i ? { version: i.appVersion, ip: i.ipAddress, patient: i.mrn === 'Admitted' ? 'Admitted' : '' } : undefined; })()}
         now={liveNow}
       />
       {isModalOpen && false && (
