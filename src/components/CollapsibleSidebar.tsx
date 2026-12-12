@@ -286,6 +286,8 @@ const navigationItems: MenuItem[] = [
 ];
 
 export default function CollapsibleSidebar({ activeItem, onItemClick, onLogout, isMobileMenuOpen, onMobileMenuClose, onUpdatePassword, onUpdateTerminalPassword }: CollapsibleSidebarProps) {
+  // The account signed in on this browser (set at sign-in).
+  const signedIn = (() => { try { const u = JSON.parse(localStorage.getItem('careinn-user-info') || 'null'); return { name: u?.name || 'Admin', email: u?.email || '' }; } catch { return { name: 'Admin', email: '' }; } })();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [expandedItems, setExpandedItems] = useState<string[]>([]);
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
@@ -703,10 +705,10 @@ export default function CollapsibleSidebar({ activeItem, onItemClick, onLogout, 
             {!isCollapsed && (
               <div className="flex-1 text-left min-w-0">
                 <p className="text-[13px] text-[#16274D] font-['Poppins',sans-serif] font-semibold truncate">
-                  Admin
+                  {signedIn.name}
                 </p>
                 <p className="text-[11px] text-[#16274D]/60 font-['Poppins',sans-serif] truncate">
-                  admin@careinn.com
+                  {signedIn.email}
                 </p>
               </div>
             )}
@@ -734,10 +736,10 @@ export default function CollapsibleSidebar({ activeItem, onItemClick, onLogout, 
               {isCollapsed && (
                 <div className="px-4 py-3 border-b border-gray-200">
                   <p className="text-[13px] font-medium text-[#16274D] font-['Poppins',sans-serif] mb-1">
-                    Admin
+                    {signedIn.name}
                   </p>
                   <p className="text-[13px] text-[#16274D]/70 font-['Poppins',sans-serif]">
-                    admin@careinn.com
+                    {signedIn.email}
                   </p>
                 </div>
               )}
