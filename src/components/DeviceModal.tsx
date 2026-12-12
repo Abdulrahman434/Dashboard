@@ -18,6 +18,8 @@ interface DeviceModalProps {
   /** A real tablet reporting to the server: its Device usage tab shows real data. */
   live?: LiveDevice;
   now?: number;
+  /** A real tablet that has not reported usage yet: no sample charts. */
+  real?: boolean;
 }
 
 const getUsageData = (tab: UsageTabType) => {
@@ -200,7 +202,7 @@ const getTabSpecificPeakHours = (tab: UsageTabType) => {
  * - Update Frequency: Recalculate daily or in real-time based on performance needs
  */
 
-export default function DeviceModal({ isOpen, deviceId, isConnected = true, server = '192.156.68/api', onClose, live, now = Date.now() }: DeviceModalProps) {
+export default function DeviceModal({ isOpen, deviceId, isConnected = true, server = '192.156.68/api', onClose, live, now = Date.now(), real = false }: DeviceModalProps) {
   const { contacts } = useSIPContacts();
   const [activeTab, setActiveTab] = useState<ModalTabType>('device-info');
   const [usageTab, setUsageTab] = useState<UsageTabType>('engagement');
@@ -652,7 +654,14 @@ export default function DeviceModal({ isOpen, deviceId, isConnected = true, serv
 
           {activeTab === 'device-usage' && live && <DeviceUsagePanel device={live} now={now} />}
 
-          {activeTab === 'device-usage' && !live && (
+          {activeTab === 'device-usage' && !live && real && (
+            <div className="bg-white rounded-xl border-2 border-gray-200 flex flex-col items-center justify-center text-center py-14 px-5 font-['Poppins',sans-serif]">
+              <div className="font-semibold text-[#16274D]">No usage from this tablet yet</div>
+              <div className="text-[13px] text-[#5d6678] mt-1 max-w-md">It shows usage once it runs the latest CareInn version and its site key is entered in Settings → server → Site key.</div>
+            </div>
+          )}
+
+          {activeTab === 'device-usage' && !live && !real && (
             <div className="space-y-4">
               {/* Main Container */}
               <div className="grid grid-cols-3 gap-4">

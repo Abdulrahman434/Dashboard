@@ -4,6 +4,8 @@ import { toast } from 'sonner@2.0.3';
 import { SingleSelectDropdown } from './UnifiedDropdown';
 import DeviceModal from './DeviceModal';
 import { isOnline, useLiveDevices } from '../usage/tablets';
+import { useRegistry, useLiveDevices as usePresence } from '../admin/lib/deviceLink';
+import { getAccess } from '../backend/sync';
 import InlineEditCell from './InlineEditCell';
 import TablePagination from './TablePagination';
 import MoreActionsModal from './MoreActionsModal';
@@ -350,10 +352,21 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
 
   // Real tablets reporting to the server (live status), listed first; the rest is the sample inventory.
   const { devices: liveDevices, now: liveNow } = useLiveDevices();
-  const liveRows: Device[] = liveDevices.filter(l => !devices.some(d => d.deviceId === l.serial)).map(l => ({
-    id: `live-${l.serial}`, deviceId: l.serial, mrn: l.admitted ? 'Admitted' : '', roomNo: l.room ?? '', bedNo: '', building: '', floor: '',
-    poc: '', group: 'Live tablet', server: 'CareInn cloud', isConnected: isOnline(l, liveNow), isActive: l.state === 'active', tag: '', selected: false,
-  }));
+  // Tablets registered in admin → Devices (registry), online while connected to the site's live channel.
+  const site = getAccess()?.orgId ?? 'org-demo';
+  const { rows: registry } = useRegistry(site);
+  const presence = usePresence(site);
+  const registered = registry.filter(r => r.status === 'registered');
+  const liveRows: Device[] = [
+    ...liveDevices.filter(l => !devices.some(d => d.deviceId === l.serial)).map(l => ({
+      id: `live-${l.serial}`, deviceId: l.serial, mrn: l.admitted ? 'Admitted' : '', roomNo: l.room ?? '', bedNo: '', building: '', floor: '',
+      poc: '', group: 'Live tablet', server: 'CareInn cloud', isConnected: isOnline(l, liveNow) || !!presence[l.serial], isActive: l.state === 'active', tag: '', selected: false,
+    })),
+    ...registered.filter(r => !liveDevices.some(l => l.serial === r.serial) && !devices.some(d => d.deviceId === r.serial)).map(r => ({
+      id: `reg-${r.serial}`, deviceId: r.serial, mrn: '', roomNo: '', bedNo: '', building: '', floor: '',
+      poc: '', group: 'Registered tablet', server: 'CareInn cloud', isConnected: !!presence[r.serial], isActive: !!presence[r.serial], tag: '', selected: false,
+    })),
+  ];
   const withLive = (list: Device[]) => list.map(d => { const l = liveDevices.find(x => x.serial === d.deviceId); return l ? { ...d, isConnected: isOnline(l, liveNow), isActive: l.state === 'active' } : d; });
 
   // Filter and sort for Device Location
@@ -1464,6 +1477,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
         server={selectedDeviceServer}
         onClose={handleCloseModal}
         live={liveDevices.find(l => l.serial === selectedDeviceId)}
+        real={registered.some(r => r.serial === selectedDeviceId)}
         now={liveNow}
       />
       {isModalOpen && false && (
