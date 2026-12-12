@@ -6,7 +6,7 @@
  * group-per-device rules, dependency checks) — the checks here are UX only.
  */
 import { useSyncExternalStore } from 'react';
-import { buildSeed } from './seed';
+import { buildSeed, ORGS } from './seed';
 import type { AdminDb, ID, Role } from './types';
 
 const KEY = 'careinn_admin_db_v1';
@@ -34,6 +34,9 @@ function load(): AdminDb {
       // demo devices are gone: only real, registered terminals are kept
       raw.devices = raw.devices.filter((x: { id: string }) => !/^dev-\d+$/.test(x.id));
       if (!raw.orgToggles) raw.orgToggles = [];
+      // The sites are the hospitals with a sign-in; the old sample sites are hidden (sites are never deleted).
+      ORGS.forEach(o => { if (!raw.organizations.some((x: { id: string }) => x.id === o.id)) raw.organizations.push({ ...o, createdAt: new Date().toISOString() }); });
+      raw.organizations.forEach((x: { id: string; demo?: boolean; hidden?: boolean }) => { if (x.demo && (x.id === 'org-north' || x.id === 'org-gulf')) x.hidden = true; });
       // Test devices from the remote-control POC are not real terminals.
       if (Array.isArray(raw.devices)) raw.devices = raw.devices.filter((d: { serial?: string }) => !/^CT-TEST-/i.test(d.serial ?? ''));
       const careinn163 = raw.software.find((x: { id: string }) => x.id === 'sw-163');

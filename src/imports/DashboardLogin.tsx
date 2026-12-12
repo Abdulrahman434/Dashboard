@@ -7,16 +7,27 @@ import imgLoginCorridor from "figma:asset/login-corridor.jpg";
 
 interface DashboardLoginProps {
   onLogin: (email: string, name: string) => void;
+  /** Checks the password with the backend; returns an error message, or null when signed in. */
+  authenticate?: (email: string, password: string) => Promise<string | null>;
 }
 
-export default function DashboardLogin({ onLogin }: DashboardLoginProps) {
+export default function DashboardLogin({ onLogin, authenticate }: DashboardLoginProps) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [keepLoggedIn, setKeepLoggedIn] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (email && password && authenticate) {
+      setBusy(true); setError('');
+      const err = await authenticate(email.trim(), password);
+      setBusy(false);
+      if (err) setError(err);
+      return;
+    }
     if (email && password) {
       // Extract name from email (before @)
       const name = email.split('@')[0].replace(/[._-]/g, ' ').split(' ').map(word => 
@@ -171,14 +182,16 @@ export default function DashboardLogin({ onLogin }: DashboardLoginProps) {
             </div>
 
             {/* Sign In Button */}
+            {error && <p role="alert" className="font-['Poppins',sans-serif] text-[14px] text-[#EF4444] -mt-2">{error}</p>}
             <button
               type="submit"
-              className="bg-[#4ebee3] hover:bg-[#3da5ca] w-full rounded-lg transition-all duration-200"
+              disabled={busy}
+              className="bg-[#4ebee3] hover:bg-[#3da5ca] disabled:opacity-60 w-full rounded-lg transition-all duration-200"
             >
               <div className="flex flex-row items-center justify-center">
                 <div className="box-border flex gap-2 items-center justify-center px-8 py-4">
                   <p className="font-['Poppins',sans-serif] text-white">
-                    Sign in
+                    {busy ? 'Signing in…' : 'Sign in'}
                   </p>
                 </div>
               </div>

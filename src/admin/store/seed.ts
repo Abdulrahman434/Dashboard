@@ -12,17 +12,22 @@ const d = (offsetDays: number) => {
 };
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
-const ORGS = [
+/** The sites, one per hospital sign-in (ids match the bedside hospital configs). */
+export const ORGS = [
   { id: 'org-demo', code: 'CI-DEMO', name: 'CareInn Demo', nameAr: 'كير إن التجريبي', city: 'Riyadh', status: 'active', deploymentType: 'hybrid' },
-  { id: 'org-north', code: 'NMH-01', name: 'North Medical Hospital', nameAr: 'مستشفى الشمال الطبي', city: 'Jeddah', status: 'active', deploymentType: 'on-premise' },
-  { id: 'org-gulf', code: 'GCC-02', name: 'Gulf Care Center', nameAr: 'مركز الخليج للرعاية', city: 'Dammam', status: 'trial', deploymentType: 'cloud' },
+  { id: 'burjeel', code: 'BURJEEL', name: 'Burjeel Hospital', nameAr: 'مستشفى برجيل', city: 'Abu Dhabi', status: 'active', deploymentType: 'on-premise' },
+  { id: 'dallah', code: 'DALLAH', name: 'Dallah Hospital', nameAr: 'مستشفى دله', city: 'Riyadh', status: 'active', deploymentType: 'on-premise' },
+  { id: 'slh', code: 'SLH', name: 'Saint Louis Hospital', nameAr: 'مستشفى سان لويس', city: 'Beirut', status: 'active', deploymentType: 'on-premise' },
+  { id: 'caremed', code: 'CAREMED', name: 'Care Medical', nameAr: 'رعاية الطبية', city: 'Riyadh', status: 'active', deploymentType: 'on-premise' },
+  { id: 'dsfh', code: 'DSFH', name: 'Dr. Soliman Fakeeh Hospital', nameAr: 'مستشفى الدكتور سليمان فقيه', city: 'Jeddah', status: 'active', deploymentType: 'on-premise' },
+  { id: 'imc', code: 'IMC', name: 'International Medical Center', nameAr: 'المركز الطبي الدولي', city: 'Jeddah', status: 'active', deploymentType: 'on-premise' },
 ] as const;
 
 function makeDevices(): Device[] {
   const out: Device[] = [];
   const types: DeviceType[] = ['bedside', 'bedside', 'bedside', 'nurse-station', 'tv'];
   const models: Record<DeviceType, string> = { bedside: 'Barco JAO15', 'nurse-station': 'NS-22 Panel', tv: 'Smart TV 55"', signage: 'Signage 43"' };
-  const plan: [string | null, number][] = [['org-demo', 18], ['org-north', 24], ['org-gulf', 8], [null, 6]];
+  const plan: [string | null, number][] = [['org-demo', 18], ['dallah', 24], ['imc', 8], [null, 6]];
   let n = 1;
   for (const [orgId, count] of plan) {
     for (let i = 0; i < count; i++, n++) {
@@ -37,7 +42,7 @@ function makeDevices(): Device[] {
         model: models[type],
         androidVersion: type === 'tv' ? '11' : i % 3 ? '12' : '10',
         careinnVersion: type === 'nurse-station' ? (i % 2 ? '2.4.0' : '2.3.1') : i % 5 === 0 ? '1.18.0' : i % 3 ? '1.20.0' : '1.19.2',
-        ip: `10.${orgId ? (orgId === 'org-demo' ? 10 : orgId === 'org-north' ? 20 : 30) : 99}.${1 + Math.floor(i / 20)}.${10 + (i % 200)}`,
+        ip: `10.${orgId ? (orgId === 'org-demo' ? 10 : orgId === 'dallah' ? 20 : 30) : 99}.${1 + Math.floor(i / 20)}.${10 + (i % 200)}`,
         orgId,
         registered,
         online,
@@ -162,7 +167,7 @@ export function buildSeed(): AdminDb {
   });
 
   const orgChannels = ORGS.flatMap(o =>
-    channels.slice(0, o.id === 'org-gulf' ? 12 : 28).map((c, i) => ({ orgId: o.id, channelId: c.id, active: i % 9 !== 4 })));
+    channels.slice(0, o.id === 'imc' ? 12 : 28).map((c, i) => ({ orgId: o.id, channelId: c.id, active: i % 9 !== 4 })));
 
   const templates = DEVICE_TEMPLATES.map(t => ({
     id: t.id, name: t.name, deviceType: t.device, thumbnail: t.thumbnail, description: t.description,
@@ -192,13 +197,13 @@ export function buildSeed(): AdminDb {
 
   return {
     version: 1,
-    organizations: ORGS.map(o => ({ ...o, createdAt: d(-200), demo: true })) as AdminDb['organizations'],
+    organizations: ORGS.map(o => ({ ...o, createdAt: d(-200), demo: o.id === 'org-demo' })) as AdminDb['organizations'],
     subscriptions: [
       { id: 'sub-1', orgId: 'org-demo', product: 'bedside', allowedDevices: 1000, startDate: d(-300), expiryDate: d(65) },
       { id: 'sub-2', orgId: 'org-demo', product: 'nurse-station', allowedDevices: 50, startDate: d(-300), expiryDate: d(65) },
-      { id: 'sub-3', orgId: 'org-north', product: 'bedside', allowedDevices: 30, startDate: d(-400), expiryDate: d(20) },
-      { id: 'sub-4', orgId: 'org-north', product: 'tv', allowedDevices: 10, startDate: d(-400), expiryDate: d(20) },
-      { id: 'sub-5', orgId: 'org-gulf', product: 'bedside', allowedDevices: 10, startDate: d(-30), expiryDate: d(-2) },
+      { id: 'sub-3', orgId: 'dallah', product: 'bedside', allowedDevices: 30, startDate: d(-400), expiryDate: d(20) },
+      { id: 'sub-4', orgId: 'dallah', product: 'tv', allowedDevices: 10, startDate: d(-400), expiryDate: d(20) },
+      { id: 'sub-5', orgId: 'imc', product: 'bedside', allowedDevices: 10, startDate: d(-30), expiryDate: d(-2) },
     ],
     devices,
     assets,
@@ -222,7 +227,7 @@ export function buildSeed(): AdminDb {
     templates,
     orgTemplates: ORGS.flatMap(o => [
       { orgId: o.id, templateId: 'careinn15-layout1', active: true, groupIds: [] },
-      { orgId: o.id, templateId: 'caretv-layout1', active: o.id !== 'org-gulf', groupIds: [] },
+      { orgId: o.id, templateId: 'caretv-layout1', active: o.id !== 'imc', groupIds: [] },
     ]),
     software: [
       { id: 'sw-163', product: 'careinn', appName: 'CareInn', packageName: 'com.careinn.bedside', versionName: '1.6.3', versionCode: 10603, packageType: 'apk', downloadUrl: '/apps/careinn_1.6.3.apk', sizeBytes: 0, fileName: 'careinn_1.6.3.apk', uploadedAt: d(0), uploadedBy: 'release@careinn', channel: 'stable', minAndroid: '', releaseNotes: '' },
@@ -237,21 +242,21 @@ export function buildSeed(): AdminDb {
     orgConfigs: [
       { orgId: 'org-demo', key: 'kioskMode', value: true, version: 3, updatedAt: d(-5), sync: 'applied' },
       { orgId: 'org-demo', key: 'screenOffMinutes', value: 20, version: 2, updatedAt: d(-5), sync: 'pending' },
-      { orgId: 'org-north', key: 'floatingButton', value: false, version: 1, updatedAt: d(-12), sync: 'applied' },
+      { orgId: 'dallah', key: 'floatingButton', value: false, version: 1, updatedAt: d(-12), sync: 'applied' },
     ],
     servers: [
-      { id: 'srv-1', orgId: 'org-north', kind: 'on-premise', name: 'NMH Proxy', role: 'Proxy', host: '10.20.0.5', port: 8443, active: true, priority: 1, health: 'unknown', lastCheck: null },
+      { id: 'srv-1', orgId: 'dallah', kind: 'on-premise', name: 'Dallah Proxy', role: 'Proxy', host: '10.20.0.5', port: 8443, active: true, priority: 1, health: 'unknown', lastCheck: null },
       { id: 'srv-2', orgId: 'org-demo', kind: 'on-premise', name: 'Demo Proxy', role: 'Proxy', host: '10.10.0.5', port: 8443, active: true, priority: 1, health: 'unknown', lastCheck: null },
-      { id: 'srv-3', orgId: 'org-north', kind: 'backup', name: 'NMH Failover', role: 'Service failover', host: '10.20.0.6', port: 8443, active: true, priority: 2, health: 'unknown', lastCheck: null },
+      { id: 'srv-3', orgId: 'dallah', kind: 'backup', name: 'Dallah Failover', role: 'Service failover', host: '10.20.0.6', port: 8443, active: true, priority: 2, health: 'unknown', lastCheck: null },
     ],
     patientSegments: SEGMENTS,
     orgPatientSettings: [],
     groups,
     users: [
       { id: 'u-1', email: 'admin@careinn.demo', name: 'Central Admin', orgIds: [], role: 'super-admin', active: true, invitedAt: d(-300) },
-      { id: 'u-2', email: 'it@north.demo', name: 'North IT', orgIds: ['org-north'], role: 'it-admin', active: true, invitedAt: d(-100) },
-      { id: 'u-3', email: 'content@north.demo', name: 'North Content', orgIds: ['org-north'], role: 'content-manager', active: true, invitedAt: d(-80) },
-      { id: 'u-4', email: 'viewer@gulf.demo', name: 'Gulf Viewer', orgIds: ['org-gulf'], role: 'read-only', active: false, invitedAt: d(-10) },
+      { id: 'u-2', email: 'it@dallah.com', name: 'Dallah IT', orgIds: ['dallah'], role: 'it-admin', active: true, invitedAt: d(-100) },
+      { id: 'u-3', email: 'content@dallah.com', name: 'Dallah Content', orgIds: ['dallah'], role: 'content-manager', active: true, invitedAt: d(-80) },
+      { id: 'u-4', email: 'viewer@imc.com', name: 'IMC Viewer', orgIds: ['imc'], role: 'read-only', active: false, invitedAt: d(-10) },
     ],
     audit: [
       { id: 'log-0', at: now, actor: 'system', orgId: null, action: 'Demo data loaded', resource: 'Admin store', result: 'success' },

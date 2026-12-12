@@ -153,7 +153,7 @@ function seed(): MomentsDb {
   const integrations = [
     ...['ct-care-team', 'ct-discharge', ...PRAYER_CARDS.map(p => `ct-prayer-${p[0]}`), 'ct-meal', 'ct-announcement'].map(id => integ('org-demo', id)),
     integ('org-demo', 'ct-journey', { fallback: 'nurse', event_mapping: { 'pre-op': 'A09', 'in-surgery': 'A09:OR', recovery: 'A10:PACU', returning: 'A10' }, notes: 'OR and PACU locations come in PV1-3.' }),
-    integ('org-north', 'ct-care-team'), integ('org-north', 'ct-discharge', { notes: 'Pending discharge sent as A16 from the ward clerk.' }),
+    integ('dallah', 'ct-care-team'), integ('dallah', 'ct-discharge', { notes: 'Pending discharge sent as A16 from the ward clerk.' }),
   ];
   const mo = (id: string, card_type_id: string, extra: Partial<Moment> = {}): Moment => ({
     id, hospital_id: 'org-demo', card_type_id, active: true, priority: 'normal', platforms: ['bedside', 'tv'], wards: [],

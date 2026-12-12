@@ -3,6 +3,7 @@ import DashboardLogin from './imports/DashboardLogin';
 import Dashboard from './components/Dashboard';
 import AnalyticsPrintView from './components/AnalyticsPrintView';
 import { Toaster } from './components/ui/sonner';
+import { backendOn, signOut } from './backend/sync';
 import { SIPProvider } from './contexts/SIPContext';
 import { initializeDevices } from './services/deviceInitializer';
 import AdminApp from './admin/AdminApp';
@@ -216,6 +217,7 @@ export default function App() {
     // Clear user info
     localStorage.removeItem('careinn-user-info');
     setUserInfo(null);
+    if (backendOn) void signOut().then(() => location.reload());
   };
 
   // Show print view if in print mode (bypasses login)
