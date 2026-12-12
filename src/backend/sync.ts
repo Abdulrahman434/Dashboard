@@ -106,4 +106,15 @@ export async function signOut() {
   if (!backendOn) return;
   if (pending.size) await flush();
   await supabase().auth.signOut();
+  clearSiteData();
+}
+
+/** Removes the saved data of the account that was signed in, so the next account loads only its own. */
+export function clearSiteData() {
+  const keys: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i)!; if (!isLocal(k)) keys.push(k); }
+  keys.forEach(k => rawRemove.call(localStorage, k));
+  // The next account starts on its own site, not the one this account was on.
+  rawRemove.call(localStorage, 'careinn-hospital-id');
+  rawRemove.call(localStorage, 'careinn_admin_session');
 }
