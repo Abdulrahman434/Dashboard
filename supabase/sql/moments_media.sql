@@ -9,3 +9,7 @@ create policy "moments media upload" on storage.objects for insert to authentica
 drop policy if exists "moments media replace" on storage.objects;
 create policy "moments media replace" on storage.objects for update to authenticated
   using (bucket_id = 'moments-media') with check (bucket_id = 'moments-media');
+-- Replacing a file (upsert) also needs read access to the folder.
+drop policy if exists "moments media read" on storage.objects;
+create policy "moments media read" on storage.objects for select to authenticated
+  using (bucket_id = 'moments-media');

@@ -38,6 +38,7 @@ const abs = (src: string | null | undefined) => {
   return isLocal(url) ? null : url;
 };
 const MEDIA_BUCKET = 'moments-media';
+const PUBLIC_DASHBOARD = env.VITE_PUBLIC_DASHBOARD_URL || 'https://dashboard.careinn.com';
 /** Uploads every local image the payload uses, so screens get a public link instead of nothing. */
 async function uploadLocalImages(db: MomentsDb) {
   if (!backendOn) return;
@@ -48,7 +49,10 @@ async function uploadLocalImages(db: MomentsDb) {
   (db.staff ?? []).forEach(m => add(m.photo));
   for (const src of srcs) {
     try {
-      const blob = await (await fetch(src)).blob();
+      let blob = await (await fetch(src)).blob();
+      // A path from the live dashboard's build (/assets/name-hash.jpg) isn't on a local copy: take it from the live site.
+      if (!/^(image|video)\//.test(blob.type) && src.startsWith('/')) blob = await (await fetch(PUBLIC_DASHBOARD + src)).blob();
+      if (!/^(image|video)\//.test(blob.type)) continue;
       const name = src.split('?')[0].split('/').pop()!.replace(/[^\w.-]/g, '_') || `image-${Date.now()}`;
       const store = supabase().storage.from(MEDIA_BUCKET);
       const { error } = await store.upload(name, blob, { upsert: true, contentType: blob.type || undefined });
