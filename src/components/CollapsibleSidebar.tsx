@@ -91,7 +91,7 @@ import {
   GitBranch,
   Package
 } from 'lucide-react';
-import { Fingerprint, Sparkles } from 'lucide-react';
+import { Fingerprint, Sparkles, UsersRound } from 'lucide-react';
 import imgCareInnLogo from "figma:asset/1527704e7ade377192f897bbb5d87c3293623da3.png";
 import { useNurseStations } from '../hooks/useNurseStations';
 import { useCareSuiteTeams } from '../hooks/useCareSuite';
@@ -133,6 +133,7 @@ const navigationItems: MenuItem[] = [
     subItems: [
       { id: 'identity-settings', label: 'Identity Settings', icon: Fingerprint },
       { id: 'license-key', label: 'License Key', icon: Key },
+      { id: 'groupings', label: 'Groupings', icon: UsersRound },
       { id: 'site-manager-sub', label: 'Location', icon: MapPin },
       { id: 'his-integration', label: 'HIS Integration', icon: Layers },
       { id: 'terminal-tour', label: 'Terminal Tour Guide', icon: Flag }

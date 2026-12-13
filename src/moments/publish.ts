@@ -13,6 +13,7 @@ import type { ImageSet, Cta } from './types';
 import { useSyncExternalStore } from 'react';
 import { getApiValues, siteVars } from './apis';
 import type { MomentsDb } from './types';
+import { backendOn, supabase } from '../backend/sync';
 
 const env = (import.meta as unknown as { env: Record<string, string | undefined> }).env;
 const URL_ = env.VITE_POC_SUPABASE_URL;
@@ -28,11 +29,33 @@ export const usePublishState = () =>
 
 /** A copy running on this computer can't serve images to terminals. */
 const isLocal = (url: string) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(url);
+// Images that only exist on this computer or inside this build, uploaded to public storage at publish.
+const uploaded = new Map<string, string>();
 const abs = (src: string | null | undefined) => {
   if (!src) return null;
+  if (uploaded.has(src)) return uploaded.get(src)!;
   const url = /^(https?:|data:)/.test(src) ? src : new URL(src, location.origin).href;
   return isLocal(url) ? null : url;
 };
+const MEDIA_BUCKET = 'moments-media';
+/** Uploads every local image the payload uses, so screens get a public link instead of nothing. */
+async function uploadLocalImages(db: MomentsDb) {
+  if (!backendOn) return;
+  const srcs = new Set<string>();
+  const add = (v?: string | null) => { if (v && !/^(data:|blob:)/.test(v) && !uploaded.has(v)) { const u = /^https?:/.test(v) ? v : new URL(v, location.origin).href; if (isLocal(u)) srcs.add(v); } };
+  db.moments.forEach(m => { add(m.image_url); Object.values(m.images ?? {}).forEach(add); add(m.video_url); });
+  db.cardTypes.forEach(t => { add(t.definition.defaults.image); Object.values(t.definition.defaults.images ?? {}).forEach(add); add(t.definition.defaults.video); });
+  (db.staff ?? []).forEach(m => add(m.photo));
+  for (const src of srcs) {
+    try {
+      const blob = await (await fetch(src)).blob();
+      const name = src.split('?')[0].split('/').pop()!.replace(/[^\w.-]/g, '_') || `image-${Date.now()}`;
+      const store = supabase().storage.from(MEDIA_BUCKET);
+      const { error } = await store.upload(name, blob, { upsert: true, contentType: blob.type || undefined });
+      if (!error) uploaded.set(src, store.getPublicUrl(name).data.publicUrl);
+    } catch { /* stays local: left out as before */ }
+  }
+}
 const fixCta = (raw?: Cta | null): Cta | null | undefined => {
   if (!raw) return raw;
   const c = normalizeCta(raw);
@@ -80,6 +103,7 @@ export function schedulePublish(db: MomentsDb) {
   if (!publishConfigured) return;
   clearTimeout(timer);
   timer = setTimeout(async () => {
+    await uploadLocalImages(db);
     const sites = [...new Set([...db.moments.map(m => m.hospital_id), ...db.integrations.map(i => i.hospital_id)])];
     const rows = sites.map(site => ({ site, payload: payloadFor(db, site), updated_at: new Date().toISOString() }));
     try {

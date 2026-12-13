@@ -22,6 +22,10 @@ interface DeviceModalProps {
   real?: boolean;
   /** What a real tablet reports about itself; other fields start empty instead of sample values. */
   info?: { version?: string; ip?: string; patient?: string };
+  /** The site's groups (Site Configuration → Groupings) and this tablet's group. */
+  groups?: string[];
+  group?: string;
+  onGroupChange?: (group: string) => void;
 }
 
 const getUsageData = (tab: UsageTabType) => {
@@ -204,7 +208,7 @@ const getTabSpecificPeakHours = (tab: UsageTabType) => {
  * - Update Frequency: Recalculate daily or in real-time based on performance needs
  */
 
-export default function DeviceModal({ isOpen, deviceId, isConnected = true, server = '192.156.68/api', onClose, live, now = Date.now(), real = false, info }: DeviceModalProps) {
+export default function DeviceModal({ isOpen, deviceId, isConnected = true, server = '192.156.68/api', onClose, live, now = Date.now(), real = false, info, groups, group, onGroupChange }: DeviceModalProps) {
   const { contacts } = useSIPContacts();
   const [activeTab, setActiveTab] = useState<ModalTabType>('device-info');
   const [usageTab, setUsageTab] = useState<UsageTabType>('engagement');
@@ -213,8 +217,8 @@ export default function DeviceModal({ isOpen, deviceId, isConnected = true, serv
   const [careinnVersion, setCareinnVersion] = useState('1.5.10');
   const [ipAddress, setIpAddress] = useState('10.11.0.50');
   const [patientAssigned, setPatientAssigned] = useState('123402');
-  const [sipExtension, setSipExtension] = useState('3201');
-  const [sipUsername, setSipUsername] = useState('3201');
+  const [sipExtension, setSipExtension] = useState('');
+  const [sipUsername, setSipUsername] = useState('');
   const [sipPassword, setSipPassword] = useState('');
   const [emergencyExtension, setEmergencyExtension] = useState('1'); // Store contact ID
   const [selectedGroup, setSelectedGroup] = useState('Kids');
@@ -222,8 +226,8 @@ export default function DeviceModal({ isOpen, deviceId, isConnected = true, serv
   useEffect(() => {
     if (!isReal) return;
     setCareinnVersion(info?.version ?? ''); setIpAddress(info?.ip ?? ''); setPatientAssigned(info?.patient ?? '');
-    setSipExtension(''); setSipUsername(''); setSipPassword(''); setSelectedGroup('');
-  }, [deviceId, isReal, info?.version, info?.ip, info?.patient]);
+    setSipExtension(''); setSipUsername(''); setSipPassword(''); setSelectedGroup(group ?? '');
+  }, [deviceId, isReal, info?.version, info?.ip, info?.patient, group]);
   const [sipEnabled, setSipEnabled] = useState(true);
   const [kioskMode, setKioskMode] = useState(false);
   const [patientServices, setPatientServices] = useState(true);
@@ -453,6 +457,7 @@ export default function DeviceModal({ isOpen, deviceId, isConnected = true, serv
                           <input
                             type="text"
                             value={sipUsername}
+                            autoComplete="off"
                             onChange={(e) => setSipUsername(e.target.value)}
                             disabled={!sipEnabled}
                             className="w-full px-4 py-2 border-2 border-gray-200 rounded-lg font-['Poppins',sans-serif] text-[14px] text-[#16274D] focus:outline-none focus:border-[#4EBEE3] transition-colors disabled:bg-gray-100 disabled:cursor-not-allowed"
@@ -474,9 +479,10 @@ export default function DeviceModal({ isOpen, deviceId, isConnected = true, serv
                           <input
                             type="password"
                             value={sipPassword}
+                            autoComplete="new-password"
                             onChange={(e) => setSipPassword(e.target.value)}
                             disabled={!sipEnabled}
-                            placeholder="••••••"
+                            placeholder=""
                             className="w-full px-4 py-2 border-2 border-gray-200 rounded-lg font-['Poppins',sans-serif] text-[14px] text-[#16274D] focus:outline-none focus:border-[#4EBEE3] transition-colors disabled:bg-gray-100 disabled:cursor-not-allowed"
                           />
                         </td>
@@ -540,7 +546,7 @@ export default function DeviceModal({ isOpen, deviceId, isConnected = true, serv
                       <td className="px-6 py-4">
                         <select
                           value={selectedGroup}
-                          onChange={(e) => setSelectedGroup(e.target.value)}
+                          onChange={(e) => { setSelectedGroup(e.target.value); onGroupChange?.(e.target.value); }}
                           className="w-full px-4 py-2 pr-10 border-2 border-gray-200 rounded-lg font-['Poppins',sans-serif] text-[14px] text-[#16274D] focus:outline-none focus:border-[#4EBEE3] transition-colors appearance-none cursor-pointer bg-white"
                           style={{
                             backgroundImage: `url("data:image/svg+xml,%3Csvg width='12' height='8' viewBox='0 0 12 8' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%23666' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")`,
@@ -549,9 +555,18 @@ export default function DeviceModal({ isOpen, deviceId, isConnected = true, serv
                             backgroundSize: '12px'
                           }}
                         >
-                          <option value="Kids">Kids</option>
-                          <option value="Adults">Adults</option>
-                          <option value="VIP">VIP</option>
+                          {groups ? (
+                            <>
+                              <option value="">No group</option>
+                              {[...new Set([...groups, ...(selectedGroup ? [selectedGroup] : [])])].map(g => <option key={g} value={g}>{g}</option>)}
+                            </>
+                          ) : (
+                            <>
+                              <option value="Kids">Kids</option>
+                              <option value="Adults">Adults</option>
+                              <option value="VIP">VIP</option>
+                            </>
+                          )}
                         </select>
                       </td>
                       <td className="px-6 py-4 text-right text-[14px] text-[#637381] font-['Poppins',sans-serif]">

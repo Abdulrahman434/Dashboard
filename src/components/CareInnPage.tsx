@@ -6,6 +6,10 @@ import DeviceModal from './DeviceModal';
 import { isOnline, useLiveDevices } from '../usage/tablets';
 import { useRegistry, useLiveDevices as usePresence } from '../admin/lib/deviceLink';
 import { backendOn, getAccess } from '../backend/sync';
+import { setTabletField, useTabletFields } from '../usage/overrides';
+import { patientAt, useCurrentPatients, useOsensePolling } from '../osense/feed';
+import { useAdminDb } from '../admin/store/adminStore';
+import { orgGroups } from '../admin/org/shared';
 import InlineEditCell from './InlineEditCell';
 import TablePagination from './TablePagination';
 import MoreActionsModal from './MoreActionsModal';
@@ -37,6 +41,8 @@ interface Device {
   isActive: boolean;
   tag: string;
   selected: boolean;
+  /** Real tablets: why the status is yellow (reachable, but something needs attention). */
+  warning?: string;
 }
 
 interface DeviceInfo {
@@ -357,23 +363,49 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
   const { rows: registry } = useRegistry(site);
   const presence = usePresence(site);
   const registered = registry.filter(r => r.status === 'registered');
+  const fields = useTabletFields();
+  useOsensePolling();
+  const patients = useCurrentPatients();
+  const adminDb = useAdminDb();
+  const siteGroups = orgGroups(adminDb, site).filter(g => g.active).map(g => g.name);
+  const groupNames = siteGroups.length ? siteGroups : (backendOn ? [] : ['Kids', 'Adults', 'VIP']);
+  const [realSelected, setRealSelected] = useState<Set<string>>(new Set());
+  const MIN_UI = '1.35.0';
+  const older = (v: string | undefined, min: string) => !!v && v.split('.').map(Number).some((n, i, a) => { const m = min.split('.').map(Number); for (let j = 0; j < 3; j++) { if ((a[j] ?? 0) !== (m[j] ?? 0)) return (a[j] ?? 0) < (m[j] ?? 0); } return false; }) && v !== min;
+  /** A real tablet's row: server status + what staff set here + the O-sense patient in its room and bed. */
+  const realRow = (serial: string, base: { reporting: boolean; online: boolean; group: string; ui?: string }): Device => {
+    const f = fields[serial] ?? {};
+    const room = f.roomNo ?? (liveDevices.find(l => l.serial === serial)?.room ?? '');
+    const bed = f.bedNo ?? '';
+    const p = patientAt(patients, room, bed);
+    const warning = !base.online ? undefined
+      : !base.reporting ? `Connected, but not sending its status${base.ui ? ` (UI ${base.ui})` : ''}. Update the screen to UI ${MIN_UI} or later.`
+      : older(base.ui, MIN_UI) ? `Running an old version (UI ${base.ui}). Update to UI ${MIN_UI} or later.`
+      : !room && !bed ? 'Room and bed are not set, so no patient can be matched to this tablet.'
+      : undefined;
+    return {
+      id: `real-${serial}`, deviceId: serial, mrn: p?.mrn ?? '', roomNo: room, bedNo: bed, building: f.building ?? '', floor: f.floor ?? '',
+      poc: f.poc ?? '', group: f.group ?? '', server: 'CareInn cloud', isConnected: base.online, isActive: f.isActive ?? true, tag: f.tag ?? '',
+      selected: realSelected.has(serial), warning,
+    };
+  };
   const liveRows: Device[] = [
-    ...liveDevices.filter(l => !devices.some(d => d.deviceId === l.serial)).map(l => ({
-      id: `live-${l.serial}`, deviceId: l.serial, mrn: l.admitted ? 'Admitted' : '', roomNo: l.room ?? '', bedNo: '', building: '', floor: '',
-      poc: '', group: 'Live tablet', server: 'CareInn cloud', isConnected: isOnline(l, liveNow) || !!presence[l.serial], isActive: l.state === 'active', tag: '', selected: false,
-    })),
-    ...registered.filter(r => !liveDevices.some(l => l.serial === r.serial) && !devices.some(d => d.deviceId === r.serial)).map(r => ({
-      id: `reg-${r.serial}`, deviceId: r.serial, mrn: '', roomNo: '', bedNo: '', building: '', floor: '',
-      poc: '', group: 'Registered tablet', server: 'CareInn cloud', isConnected: !!presence[r.serial], isActive: !!presence[r.serial], tag: '', selected: false,
-    })),
+    ...liveDevices.filter(l => !devices.some(d => d.deviceId === l.serial)).map(l => {
+      const reg = registry.find(r => r.serial === l.serial);
+      return realRow(l.serial, { reporting: isOnline(l, liveNow), online: isOnline(l, liveNow) || !!presence[l.serial], group: 'Live tablet', ui: presence[l.serial]?.version || reg?.info.uiVersion });
+    }),
+    ...registered.filter(r => !liveDevices.some(l => l.serial === r.serial) && !devices.some(d => d.deviceId === r.serial)).map(r =>
+      realRow(r.serial, { reporting: false, online: !!presence[r.serial], group: 'Registered tablet', ui: presence[r.serial]?.version || r.info.uiVersion })),
   ];
+  const isReal = (id: string) => id.startsWith('real-');
+  const serialOf = (id: string) => id.slice(5);
   // With the backend on, only real tablets are listed: no sample terminals in any tab.
   const realInfos: DeviceInfo[] = liveRows.map(d => {
     const reg = registry.find(r => r.serial === d.deviceId); const p = presence[d.deviceId]; const l = liveDevices.find(x => x.serial === d.deviceId);
     return { id: d.id, deviceId: d.deviceId, mrn: d.mrn, appVersion: l?.app_version || p?.version || reg?.info.appVersion || '', ipAddress: p?.ip || reg?.info.ip || '',
       patientId: '', deviceExtension: '', connected: d.isConnected, logs: '', selected: false };
   });
-  const realActions: DeviceAction[] = liveRows.map(d => ({ id: d.id, deviceId: d.deviceId, mrn: d.mrn, patientId: '', pendingNotification: 'No', isActive: d.isActive, selected: false }));
+  const realActions: DeviceAction[] = liveRows.map(d => ({ id: d.id, deviceId: d.deviceId, mrn: d.mrn, patientId: '', pendingNotification: 'No' as const, isActive: d.isActive, selected: false }));
   const realServices: DeviceService[] = liveRows.map(d => ({ id: d.id, deviceId: d.deviceId, mrn: d.mrn, selected: false }));
   const withLive = (list: Device[]) => backendOn ? [] : list.map(d => { const l = liveDevices.find(x => x.serial === d.deviceId); return l ? { ...d, isConnected: isOnline(l, liveNow), isActive: l.state === 'active' } : d; });
 
@@ -482,6 +514,11 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
 
   // Inline edit handler
   const handleInlineEdit = (id: string, field: string, newValue: any) => {
+    if (isReal(id)) {
+      setTabletField(serialOf(id), { [field]: String(newValue).trim() });
+      toast.success('Terminal Updated', { description: 'Changes saved' });
+      return;
+    }
     setDevices(devices.map(device => 
       device.id === id ? { ...device, [field]: newValue } : device
     ));
@@ -497,6 +534,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
   const hasSelectedDeviceServices = deviceServices.some(device => device.selected);
 
   const handleToggleSelect = (id: string) => {
+    if (isReal(id)) { setRealSelected(prev => { const n = new Set(prev); const s0 = serialOf(id); n.has(s0) ? n.delete(s0) : n.add(s0); return n; }); return; }
     setDevices(prev => prev.map(device => 
       device.id === id ? { ...device, selected: !device.selected } : device
     ));
@@ -742,7 +780,10 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
   };
   
   const handleCellBlur = () => {
-    if (editingCell) {
+    if (editingCell && liveRows.some(r => r.deviceId === editingCell.deviceId)) {
+      setTabletField(editingCell.deviceId, { [editingCell.field]: editValue });
+      toast.success('Terminal Updated', { description: 'Changes saved' });
+    } else if (editingCell) {
       // Update the device with new value
       setDevices(prev => prev.map(device => 
         device.deviceId === editingCell.deviceId 
@@ -770,7 +811,9 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
   };
 
   const handleTagSave = () => {
-    if (editingTagDeviceId) {
+    if (editingTagDeviceId && isReal(editingTagDeviceId)) {
+      setTabletField(serialOf(editingTagDeviceId), { tag: editingTagValue.trim() });
+    } else if (editingTagDeviceId) {
       setDevices(prev => prev.map(device => 
         device.id === editingTagDeviceId 
           ? { ...device, tag: editingTagValue.trim() }
@@ -1317,11 +1360,15 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
                           </span>
                         </td>
                         <td className="px-3 py-4 text-[14px] text-[#16274D] font-['Poppins',sans-serif]">
+                          {isReal(device.id) ? (
+                            <span title={device.mrn ? 'From O-sense: the patient in this room and bed' : 'No patient from O-sense in this room and bed'} className={device.mrn ? '' : 'text-[#9099ab]'}>{device.mrn || '—'}</span>
+                          ) : (
                           <InlineEditCell
                             value={device.mrn}
                             onSave={(newValue) => handleInlineEdit(device.id, 'mrn', newValue)}
                             placeholder="MRN"
                           />
+                          )}
                         </td>
                         <td className="px-3 py-4 text-[14px] text-[#16274D] font-['Poppins',sans-serif]">
                           <InlineEditCell
@@ -1377,32 +1424,35 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
                                 backgroundSize: '10px'
                               }}
                             >
-                              <option value="Kids">Kids</option>
-                              <option value="Adults">Adults</option>
-                              <option value="VIP">VIP</option>
+                              <option value="">No group</option>
+                              {[...new Set([...groupNames, ...(device.group ? [device.group] : [])])].map(g => <option key={g} value={g}>{g}</option>)}
                             </select>
-                          ) : (
+                          ) : device.group ? (
                             <span className={`px-3 py-1.5 rounded-md text-[12px] font-medium font-['Poppins',sans-serif] inline-flex items-center ${getGroupColor(device.group)}`}>
                               {device.group}
                             </span>
+                          ) : (
+                            <span className="text-[13px] text-[#9099ab]" title={groupNames.length ? 'Double-click to choose a group' : 'Add groups in Site Configuration → Groupings'}>No group</span>
                           )}
                         </td>
                         <td className="px-3 py-4">
-                          <div className="inline-flex items-center justify-center">
+                          <div className="inline-flex items-center justify-center" title={device.warning ?? (device.isConnected ? 'Online' : 'Offline')}>
+                            {device.warning ? (
+                              <span className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-amber-400 text-white text-[12px] font-bold leading-none cursor-help">!</span>
+                            ) : (
                             <Circle 
                               size={12} 
                               className={device.isConnected ? 'text-green-600 fill-green-600' : 'text-red-600 fill-red-600'} 
                               strokeWidth={0}
                             />
+                            )}
                           </div>
                         </td>
                         <td className="px-3 py-4">
                           <button
                             onClick={() => {
-                              const updatedDevices = devices.map(d => 
-                                d.id === device.id ? { ...d, isActive: !d.isActive } : d
-                              );
-                              setDevices(updatedDevices);
+                              if (isReal(device.id)) setTabletField(device.deviceId, { isActive: !device.isActive });
+                              else setDevices(devices.map(d => d.id === device.id ? { ...d, isActive: !d.isActive } : d));
                               toast.success(device.isActive ? 'Device Deactivated' : 'Device Activated', { duration: 2000 });
                             }}
                             className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
@@ -1486,7 +1536,10 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
         onClose={handleCloseModal}
         live={liveDevices.find(l => l.serial === selectedDeviceId)}
         real={registered.some(r => r.serial === selectedDeviceId)}
-        info={(() => { const i = realInfos.find(r => r.deviceId === selectedDeviceId); return i ? { version: i.appVersion, ip: i.ipAddress, patient: i.mrn === 'Admitted' ? 'Admitted' : '' } : undefined; })()}
+        groups={liveRows.some(r => r.deviceId === selectedDeviceId) ? groupNames : undefined}
+        group={liveRows.find(r => r.deviceId === selectedDeviceId)?.group}
+        onGroupChange={g => { if (liveRows.some(r => r.deviceId === selectedDeviceId)) { setTabletField(selectedDeviceId, { group: g }); toast.success('Terminal Updated', { description: 'Changes saved' }); } }}
+        info={(() => { const i = realInfos.find(r => r.deviceId === selectedDeviceId); return i ? { version: i.appVersion, ip: i.ipAddress, patient: i.mrn } : undefined; })()}
         now={liveNow}
       />
       {isModalOpen && false && (

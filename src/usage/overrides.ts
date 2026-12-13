@@ -1,0 +1,25 @@
+/**
+ * What staff set on a real tablet in CareInn15 (room, bed, building, floor, point of contact,
+ * group, tag, active). Saved per site (synced with the backend like other dashboard data),
+ * keyed by serial. The room and bed are also how an O-sense patient is matched to a tablet.
+ */
+import { useSyncExternalStore } from 'react';
+
+export interface TabletFields { roomNo?: string; bedNo?: string; building?: string; floor?: string; poc?: string; group?: string; tag?: string; isActive?: boolean }
+const KEY = 'careinn-device-overrides';
+
+const read = (): Record<string, TabletFields> => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } };
+let cache = read();
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach(l => l());
+window.addEventListener('storage', e => { if (e.key === KEY) { cache = read(); emit(); } });
+window.addEventListener('careinn-backend-remote', () => { cache = read(); emit(); });
+
+export function setTabletField(serial: string, patch: TabletFields) {
+  cache = { ...cache, [serial]: { ...cache[serial], ...patch } };
+  localStorage.setItem(KEY, JSON.stringify(cache));
+  emit();
+}
+export const getTabletFields = () => cache;
+export const useTabletFields = () =>
+  useSyncExternalStore(cb => { listeners.add(cb); return () => { listeners.delete(cb); }; }, () => cache);

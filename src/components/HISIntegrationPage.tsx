@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Database, Plus, Trash2, X, Layers } from 'lucide-react';
 import InlineEditCell from './InlineEditCell';
+import PillTabs from './PillTabs';
+import OsensePanel from '../osense/OsensePanel';
 
 interface MirthConfig {
   id: string;
@@ -9,6 +11,7 @@ interface MirthConfig {
 }
 
 export function HISIntegrationPage() {
+  const [tab, setTab] = useState<'osense' | 'mirth'>('osense');
   const [configurations, setConfigurations] = useState<MirthConfig[]>([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -75,11 +78,11 @@ export function HISIntegrationPage() {
             HIS Integration
           </h1>
           <p className="text-[14px] text-[#6B7280] font-['Poppins',sans-serif]">
-            Configure Mirth Connect server settings for hospital information system integration
+            Patient data for the bedside screens: the O-sense feed, or a Mirth Connect server
           </p>
         </div>
         <div className="flex items-center gap-3">
-          {selectedIds.length > 0 && (
+          {tab === 'mirth' && selectedIds.length > 0 && (
             <button
               onClick={() => {
                 selectedIds.forEach(id => handleDelete(id));
@@ -91,7 +94,7 @@ export function HISIntegrationPage() {
               Delete Selected ({selectedIds.length})
             </button>
           )}
-          {configurations.length > 0 && (
+          {tab === 'mirth' && configurations.length > 0 && (
             <button
               onClick={() => setIsModalOpen(true)}
               className="px-4 py-2.5 bg-[#4EBEE3] hover:bg-[#3DA5CA] text-white rounded-lg transition-colors flex items-center gap-2 font-['Poppins',sans-serif] text-[14px] font-medium"
@@ -103,6 +106,8 @@ export function HISIntegrationPage() {
         </div>
       </div>
 
+      <PillTabs className="mb-5" tabs={[{ id: 'osense', label: 'O-sense' }, { id: 'mirth', label: 'Mirth Connect' }]} activeTab={tab} onChange={t => setTab(t as 'osense' | 'mirth')} />
+      {tab === 'osense' ? <OsensePanel /> : (<>
       {/* Empty State */}
       {configurations.length === 0 ? (
         <div className="bg-white rounded-xl border border-[#4EBEE3]/30 shadow-sm p-12 flex flex-col items-center justify-center">
@@ -328,6 +333,7 @@ export function HISIntegrationPage() {
           </div>
         </div>
       )}
+      </>)}
     </div>
   );
 }

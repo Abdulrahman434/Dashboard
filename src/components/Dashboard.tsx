@@ -46,6 +46,7 @@ import { UpdatePasswordModal } from './UpdatePasswordModal';
 import { UpdateTerminalPasswordModal } from './UpdateTerminalPasswordModal';
 import TemplatesPage from './TemplatesPage';
 import IdentitySettingsPage from './IdentitySettingsPage';
+import GroupingsPage from './GroupingsPage';
 import NurseStationManagePage from './nurse-station/NurseStationManagePage';
 import NurseStationWardView from './nurse-station/NurseStationWardView';
 import StaffListPage from './StaffListPage';
@@ -189,6 +190,8 @@ export default function Dashboard({ onLogout }: DashboardProps) {
       // Site Configuration - Sub Items
       case 'identity-settings':
         return <IdentitySettingsPage />;
+      case 'groupings':
+        return <GroupingsPage />;
       case 'license-key':
         return <LicenseKeyPage />;
       case 'site-manager-sub':
