@@ -7,6 +7,7 @@ import { useSyncExternalStore } from 'react';
 import corridor from '../assets/login-corridor.jpg';
 import room from './img/patient-room.png';
 import lunch from './img/lunch.webp';
+import mealOrder from './img/meal-order.webp';
 import { ALADHAN_API, tri } from './catalog';
 import { schedulePublish } from './publish';
 import type { CardLayout, CardType, HospitalIntegration, Moment, MomentSettings, MomentsDb } from './types';
@@ -24,6 +25,10 @@ const KEYS = {
   staff: 'careinn_moment_staff',
   apis: 'careinn_data_apis',
 } as const;
+
+const MEAL_ORDER_ID = 'm-meal-order';
+/** Set once the meal-ordering moment has been added to this browser's saved moments. */
+const MEAL_ORDER_SEEDED = 'careinn_moments_meal_order_seeded';
 
 export const uid = (p: string) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const now = () => new Date().toISOString();
@@ -164,6 +169,13 @@ function seed(): MomentsDb {
     mo('m-discharge', 'ct-discharge', { priority: 'high' }),
     ...PRAYER_CARDS.map(p => mo(`m-prayer-${p[0]}`, `ct-prayer-${p[0]}`, { platforms: ['bedside', 'tv', 'signage'] })),
     mo('m-lunch', 'ct-meal', { time: '12:30', days_of_week: ALL_DAYS, start_date: null, end_date: null, show_before_min: 10, show_for_min: 20 }),
+    // Tomorrow's meal ordering, while the kitchen's window is open: 4 pm to 8 pm daily. Replaces the bedside pop-up reminder.
+    mo(MEAL_ORDER_ID, 'ct-announcement', {
+      title: tri("Tomorrow's menu is open", 'قائمة الغد متاحة الآن', 'کل کا مینو کھل گیا ہے'),
+      subtitle: tri('Choose your breakfast, lunch and dinner for tomorrow. Ordering closes at 8:00 PM.', 'اختر الفطور والغداء والعشاء ليوم غد. يغلق الطلب الساعة ٨:٠٠ م.', 'کل کے لیے اپنا ناشتہ، دوپہر اور رات کا کھانا منتخب کریں۔ آرڈر رات 8:00 بجے بند ہو جائے گا۔'),
+      image_url: mealOrder, cta: { type: 'screen', target: 'meal-ordering', label: tri('Order Now', 'اطلب الآن', 'ابھی آرڈر کریں') },
+      platforms: ['bedside'], time: '16:00', days_of_week: ALL_DAYS, start_date: null, end_date: null, show_before_min: 0, show_for_min: 240,
+    }),
     mo('m-visiting', 'ct-announcement', {
       title: tri('Visiting hours', 'مواعيد الزيارة', 'ملاقات کے اوقات'),
       subtitle: tri('Daily from 4 pm to 9 pm, two visitors at a time', 'يوميًا من ٤ مساءً حتى ٩ مساءً، زائران في كل مرة', 'روزانہ شام 4 سے 9 بجے تک، ایک وقت میں دو ملاقاتی'),
@@ -222,6 +234,12 @@ function load(): MomentsDb {
       out.moments = out.moments.filter(m => m.card_type_id !== old.id);
       out.integrations = out.integrations.filter(i => i.card_type_id !== old.id);
     }
+  }
+  // The meal-ordering moment is added once to saves made before it existed; deleting it afterwards keeps it deleted.
+  if (!localStorage.getItem(MEAL_ORDER_SEEDED)) {
+    const m = fresh.moments.find(x => x.id === MEAL_ORDER_ID);
+    if (m && !out.moments.some(x => x.id === MEAL_ORDER_ID)) out.moments.push(structuredClone(m));
+    try { localStorage.setItem(MEAL_ORDER_SEEDED, '1'); } catch { /* ignore */ }
   }
   mergeLayouts(out);
   // Layouts keep the screens and hospital rules; fill them where an older save left them out.
