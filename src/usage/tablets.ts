@@ -1,7 +1,7 @@
 /**
  * Real tablet data for the dashboard (server side: supabase/sql/tablet_api.sql).
  * - Live (pushed by the tablets every 30 s and on change): online/offline, active/standby, admitted, first patient login.
- * - Usage (exact open/close times): uploaded by the tablets only when someone presses Sync here.
+ * - Usage (exact open/close times): uploaded by the tablets every day at 14:00, and when someone presses Sync here.
  * - Site keys: one per site, made in admin → Sites; the key itself is shown once.
  * Needs the dashboard backend (VITE_DASHBOARD_BACKEND=supabase); without it every hook returns nothing.
  */
@@ -45,20 +45,32 @@ export function useLiveDevices(): { devices: LiveDevice[]; now: number; ready: b
   return { devices, now, ready };
 }
 
-/** Usage rows for one tablet (or the whole site) since a date. */
+const PAGE = 1000; // the server returns at most this many rows per request
+
+/** Every usage row of one tablet (or the whole site) since a date, newest first. */
 export async function fetchUsage(since: Date, serial?: string): Promise<UsageRow[]> {
   if (!backendOn) return [];
-  let q = supabase().from('device_usage').select('serial,kind,source,name,package,started_at,ended_at,seconds')
-    .eq('site', currentSite()).gte('started_at', since.toISOString()).order('started_at', { ascending: false }).limit(5000);
-  if (serial) q = q.eq('serial', serial);
-  const { data, error } = await q;
-  if (error) throw new Error(error.message);
-  return (data ?? []) as UsageRow[];
+  const page = async (n: number) => {
+    let q = supabase().from('device_usage').select('serial,kind,source,name,package,started_at,ended_at,seconds', n ? undefined : { count: 'exact' })
+      .eq('site', currentSite()).gte('started_at', since.toISOString());
+    if (serial) q = q.eq('serial', serial);
+    const { data, error, count } = await q.order('started_at', { ascending: false }).order('id', { ascending: false }).range(n * PAGE, (n + 1) * PAGE - 1);
+    if (error) throw new Error(error.message);
+    return { rows: (data ?? []) as UsageRow[], count: count ?? 0 };
+  };
+  const first = await page(0);
+  const rows = first.rows;
+  const pages = Math.ceil(first.count / PAGE);
+  for (let n = 1; n < pages; n += 6) {
+    const batch = await Promise.all(Array.from({ length: Math.min(6, pages - n) }, (_, k) => page(n + k)));
+    batch.forEach(b => rows.push(...b.rows));
+  }
+  return rows;
 }
 
 /**
  * Asks the site's tablets (or one) to upload their usage now. Resolves when every asked tablet has uploaded,
- * or after the timeout with the ones that did not answer (offline tablets upload on their next Sync).
+ * or after the timeout with the ones that did not answer (offline tablets upload once they are back, at the latest after the next daily sync).
  */
 export async function requestSync(serials: string[], timeoutMs = 20_000): Promise<{ answered: string[]; missing: string[] }> {
   const sb = supabase();

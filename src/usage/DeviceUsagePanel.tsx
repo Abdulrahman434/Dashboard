@@ -1,6 +1,6 @@
 /**
  * Real usage of one tablet: live status, then exact time per app, CareInn screen, TV channel and PDF.
- * Usage is as of the last Sync (the tablet uploads only when asked); the status line is live.
+ * Usage is as of the last sync (daily at 14:00, or when asked); the status line is live.
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
@@ -33,7 +33,7 @@ export default function DeviceUsagePanel({ device, now }: { device: LiveDevice; 
     try {
       const r = await requestSync([device.serial]);
       await load();
-      setSync({ busy: false, note: r.answered.length ? { ok: true, text: `Synced at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` } : { ok: false, text: isOnline(device, Date.now()) ? 'The tablet did not answer. Try again.' : 'The tablet is offline. It will send its usage on the next Sync once it is back.' } });
+      setSync({ busy: false, note: r.answered.length ? { ok: true, text: `Synced at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` } : { ok: false, text: isOnline(device, Date.now()) ? 'The tablet did not answer. Try again.' : 'The tablet is offline. It sends its usage at the next daily sync once it is back.' } });
     } catch (e) {
       setSync({ busy: false, note: { ok: false, text: e instanceof Error ? e.message : String(e) } });
     }
