@@ -3,7 +3,7 @@
  * The dashboard preview runs it today; the Moments API runs the same rules for devices later
  * (docs/moments-strategy.md, section 5).
  */
-import { PRAYERS, countdownText, tri } from './catalog';
+import { PRAYERS, countdownText, isTimed, tri } from './catalog';
 import { apiTime, ymd } from './apis';
 import { integrationFor, settingsFor } from './store';
 import { normalizeCta } from './catalog';
@@ -124,6 +124,14 @@ const fmt = (n: number) => `${two(Math.floor(((n % 1440) + 1440) % 1440 / 60))}:
 const inWindow = (t: number, from: number, to: number) => (from <= to ? t >= from && t < to : t >= from || t < to);
 const PRIORITY = { critical: 0, high: 1, normal: 2, low: 3 } as const;
 
+/** A slot's start or end in minutes: a clock time, or a prayer's time that day for the site (a sample time with none given). */
+export function slotMinutes(v: string, d?: MomentsDb, site?: string, date?: string): number {
+  if (/^\d/.test(v)) return mins(v);
+  const card = d?.cardTypes.find(t => t.definition.api?.time_var.toLowerCase().endsWith(`.${v}`));
+  const at = card && site && date ? apiTime(card, site, date)?.at : undefined;
+  return mins(at ?? PRAYERS.find(p => p.key === v)?.at ?? '00:00');
+}
+
 /** Next / current prayer around the given time, for the countdown card. */
 export function prayerAround(time: string, before: number, after: number) {
   const t = mins(time);
@@ -141,7 +149,7 @@ export function simulate(d: MomentsDb, hospitalId: string, s: SimState): Outcome
   const out: Outcome[] = d.moments.filter(m => m.hospital_id === hospitalId).map(m => {
     const type = d.cardTypes.find(x => x.id === m.card_type_id);
     const no = (reason: string) => ({ moment: m, type: type!, show: false, reason, rank: 99 });
-    if (!type) return null;
+    if (!type || isTimed(type.layout)) return null;
     const integ = integrationFor(d, hospitalId, type.id);
     if (type.status !== 'published') return no('Card type not published by CareInn');
     if (!integ?.available) return no('Not available for this hospital');

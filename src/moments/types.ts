@@ -6,7 +6,7 @@ export type Lang = 'en' | 'ar' | 'ur';
 export type Tri = { en: string; ar: string; ur: string };
 export type Platform = 'bedside' | 'tv' | 'signage';
 export type Category = 'automatic' | 'scheduled';
-export type Layout = 'image-left-gradient' | 'image-full-dark' | 'people' | 'countdown' | 'journey-stepper' | 'designed';
+export type Layout = 'image-left-gradient' | 'image-full-dark' | 'people' | 'countdown' | 'journey-stepper' | 'designed' | 'wallpapers' | 'screen-saver';
 
 /** One piece of a designed card, placed in % of the 675 × 380 card. */
 export interface DesignBox {
@@ -33,6 +33,9 @@ export type Editable = 'active' | 'priority' | 'wards' | 'platforms' | 'title' |
 /** Image shapes a card can carry; screens use the closest one uploaded. */
 export type Ratio = '16:9' | '4:3' | '3:1' | '3:4' | '9:16' | '1:3';
 export type ImageSet = Partial<Record<Ratio, string>>;
+
+/** One image of a Wallpapers or Screen saver moment. start / end: HH:MM, or a prayer key (fajr … isha). May run past midnight. */
+export interface ImageSlot { id: string; image: string; start: string; end: string }
 
 export type Badge = 'none' | 'event-date' | 'today' | 'prayer' | 'time' | 'name';
 
@@ -77,6 +80,8 @@ export interface Timing {
 }
 
 export interface Definition {
+  /** Wallpapers and Screen saver cards: the images to start from. */
+  slots?: ImageSlot[];
   trigger?: HisTrigger;                       // source "his"
   timing?: Timing;                            // scheduled / recurrence default timing
   prayer?: { prayers: string[]; show_before_min: number; show_for_min: number }; // source "adhan-api" (older prayer card)
@@ -178,6 +183,8 @@ export interface Moment {
   video_url?: string | null;
   /** Card colour: 'brand' (default, the hospital's primary colour), 'accent' (its secondary colour) or a hex colour. */
   color?: string;
+  /** Wallpapers and Screen saver moments: the images, each with its own times. */
+  slots?: ImageSlot[];
   hospital_id: string;
   card_type_id: string;
   active: boolean;
@@ -201,6 +208,15 @@ export interface Moment {
   updated_at: string;
 }
 
+/** The Wallpaper page's Configure choices and library, as the screens need them. */
+export interface WallpaperSettings {
+  show_clock: boolean;
+  show_moments: boolean;
+  slideshow_seconds?: number;
+  /** Library images on public links. groups: names of the device groups that see it. */
+  library?: { id: string; url: string; groups: string[]; is_default: boolean }[];
+}
+
 export interface MomentSettings {
   hospital_id: string;
   adhan_city: string;
@@ -213,6 +229,9 @@ export interface MomentSettings {
   signage_allowed: boolean;
   /** Rotation time per priority on screens (bedside Moments card and screensaver). Missing: DEFAULT_ROTATION. */
   rotation?: Rotation;
+  wallpaper?: WallpaperSettings;
+  /** Each tablet's device group, by serial, from CareInn15. */
+  device_groups?: Record<string, { id: string; name: string }>;
   /** ROL-3 codes that mean "nurse" in this hospital's messages (O-Sense CareConnect uses RN, NUR, NURSE). */
   nurse_role_codes?: string[];
   /** Card colour on screens: the hospital's brand identity colour, or a custom one. */

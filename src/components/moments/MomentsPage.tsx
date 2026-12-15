@@ -13,9 +13,10 @@ import { Btn, Card, Toggle } from '../food/foodAtoms';
 import { getDb as getAdminDb } from '../../admin/store/adminStore';
 import { CARD_H, CARD_W, Fit, MomentCard, Scaled } from '../../moments/MomentCard';
 import { ScreenPreview } from '../../moments/ScreenPreview';
-import { DAYS, DEFAULT_ROTATION, LAYOUTS, pickImage, PLATFORMS, PRAYERS, PRIORITIES, WARDS, platformLabel, sampleContext, sourceLabel, tri, whenText } from '../../moments/catalog';
+import { DAYS, DEFAULT_ROTATION, LAYOUTS, TIMED_NAME, isTimed, pickImage, PLATFORMS, PRAYERS, PRIORITIES, WARDS, platformLabel, sampleContext, sourceLabel, tri, whenText } from '../../moments/catalog';
 import { Chips, Field, ImageField, ImagesField, PreviewPanel, Section, Segmented, Select, Tokens, TriInput, cx, inputCls, momentColor, CardColorPicker, CtaEditor, VideoField } from '../../moments/fields';
-import { simContext, simulate, type SimState } from '../../moments/resolve';
+import { TimedImagesField, TimedImagesPreview, newSlot, slotsError } from '../../moments/TimedImages';
+import { simContext, simulate, slotMinutes, type SimState } from '../../moments/resolve';
 import { availableTypes, currentHospitalId, currentUser, newMoment, settingsFor, uid, updateMoments, useMomentsDb } from '../../moments/store';
 import { usePublishState } from '../../moments/publish';
 import { apiTime, refreshIfStale } from '../../moments/apis';
@@ -369,7 +370,8 @@ function ScheduledList({ rows: moments, hospital, selected, setSelected, onOpen 
     toast.success('Duplicated (switched off)');
   };
   const remove = (r: Row) => { updateMoments(d => { d.moments = d.moments.filter(m => m.id !== r.m!.id); }); toast.success('Moment deleted'); };
-  const schedule = (m: Moment) => {
+  const schedule = (m: Moment, t: CardType) => {
+    if (isTimed(t.layout)) return whenText(t, m);
     const days = m.days_of_week ?? [];
     return `${days.length === 7 ? 'Daily' : days.map(x => DAYS[x]).join(', ') || 'No days'} at ${m.time}`;
   };
@@ -426,7 +428,7 @@ function ScheduledList({ rows: moments, hospital, selected, setSelected, onOpen 
                     <td className={tdCls}><Thumb r={r} /></td>
                     <td className={tdCls}><div>{titleCell(r, 'en')}</div><div className="text-left">{titleCell(r, 'ar')}</div></td>
                     <td className={cx(tdCls, 'text-center text-[13px]')}>{r.t.name.en}</td>
-                    <td className={cx(tdCls, 'text-center text-[13px]')}>{schedule(r.m!)}<div className="text-[12px] text-[#5d6678]">{r.m!.show_before_min ?? 0} min before · {r.m!.show_for_min ?? 0} min</div></td>
+                    <td className={cx(tdCls, 'text-center text-[13px]')}>{schedule(r.m!, r.t)}{!isTimed(r.t.layout) && <div className="text-[12px] text-[#5d6678]">{r.m!.show_before_min ?? 0} min before · {r.m!.show_for_min ?? 0} min</div>}</td>
                     <td className={cx(tdCls, 'text-center text-[13px]')}>{dates(r.m!)}</td>
                     <td className={cx(tdCls, 'text-center text-[13px]')}>{groupsText(r.m!.groups)}</td>
                     <td className={cx(tdCls, 'text-center text-[13px]')}>{screensText(r.m!.platforms)}</td>
@@ -459,12 +461,14 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
   const fresh = (c: CardType) => {
     const n = newMoment(c, hospital);
     if (at) { n.show_before_min = 0; n.show_for_min = 60; n.time = at.time; n.start_date = at.date; n.end_date = at.date; n.days_of_week = [new Date(at.date + 'T00:00:00').getDay()]; }
+    if (isTimed(c.layout) && !n.slots?.length) n.slots = [at ? newSlot(at.time, hhmm(toMin(at.time) + 60)) : newSlot()];
     return n;
   };
   const [t, setT] = useState<CardType | null>(type);
   const [m, setM] = useState<Moment | null>(moment ? structuredClone(moment) : type ? fresh(type) : null);
   const ctx = useMemo(() => sampleContext(), []);
   const settings = settingsFor(db, hospital);
+  const [slot, setSlot] = useState<string | undefined>();
 
   if (!t || !m) {
     const usable = (l: CardLayout) => !l.standard;
@@ -474,7 +478,12 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
       && !db.layouts.some(l => !l.standard && l.layout === x.value))
       .map(x => ({ id: `cl-${x.value}`, name: x.label, layout: x.value, updated_at: nowIso() }) as CardLayout)];
     /** A recurring card of the hospital's own, on a layout CareInn opened to hospitals. Saved with the moment. */
-    const ownCard = (l: CardLayout): CardType => ({
+    const ownCard = (l: CardLayout): CardType => isTimed(l.layout) ? {
+      id: uid('ct'), key: `${hospital}-${uid('own')}`, name: TIMED_NAME[l.layout]!, category: 'scheduled', slot: 'moment', layout: l.layout, layout_id: l.id, source: 'recurrence',
+      hospital_id: hospital, status: 'published', version: 1, created_at: nowIso(), updated_at: nowIso(),
+      definition: { defaults: { title: TIMED_NAME[l.layout]!, subtitle: tri(), image: '', badge: 'none', cta: { type: 'none', target: '', label: tri() } } },
+      hospital_editable: ['active', 'image', 'schedule', 'wards'], platforms_allowed: ['bedside'],
+    } : ({
       id: uid('ct'), key: `${hospital}-${uid('own')}`, name: tri(l.name, l.name, ''), category: 'scheduled', slot: 'moment', layout: l.layout, layout_id: l.id, source: 'recurrence', design: l.design ? structuredClone(l.design) : undefined,
       hospital_id: hospital, status: 'published', version: 1, created_at: nowIso(), updated_at: nowIso(),
       definition: { defaults: { title: tri(), subtitle: tri(), image: '', badge: 'none', cta: { type: 'none', target: '', label: tri() } },
@@ -491,7 +500,7 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
                 <button key={l.id} onClick={() => pick(c)} className="text-left rounded-xl border-2 border-gray-200 hover:border-[#4EBEE3] overflow-hidden transition-colors">
                   <div className="bg-[#5E86B0] p-3"><Fit w={CARD_W} h={CARD_H}><MomentCard type={{ ...c, definition: { ...c.definition, defaults: { ...c.definition.defaults, title: tri('Your title', 'عنوانك', '') } } }} lang="en" platform="tv" brand={momentColor()} ctx={ctx} /></Fit></div>
                   <div className="p-3 flex items-center justify-between">
-                    <div><div className={nameCls}>{l.name}</div><div className="text-[12px] text-[#5d6678]">Your text, image and schedule</div></div>
+                    <div><div className={nameCls}>{l.name}</div><div className="text-[12px] text-[#5d6678]">{isTimed(l.layout) ? 'Your images, each with a start and end' : 'Your text, image and schedule'}</div></div>
                     <ChevronRight size={18} className="text-[#4EBEE3]" />
                   </div>
                 </button>
@@ -513,7 +522,9 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
   const save = () => {
     if (!m.platforms.length) return toast.error('Choose at least one screen.');
     if (!(m.title.en || def.title.en).trim()) return toast.error('Enter the English title.');
-    if (scheduled) {
+    const timedErr = isTimed(t.layout) ? slotsError(m.slots) : null;
+    if (timedErr) return toast.error(timedErr);
+    if (scheduled && !isTimed(t.layout)) {
       if (!m.time) return toast.error('Enter the time.');
       if (!(m.days_of_week ?? []).length) return toast.error('Choose at least one day.');
       if (m.start_date && m.end_date && m.start_date > m.end_date) return toast.error('The end date is before the start date.');
@@ -527,6 +538,21 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
     toast.success(isNew ? 'Moment added' : 'Moment saved');
     onClose();
   };
+
+  const groupsField = can('wards') && <Field label="Groups (none selected = all screens)"><Chips options={getAdminDb().groups.filter(g => g.orgId === hospital && g.active).map(g => ({ value: g.id, label: g.name }))} value={m.groups ?? []} onChange={v => set(d => { d.groups = v; d.wards = []; })} /></Field>;
+  if (isTimed(t.layout)) return (
+    <Popup title={isNew ? `Add ${t.name.en.toLowerCase()}` : title({ t, m }) || t.name.en} onClose={onClose}
+      footer={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" onClick={save}>Save</Btn></>}>
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-6 items-start">
+        <div className="space-y-4">
+          <div className="flex items-center gap-3"><Toggle on={m.active} onClick={() => set(d => { d.active = !d.active; })} /><span className="text-[13.5px] text-[#16274D]">{m.active ? 'On — shows on screens' : 'Off'}</span></div>
+          <Section title="Images"><TimedImagesField value={m.slots ?? []} onChange={v => set(d => { d.slots = v; })} selected={slot} onSelect={setSlot} /></Section>
+          <Section title="Where" defaultOpen={false}>{groupsField}</Section>
+        </div>
+        <div className="lg:sticky lg:top-0"><TimedImagesPreview slots={m.slots ?? []} layout={t.layout} selected={slot} showClock={settings.wallpaper?.show_clock ?? true} /></div>
+      </div>
+    </Popup>
+  );
 
   return (
     <Popup title={isNew ? `Add ${t.name.en.toLowerCase()} moment` : title({ t, m }) || t.name.en} sub={whenText(t, m)} onClose={onClose}
@@ -581,7 +607,7 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
           )}
           <Section title="Where" defaultOpen={false}>
             {can('platforms') && <Field label="Screens"><Chips options={screenOptions} value={m.platforms} onChange={(v: Platform[]) => set(d => { d.platforms = v; })} /></Field>}
-            {can('wards') && <Field label="Groups (none selected = all screens)"><Chips options={getAdminDb().groups.filter(g => g.orgId === hospital && g.active).map(g => ({ value: g.id, label: g.name }))} value={m.groups ?? []} onChange={v => set(d => { d.groups = v; d.wards = []; })} /></Field>}
+            {groupsField}
             {can('priority') && <Field label="Priority"><Segmented value={m.priority} onChange={v => set(d => { d.priority = v; })} options={PRIORITIES} /></Field>}
           </Section>
         </div>
@@ -623,7 +649,13 @@ function dayRows(db: ReturnType<typeof useMomentsDb>, hospital: string, types: C
       const name = m?.title?.en || t.name.en;
       let bars: [number, number][] = [];
       let sub = '';
-      if (t.source === 'adhan-api') {
+      if (isTimed(t.layout)) {
+        bars = (m?.slots ?? t.definition.slots ?? []).flatMap(x => {
+          const from = slotMinutes(x.start, db, hospital, date), to = slotMinutes(x.end, db, hospital, date);
+          return spans(from, to > from ? to : to + 1440);
+        });
+        sub = whenText(t, m ?? undefined);
+      } else if (t.source === 'adhan-api') {
         const p = t.definition.prayer;
         const before = m?.show_before_min ?? p?.show_before_min ?? 0;
         const dur = m?.show_for_min ?? p?.show_for_min ?? s.default_show_for_min;

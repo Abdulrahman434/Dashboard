@@ -10,7 +10,12 @@ export const LAYOUTS: { value: Layout; label: string; hint: string }[] = [
   { value: 'countdown', label: 'Countdown', hint: 'Time left to an event' },
   { value: 'journey-stepper', label: 'Journey', hint: 'Steps with the current one highlighted' },
   { value: 'designed', label: 'Designed', hint: 'Your own: a background and the pieces dragged where you want' },
+  { value: 'wallpapers', label: 'Wallpapers', hint: 'Home background images, each with its own times' },
+  { value: 'screen-saver', label: 'Screen saver', hint: 'Screen saver images, each with its own times' },
 ];
+/** Full-screen images with times: no text, and never in the card rotation. */
+export const isTimed = (l: Layout) => l === 'wallpapers' || l === 'screen-saver';
+export const TIMED_NAME: Partial<Record<Layout, Tri>> = { wallpapers: { en: 'Wallpapers', ar: 'الخلفيات', ur: 'وال پیپرز' }, 'screen-saver': { en: 'Screen saver', ar: 'شاشة التوقف', ur: 'اسکرین سیور' } };
 
 const box = (key: 'title' | 'subtitle' | 'badge' | 'action', x: number, y: number, w: number, size: number, align: 'start' | 'center' | 'end' = 'start', color = '#ffffff', show = true) =>
   ({ key, show, x, y, w, size, align, color });
@@ -228,7 +233,12 @@ function repeatText(tr: { repeat?: string; days?: number[]; date?: string; date_
   return 'every day';
 }
 
+const slotText = (v: string) => PRAYERS.find(p => p.key === v)?.name.en ?? v;
 export function whenText(t: CardType, m?: Moment): string {
+  if (isTimed(t.layout)) {
+    const s = m?.slots ?? t.definition.slots ?? [];
+    return s.length ? s.map(x => `${slotText(x.start)} – ${slotText(x.end)}`).join(', ') : 'No images yet';
+  }
   const d = t.definition;
   if (t.source === 'third-party' && d.api) {
     const a = d.api, n = Math.abs(a.offset_min);

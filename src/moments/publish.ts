@@ -8,7 +8,7 @@ import { PACKAGE_PREFIX, localPackages } from './packages';
  * Only what a screen may show goes out: published card types the hospital has available,
  * and that hospital's moments and settings. Bundled images become absolute URLs.
  */
-import { normalizeCta } from './catalog';
+import { isTimed, normalizeCta } from './catalog';
 import type { ImageSet, Cta } from './types';
 import { useSyncExternalStore } from 'react';
 import { getApiValues, siteVars } from './apis';
@@ -60,6 +60,16 @@ async function uploadLocalImages(db: MomentsDb) {
     } catch { /* stays local: left out as before */ }
   }
 }
+/** Puts a picked image (data URL) in public storage and returns its link. Without the backend it stays a data URL. */
+export async function uploadMedia(data: string): Promise<string> {
+  if (!backendOn) return data;
+  const blob = await (await fetch(data)).blob();
+  const name = `screen-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.${blob.type.split('/')[1]?.replace('jpeg', 'jpg') || 'jpg'}`;
+  const store = supabase().storage.from(MEDIA_BUCKET);
+  const { error } = await store.upload(name, blob, { contentType: blob.type || undefined });
+  if (error) throw error;
+  return store.getPublicUrl(name).data.publicUrl;
+}
 const fixCta = (raw?: Cta | null): Cta | null | undefined => {
   if (!raw) return raw;
   const c = normalizeCta(raw);
@@ -78,8 +88,9 @@ const absSet = (set?: ImageSet) => set ? Object.fromEntries(Object.entries(set).
 const packagesForScreens = () => localPackages().map(p => ({ ...p, url: p.url ? abs(p.url) ?? null : null }));
 
 export function payloadFor(db: MomentsDb, site: string) {
+  const timed = new Map(db.cardTypes.filter(t => isTimed(t.layout) && t.status === 'published').map(t => [t.id, t]));
   const cardTypes = db.cardTypes
-    .filter(t => t.status === 'published' && (!t.hospital_id || t.hospital_id === site))
+    .filter(t => !isTimed(t.layout) && t.status === 'published' && (!t.hospital_id || t.hospital_id === site))
     .map(t => ({ ...t, definition: { ...t.definition, defaults: { ...t.definition.defaults, image: abs(t.definition.defaults.image) ?? '', images: absSet(t.definition.defaults.images), video: abs(t.definition.defaults.video) ?? '', cta: fixCta(t.definition.defaults.cta)! } } }));
   const ids = new Set(cardTypes.map(t => t.id));
   return {
@@ -96,6 +107,11 @@ export function payloadFor(db: MomentsDb, site: string) {
     api_values: Object.fromEntries((db.apis ?? []).filter(a => cardTypes.some(t => t.definition.api?.api_id === a.id)).map(a => [a.id, getApiValues()[a.id]?.[site] ?? {}])),
     apis: (db.apis ?? []).filter(a => cardTypes.some(t => t.definition.api?.api_id === a.id)).map(a => ({ id: a.id, url: a.url, days: a.days, variables: a.variables })),
     site_vars: siteVars(site),
+    // Wallpapers and Screen saver moments: apart from the cards, so a screen never shows one as a card.
+    timed_images: db.moments.filter(m => m.hospital_id === site && m.active && timed.has(m.card_type_id)).map(m => ({
+      kind: timed.get(m.card_type_id)!.layout, groups: m.groups ?? [], updated_at: m.updated_at,
+      slots: (m.slots ?? []).map(s => ({ ...s, image: abs(s.image) ?? '' })).filter(s => s.image),
+    })),
     moments: db.moments.filter(m => m.hospital_id === site && ids.has(m.card_type_id)).map(m => ({ ...m, image_url: abs(m.image_url), images: absSet(m.images), video_url: abs(m.video_url ?? undefined) ?? null, cta: fixCta(m.cta) })),
   };
 }

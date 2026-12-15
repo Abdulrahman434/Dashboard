@@ -19,6 +19,7 @@ export function setTabletField(serial: string, patch: TabletFields) {
   cache = { ...cache, [serial]: { ...cache[serial], ...patch } };
   localStorage.setItem(KEY, JSON.stringify(cache));
   emit();
+  if ('group' in patch) window.dispatchEvent(new Event('careinn-tablet-group'));
 }
 export const getTabletFields = () => cache;
 export const useTabletFields = () =>

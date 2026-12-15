@@ -121,7 +121,7 @@ export function Select<T extends string>({ value, onChange, options, disabled }:
   );
 }
 
-function shrink(file: File, maxDim = 1400, maxBytes = 400 * 1024): Promise<string> {
+export function shrink(file: File, maxDim = 1400, maxBytes = 400 * 1024): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onerror = reject;

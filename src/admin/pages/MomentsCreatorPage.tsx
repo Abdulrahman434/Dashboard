@@ -16,7 +16,8 @@ import {
 import { CARD_H, CARD_W, Fit, MomentCard } from '../../moments/MomentCard';
 import { ScreenPreview } from '../../moments/ScreenPreview';
 import { Designer, sampleCard } from '../../moments/Designer';
-import { BLANK_DESIGN, DESIGN_TEMPLATES , pickImage } from '../../moments/catalog';
+import { TimedImagesField, TimedImagesPreview, newSlot, slotsError } from '../../moments/TimedImages';
+import { BLANK_DESIGN, DESIGN_TEMPLATES, TIMED_NAME, isTimed, pickImage } from '../../moments/catalog';
 import {
   DAYS, EDITABLE, FEED_KEYS, fromHM, toHM, HIS_EVENTS, allParams, unknownParams, LAYOUTS, PLATFORMS, PRAYERS, PICKABLE_SOURCES, REPEATS, SOURCES, layoutLabel, sampleContext, sourceLabel, tri, whenText,
 } from '../../moments/catalog';
@@ -38,8 +39,8 @@ export function blankType(layout?: CardLayout): CardType {
     hospital_editable: ['active', 'platforms', 'title', 'subtitle', 'image', 'cta', 'schedule'],
     platforms_allowed: ['bedside', 'tv'], status: 'draft', version: 0, created_at: t, updated_at: t,
   };
-  if (layout) applyLayout(c, layout);
   applySource(c, 'manual-schedule');
+  if (layout) applyLayout(c, layout);
   return c;
 }
 
@@ -49,6 +50,12 @@ function applyLayout(d: CardType, l: CardLayout) {
   d.layout = l.layout;
   if (l.layout === 'designed' && l.design) d.design = structuredClone(l.design); else delete d.design;
   if (l.platforms_allowed?.length) d.platforms_allowed = d.source === 'his' ? l.platforms_allowed.filter(p => p !== 'signage') : [...l.platforms_allowed];
+  if (isTimed(l.layout)) {
+    applySource(d, 'recurrence');
+    const name = TIMED_NAME[l.layout]!;
+    if (!d.name.en) d.name = { ...name };
+    d.definition = { slots: d.definition.slots?.length ? d.definition.slots : [newSlot()], defaults: { title: { ...name }, subtitle: tri(), image: '', badge: 'none', cta: { type: 'none', target: '', label: tri() } } };
+  } else if (d.definition.slots) { delete d.definition.slots; applySource(d, d.source); }
   if (l.hospital_editable) d.hospital_editable = [...new Set([...l.hospital_editable, 'image' as const])].filter(e => !(e === 'schedule' && (d.source === 'his' || d.source === 'external-feed')));
   if (l.layout === 'people' && !d.definition.people?.length)
     d.definition.people = [
@@ -138,8 +145,8 @@ function LayoutsTab({ onEdit }: { onEdit: (l: CardLayout) => void }) {
     { key: 'cards', header: 'Cards', sort: l => cards(l.id), render: l => cards(l.id) },
     { key: 'act', header: '', className: 'text-end', render: l => (
       <span onClick={e => e.stopPropagation()}>
-        <IconBtn label={l.standard ? 'Standard layouts stay' : cards(l.id) ? 'Cards use this layout' : 'Delete'} tone="danger" perm="content.manage"
-          disabled={!!l.standard || cards(l.id) > 0} onClick={() => setDeleting(l)}><Trash2 size={15} /></IconBtn>
+        <IconBtn label={l.standard || isTimed(l.layout) ? 'Standard layouts stay' : cards(l.id) ? 'Cards use this layout' : 'Delete'} tone="danger" perm="content.manage"
+          disabled={!!l.standard || isTimed(l.layout) || cards(l.id) > 0} onClick={() => setDeleting(l)}><Trash2 size={15} /></IconBtn>
       </span>
     ) },
   ];
@@ -219,18 +226,18 @@ function LayoutDialog({ initial, isNew, onClose, onSaved }: { initial: CardLayou
         )}
         <Field label="Preview">
           <div className="space-y-2">
-            <Segmented size="sm" value={view} onChange={setView} options={[{ value: 'card', label: 'Card' }, { value: 'screen', label: 'On the screen' }]} />
-            {view === 'card'
+            {!isTimed(l.layout) && <Segmented size="sm" value={view} onChange={setView} options={[{ value: 'card', label: 'Card' }, { value: 'screen', label: 'On the screen' }]} />}
+            {isTimed(l.layout) ? <TimedImagesPreview slots={[]} layout={l.layout} /> : view === 'card'
               ? <div className="rounded-xl bg-[#5E86B0] p-3 max-w-[560px]"><Fit w={CARD_W} h={CARD_H}><MomentCard type={sample} lang="en" platform="bedside" brand={brand} ctx={ctx} /></Fit></div>
               : <ScreenPreview platform="bedside" lang="en" brand={brand} ctx={ctx} hospital="CareInn Hospital" card={<MomentCard type={sample} lang="en" platform="bedside" brand={brand} ctx={ctx} />} />}
           </div>
         </Field>
-        <Field label="Screens allowed">
+        {!isTimed(l.layout) && <><Field label="Screens allowed">
           <Chips options={PLATFORMS.map(p => ({ value: p.value, label: p.label }))} value={l.platforms_allowed ?? []} onChange={(v: Platform[]) => setL({ ...l, platforms_allowed: v })} />
         </Field>
         <Field label="Hospital may change">
           <Chips options={EDITABLE.filter(e => e.value !== 'wards').map(e => ({ value: e.value, label: e.label }))} value={l.hospital_editable ?? []} onChange={v => setL({ ...l, hospital_editable: v })} />
-        </Field>
+        </Field></>}
         {!locked && (
           <label className="inline-flex items-center gap-2 cursor-pointer text-[13px] text-[#16274D]">
             <BoxCheck checked={l.hospital_use !== false} onChange={v => setL({ ...l, hospital_use: v })} />
@@ -395,6 +402,8 @@ export function CardTypeEditor({ initial, isNew, onClose, onBack, hospital }: { 
   const def = t.definition;
   const isHis = t.source === 'his';
   const journey = t.layout === 'journey-stepper';
+  const timed = isTimed(t.layout);
+  const [slot, setSlot] = useState<string | undefined>();
   /** The prayer card is standard: shown, never edited. */
   const locked = t.source === 'adhan-api';
 
@@ -406,6 +415,7 @@ export function CardTypeEditor({ initial, isNew, onClose, onBack, hospital }: { 
     const key = (t.key || slug(t.name.en));
     if (!key) return 'Use letters or numbers in the name.';
     if (db.cardTypes.some(x => x.key === key && x.id !== t.id)) return 'A card with this name already exists.';
+    if (isTimed(t.layout)) return slotsError(def.slots);
     if (isApi && !t.feed_id) return 'Pick the API this card reads.';
     if (t.source === 'third-party' && (!def.api?.api_id || !def.api.time_var)) return 'Pick the API and the variable that holds the time.';
     if (def.defaults.badge === 'name' && !t.name.ar?.trim()) return 'Enter the Arabic name too: the badge shows it.';
@@ -475,10 +485,10 @@ export function CardTypeEditor({ initial, isNew, onClose, onBack, hospital }: { 
               </Field>
               <Field label="Look"><div className="h-[38px] flex items-center gap-1.5"><StatusBadge tone="gray">{layoutLabel(t.layout)}</StatusBadge></div></Field>
             </div>
-            <Field label="Source">
+            {!timed && <Field label="Source">
               <Select value={t.source} onChange={v => set(d => applySource(d, v as Source))}
                 options={(locked ? SOURCES.filter(x => x.value === 'adhan-api') : hospital ? SOURCES.filter(x => x.value === 'recurrence') : PICKABLE_SOURCES).map(x => ({ value: x.value, label: x.label }))} />
-            </Field>
+            </Field>}
             {isApi && (
               <Field label="API">
                 {db.feeds.length
@@ -516,7 +526,9 @@ export function CardTypeEditor({ initial, isNew, onClose, onBack, hospital }: { 
             })()}
           </Section>
 
-          <Section defaultOpen={false} title="Default content" right={<Tokens />}>
+          {timed && <Section title="Images"><TimedImagesField value={def.slots ?? []} onChange={v => set(d => { d.definition.slots = v; })} selected={slot} onSelect={setSlot} /></Section>}
+
+          {!timed && <Section defaultOpen={false} title="Default content" right={<Tokens />}>
             <Field label="Title"><TriInput value={def.defaults.title} required onChange={v => set(d => { d.definition.defaults.title = { ...d.definition.defaults.title, ...v } as Tri; })} /></Field>
             <Field label="Subtitle"><TriInput multiline value={def.defaults.subtitle} onChange={v => set(d => { d.definition.defaults.subtitle = { ...d.definition.defaults.subtitle, ...v } as Tri; })} /></Field>
             {t.layout === 'designed' && t.design?.background === 'video' && (
@@ -535,7 +547,7 @@ export function CardTypeEditor({ initial, isNew, onClose, onBack, hospital }: { 
               </Field>
             )}
             <Field label="Action"><CtaEditor value={def.defaults.cta} onChange={c => set(d => { d.definition.defaults.cta = c; })} /></Field>
-          </Section>
+          </Section>}
 
           {(IMAGE_LAYOUTS.includes(t.layout) || (t.layout === 'designed' && t.design?.background === 'image')) && (
             <Section title="Images" defaultOpen={false}>
@@ -692,7 +704,8 @@ export function CardTypeEditor({ initial, isNew, onClose, onBack, hospital }: { 
         </fieldset>
 
         <div className="lg:sticky lg:top-0">
-          <PreviewPanel type={t} ctx={ctx} hospital="CareInn Hospital" platforms={t.platforms_allowed} initialPlatform="tv" />
+          {timed ? <TimedImagesPreview slots={def.slots ?? []} layout={t.layout} selected={slot} />
+            : <PreviewPanel type={t} ctx={ctx} hospital="CareInn Hospital" platforms={t.platforms_allowed} initialPlatform="tv" />}
         </div>
       </div>
     </Modal>
@@ -704,6 +717,7 @@ function LayoutGlyph({ l }: { l: Layout }) {
   if (l === 'people') return <div className={box}><div className="w-[45%] bg-[#E21F26] flex flex-col items-center justify-center gap-0.5"><span className="w-2 h-2 rounded-full bg-white" /><span className="w-2 h-2 rounded-full bg-white" /></div></div>;
   if (l === 'image-full-dark') return <div className={cx(box, 'bg-gradient-to-t from-[#111827] to-[#7EA6CF] items-end p-1')}><span className="h-1 w-6 bg-white rounded" /></div>;
   if (l === 'image-left-gradient') return <div className={box}><div className="w-[55%] bg-gradient-to-r from-[#7EA6CF] to-[#2C3440]" /></div>;
+  if (isTimed(l)) return <div className={cx(box, 'bg-gradient-to-br from-[#7EA6CF] to-[#B8CBDD]')} />;
   if (l === 'countdown') return <div className={box}><div className="w-[40%] bg-[#E21F26] text-white text-[9px] font-bold flex items-center justify-center">12</div></div>;
   return <div className={cx(box, 'items-center justify-center gap-1')}>{[0, 1, 2].map(i => <span key={i} className={cx('w-2 h-2 rounded-full', i === 1 ? 'bg-[#E21F26]' : 'bg-white/50')} />)}</div>;
 }

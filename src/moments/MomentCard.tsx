@@ -3,7 +3,7 @@
  * 1920 × 1080 screen (see docs/moments-strategy.md, section 4). Used by the admin Moments Creator, the
  * hospital Moments page and, later, the bedside and TV apps.
  */
-import { SERVICES } from './catalog';
+import { SERVICES, isTimed } from './catalog';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { CalendarDays, Check, Tag, ChevronLeft, ChevronRight, Clock, Home, ImageIcon, Moon } from 'lucide-react';
 import { cardView, peopleView, h12, isRtl, pick, type CardView } from './resolve';
@@ -91,6 +91,15 @@ export function MomentCard({ type, moment = null, lang, platform, brand, ctx }: 
   const dir = isRtl(lang) ? 'rtl' : 'ltr';
   const base = { width: CARD_W, height: CARD_H, borderRadius: 24, overflow: 'hidden', position: 'relative' as const,
     fontFamily: fontFor(lang), boxShadow: '0 18px 40px rgba(10,20,40,.35)', textAlign: 'start' as const };
+
+  if (isTimed(v.layout)) {
+    const src = (moment?.slots ?? type.definition.slots ?? []).find(s => s.image)?.image;
+    return (
+      <div style={{ ...base, background: '#1b2433' }}>
+        {src ? <img src={src} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} /> : <NoImage brand={brand} />}
+      </div>
+    );
+  }
 
   if (v.layout === 'people') {
     const people = peopleView(type, ctx, lang);

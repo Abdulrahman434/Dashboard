@@ -8,7 +8,9 @@ import corridor from '../assets/login-corridor.jpg';
 import room from './img/patient-room.png';
 import lunch from './img/lunch.webp';
 import mealOrder from './img/meal-order.webp';
-import { ALADHAN_API, tri } from './catalog';
+import { getTabletFields } from '../usage/overrides';
+import { getDb as getAdminDb } from '../admin/store/adminStore';
+import { ALADHAN_API, TIMED_NAME, isTimed, tri } from './catalog';
 import { schedulePublish } from './publish';
 import type { CardLayout, CardType, HospitalIntegration, Moment, MomentSettings, MomentsDb } from './types';
 
@@ -241,6 +243,10 @@ function load(): MomentsDb {
     if (m && !out.moments.some(x => x.id === MEAL_ORDER_ID)) out.moments.push(structuredClone(m));
     try { localStorage.setItem(MEAL_ORDER_SEEDED, '1'); } catch { /* ignore */ }
   }
+  // Wallpapers and Screen saver are always in the layouts.
+  for (const layout of ['wallpapers', 'screen-saver'] as const)
+    if (!out.layouts.some(l => l.layout === layout))
+      out.layouts.push({ id: `cl-${layout}`, name: TIMED_NAME[layout]!.en, layout, platforms_allowed: ['bedside'], hospital_editable: ['active', 'image', 'schedule', 'wards'], updated_at: now() });
   mergeLayouts(out);
   // Layouts keep the screens and hospital rules; fill them where an older save left them out.
   for (const l of out.layouts) {
@@ -288,6 +294,8 @@ function save(prev: MomentsDb) {
 }
 
 if (typeof window !== 'undefined') {
+  // A tablet moved to another group in CareInn15.
+  window.addEventListener('careinn-tablet-group', () => updateMoments(() => {}));
   // Screens get the current moments once per session too, not only after an edit.
   schedulePublish(db);
   // The admin portal and the hospital dashboard are often open side by side.
@@ -301,11 +309,25 @@ export function useMomentsDb(): MomentsDb {
 }
 export const getMomentsDb = () => db;
 
+/** Each tablet's group, so a screen knows which groups it is in. Only for the site whose tablets are loaded here. */
+function syncDeviceGroups(d: MomentsDb) {
+  const fields = Object.entries(getTabletFields());
+  if (!fields.length) return;
+  const site = currentHospitalId();
+  const ids = getAdminDb().groups.filter(g => g.orgId === site);
+  const map = Object.fromEntries(fields.filter(([, f]) => f.group).map(([serial, f]) => [serial, { id: ids.find(g => g.name === f.group)?.id ?? '', name: f.group! }]));
+  let s = d.settings.find(x => x.hospital_id === site);
+  if (JSON.stringify(s?.device_groups ?? {}) === JSON.stringify(map)) return;
+  if (!s) { s = settingsFor(d, site); d.settings.push(s); }
+  s.device_groups = map;
+}
+
 /** Apply a change to a copy of the store and persist it. */
 export function updateMoments(fn: (draft: MomentsDb) => void) {
   const prev = db;
   const draft: MomentsDb = structuredClone(db);
   fn(draft);
+  syncDeviceGroups(draft);
   db = draft;
   save(prev);
 }
@@ -354,6 +376,7 @@ export function newMoment(t: CardType, hospitalId: string): Moment {
       time: tm?.time ?? '09:00', days_of_week: tm?.days_of_week ?? ALL_DAYS, start_date: null, end_date: null,
       show_before_min: tm?.show_before_min ?? 0, show_for_min: tm?.show_for_min ?? 20,
     } : {}),
+    ...(isTimed(t.layout) ? { slots: structuredClone(t.definition.slots ?? []) } : {}),
     created_by: currentUser(), updated_at: now(),
   };
 }
