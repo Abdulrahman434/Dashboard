@@ -217,9 +217,9 @@ body {
   font-family: 'Poppins', sans-serif;
 }
 
-/* Apply Baloo Bhaijaan 2 font to all Arabic text */
-*[lang="ar"],
-*[dir="rtl"],
+/* Apply Baloo Bhaijaan 2 font to all Arabic text (data-brand-font: a preview in the hospital's own font) */
+*[lang="ar"]:not([data-brand-font]),
+*[dir="rtl"]:not([data-brand-font]),
 input[dir="rtl"],
 textarea[dir="rtl"] {
   font-family: 'Baloo Bhaijaan 2', 'Poppins', sans-serif !important;

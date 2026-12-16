@@ -1,3 +1,5 @@
+import type { CustomFont } from './brandFonts';
+
 export const IDENTITY_STORAGE_KEY = 'careinn-identity-settings';
 
 export interface IdentitySettings {
@@ -21,6 +23,8 @@ export interface IdentitySettings {
   secondaryColor: string;
   englishFont: string;
   arabicFont: string;
+  /** Fonts the hospital added itself (services/brandFonts). */
+  customFonts: CustomFont[];
 }
 
 export const defaultIdentitySettings: IdentitySettings = {
@@ -41,6 +45,7 @@ export const defaultIdentitySettings: IdentitySettings = {
   secondaryColor: '#4EBEE3',
   englishFont: 'Poppins',
   arabicFont: 'Baloo Bhaijaan 2',
+  customFonts: [],
 };
 
 /** Safe read of saved settings; missing fields (old saved data) fall back to defaults. */

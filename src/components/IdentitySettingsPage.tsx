@@ -2,30 +2,9 @@ import { useState, useRef, useEffect } from 'react';
 import { Fingerprint, Upload, X, Palette, Type, Building2, Check, RotateCcw, AlertCircle, FileText } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import CustomRadio from './CustomRadio';
+import FontPicker from './FontPicker';
+import { CustomFont, fontStack } from '../services/brandFonts';
 import { IdentitySettings, defaultIdentitySettings as defaultSettings, readIdentitySettings, pickLogo, isWebUrl } from '../services/identitySettings';
-
-const googleFontsEnglish = [
-  'Poppins', 'Inter', 'Roboto', 'Open Sans', 'Montserrat', 'Lato', 'Nunito',
-  'Raleway', 'Source Sans 3', 'DM Sans', 'Work Sans', 'Outfit', 'Manrope',
-  'Plus Jakarta Sans', 'Figtree', 'Sora', 'Lexend', 'Space Grotesk',
-];
-
-const googleFontsArabic = [
-  'Baloo Bhaijaan 2', 'Cairo', 'Tajawal', 'Almarai', 'IBM Plex Sans Arabic',
-  'Noto Sans Arabic', 'Readex Pro', 'El Messiri', 'Noto Kufi Arabic',
-  'Rubik', 'Changa', 'Harmattan', 'Lateef', 'Amiri', 'Scheherazade New',
-];
-
-// Load Google Fonts dynamically
-function loadGoogleFont(fontName: string) {
-  const id = `gfont-${fontName.replace(/\s+/g, '-').toLowerCase()}`;
-  if (document.getElementById(id)) return;
-  const link = document.createElement('link');
-  link.id = id;
-  link.rel = 'stylesheet';
-  link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(fontName)}:wght@300;400;500;600;700&display=swap`;
-  document.head.appendChild(link);
-}
 
 function ImageUploadArea({ label, image, imageName, onUpload, onRemove, aspectHint, required, optional, hint, darkThumb }: {
   label: string;
@@ -139,59 +118,26 @@ function ColorPicker({ label, value, onChange }: { label: string; value: string;
   );
 }
 
-function FontSelector({ label, value, onChange, options, language }: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  options: string[];
-  language: 'english' | 'arabic';
-}) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label className="text-[12px] font-medium text-[#16274D]/70 font-['Poppins',sans-serif]">{label}</label>
-      <div className="relative">
-        <select
-          value={value}
-          onChange={e => onChange(e.target.value)}
-          className="w-full bg-white border border-gray-200 rounded-lg px-3 py-2.5 text-[13px] font-['Poppins',sans-serif] text-[#16274D] outline-none hover:border-[#4EBEE3]/50 focus:border-[#4EBEE3] focus:ring-2 focus:ring-[#4EBEE3]/20 transition-all cursor-pointer appearance-none pr-8"
-          style={{ fontFamily: value }}
-        >
-          <optgroup label="Google Fonts">
-            {options.map(f => (
-              <option key={f} value={f} style={{ fontFamily: f }}>{f}</option>
-            ))}
-          </optgroup>
-        </select>
-        {/* Dropdown arrow */}
-        <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
-          <svg width="10" height="6" viewBox="0 0 10 6" fill="none"><path d="M1 1L5 5L9 1" stroke="#16274D" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export default function IdentitySettingsPage() {
   const [settings, setSettings] = useState<IdentitySettings>(() => readIdentitySettings());
   const [hasChanges, setHasChanges] = useState(false);
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
 
-  // Load Google Fonts on mount and when fonts change
-  useEffect(() => {
-    loadGoogleFont(settings.englishFont);
-    loadGoogleFont(settings.arabicFont);
-  }, [settings.englishFont, settings.arabicFont]);
-
-  // Load all Google Fonts for dropdown previews
-  useEffect(() => {
-    googleFontsEnglish.forEach(loadGoogleFont);
-    googleFontsArabic.forEach(loadGoogleFont);
-  }, []);
-
   const update = (partial: Partial<IdentitySettings>) => {
     setSettings(prev => ({ ...prev, ...partial }));
     setHasChanges(true);
     setValidationErrors([]);
+  };
+
+  const fontKey = (lang: CustomFont['lang']) => (lang === 'arabic' ? 'arabicFont' : 'englishFont');
+  const addFont = (font: CustomFont) => update({ customFonts: [...settings.customFonts, font], [fontKey(font.lang)]: font.name });
+  const removeFont = (font: CustomFont) => {
+    const key = fontKey(font.lang);
+    update({
+      customFonts: settings.customFonts.filter(f => f !== font),
+      // The font in use goes back to the default one.
+      ...(settings[key] === font.name ? { [key]: defaultSettings[key] } : {}),
+    });
   };
 
   const handleImageUpload = (field: 'logo' | 'logoDark' | 'hospitalImage', file: File) => {
@@ -235,7 +181,12 @@ export default function IdentitySettingsPage() {
       toast.error('Please fix the errors', { description: errors.join(', '), duration: 4000 });
       return;
     }
-    localStorage.setItem('careinn-identity-settings', JSON.stringify(settings));
+    try {
+      localStorage.setItem('careinn-identity-settings', JSON.stringify(settings));
+    } catch {
+      toast.error('Not saved', { description: 'This browser has no space left. Use smaller images or font files.' });
+      return;
+    }
     setHasChanges(false);
     setValidationErrors([]);
     toast.success('Identity Settings Saved', {
@@ -245,7 +196,8 @@ export default function IdentitySettingsPage() {
   };
 
   const handleReset = () => {
-    setSettings(defaultSettings);
+    // Added fonts stay in the list.
+    setSettings(prev => ({ ...defaultSettings, customFonts: prev.customFonts }));
     setHasChanges(true);
     setValidationErrors([]);
     toast('Settings reset to defaults', { duration: 2000 });
@@ -504,38 +456,42 @@ export default function IdentitySettingsPage() {
             <div className="grid grid-cols-2 gap-6">
               {/* English Font */}
               <div>
-                <FontSelector
+                <FontPicker
                   label="English Font"
+                  lang="english"
                   value={settings.englishFont}
+                  custom={settings.customFonts}
                   onChange={v => update({ englishFont: v })}
-                  options={googleFontsEnglish}
-                  language="english"
+                  onAdd={addFont}
+                  onRemove={removeFont}
                 />
                 <div className="bg-gray-50 rounded-xl p-4 mt-3">
                   <p className="text-[10px] font-medium text-[#16274D]/40 mb-2 uppercase tracking-wider">Preview</p>
-                  <p className="text-[18px] text-[#16274D] mb-0.5" style={{ fontFamily: settings.englishFont }}>
+                  <p className="text-[18px] text-[#16274D] mb-0.5" style={{ fontFamily: fontStack(settings.englishFont) }}>
                     Welcome to {settings.hospitalName || 'Our Hospital'}
                   </p>
-                  <p className="text-[13px] text-[#16274D]/60" style={{ fontFamily: settings.englishFont }}>
+                  <p className="text-[13px] text-[#16274D]/60" style={{ fontFamily: fontStack(settings.englishFont) }}>
                     Providing quality healthcare with compassion and excellence.
                   </p>
                 </div>
               </div>
               {/* Arabic Font */}
               <div>
-                <FontSelector
+                <FontPicker
                   label="Arabic Font"
+                  lang="arabic"
                   value={settings.arabicFont}
+                  custom={settings.customFonts}
                   onChange={v => update({ arabicFont: v })}
-                  options={googleFontsArabic}
-                  language="arabic"
+                  onAdd={addFont}
+                  onRemove={removeFont}
                 />
                 <div className="bg-gray-50 rounded-xl p-4 mt-3">
                   <p className="text-[10px] font-medium text-[#16274D]/40 mb-2 uppercase tracking-wider">Preview</p>
-                  <p className="text-[18px] text-[#16274D] mb-0.5" style={{ fontFamily: settings.arabicFont }}>
-                    مرحبًا بك في {settings.hospitalName || 'مستشفىنا'}
+                  <p className="text-[18px] text-[#16274D] mb-0.5" dir="rtl" data-brand-font style={{ fontFamily: fontStack(settings.arabicFont) }}>
+                    مرحبًا بك في {settings.hospitalNameAr || 'مستشفانا'}
                   </p>
-                  <p className="text-[13px] text-[#16274D]/60" style={{ fontFamily: settings.arabicFont }}>
+                  <p className="text-[13px] text-[#16274D]/60" dir="rtl" data-brand-font style={{ fontFamily: fontStack(settings.arabicFont) }}>
                     نقدم الرعاية الصحية بحنان وتميز.
                   </p>
                 </div>

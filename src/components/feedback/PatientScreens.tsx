@@ -4,6 +4,7 @@ import {
   ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import { readIdentitySettings } from '../../services/identitySettings';
+import { fontStack, loadFont } from '../../services/brandFonts';
 
 /**
  * Faithful mocks of the bedside terminal's patient screens, used by every
@@ -76,13 +77,16 @@ export function TerminalFrame({ title, lang, children, cardClassName = '' }: {
 }) {
   const brand = useBrand();
   const ar = lang === 'ar';
+  const font = ar ? brand.arabicFont : brand.englishFont;
+  useEffect(() => { loadFont(font, brand.customFonts); }, [font, brand]);
   const btn = 'w-11 h-11 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-white';
   return (
     <div
       dir={ar ? 'rtl' : 'ltr'}
+      data-brand-font
       className="w-full h-full flex flex-col px-9 pt-7 pb-7 gap-6"
       style={{
-        fontFamily: `'${ar ? brand.arabicFont : brand.englishFont}', 'Poppins', sans-serif`,
+        fontFamily: fontStack(font),
         background: brand.primaryColor,
         backgroundImage: brand.hospitalImage
           ? `linear-gradient(${brand.primaryColor}E6, ${brand.primaryColor}E6), url(${brand.hospitalImage})`
