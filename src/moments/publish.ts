@@ -1,4 +1,5 @@
 import { PACKAGE_PREFIX, localPackages } from './packages';
+import { builtIn } from './builtin';
 /**
  * Publishes each hospital's moments to its screens: one row per site in the Supabase
  * "moments_published" table (docs/supabase-poc.sql), read by the bedside app.
@@ -13,7 +14,7 @@ import type { ImageSet, Cta } from './types';
 import { useSyncExternalStore } from 'react';
 import { getApiValues, siteVars } from './apis';
 import type { MomentsDb } from './types';
-import { backendOn, supabase } from '../backend/sync';
+import { backendOn, getAccess, supabase } from '../backend/sync';
 
 const env = (import.meta as unknown as { env: Record<string, string | undefined> }).env;
 const URL_ = env.VITE_POC_SUPABASE_URL;
@@ -38,7 +39,8 @@ const abs = (src: string | null | undefined) => {
   if (!src) return null;
   if (uploaded.has(src)) return uploaded.get(src)!;
   if (tooBig(src)) return null;
-  const url = /^(https?:|data:)/.test(src) ? src : new URL(src, location.origin).href;
+  const own = builtIn(src)?.src ?? src;
+  const url = /^(https?:|data:)/.test(own) ? own : new URL(own, location.origin).href;
   return isLocal(url) ? null : url;
 };
 const MEDIA_BUCKET = 'moments-media';
@@ -52,7 +54,7 @@ async function hashName(blob: Blob) {
 /** Uploads every local image the payload uses, so screens get a public link instead of nothing. Returns how many files stayed behind. */
 async function uploadLocalImages(db: MomentsDb): Promise<number> {
   const srcs = new Set<string>();
-  const add = (v?: string | null) => { if (v && !v.startsWith('blob:') && !uploaded.has(v)) { if (v.startsWith('data:')) { if (tooBig(v)) srcs.add(v); return; } const u = /^https?:/.test(v) ? v : new URL(v, location.origin).href; if (isLocal(u)) srcs.add(v); } };
+  const add = (v?: string | null) => { if (v && !v.startsWith('blob:') && !uploaded.has(v)) { if (v.startsWith('data:')) { if (tooBig(v)) srcs.add(v); return; } if (builtIn(v)) { srcs.add(v); return; } const u = /^https?:/.test(v) ? v : new URL(v, location.origin).href; if (isLocal(u)) srcs.add(v); } };
   db.moments.forEach(m => { add(m.image_url); Object.values(m.images ?? {}).forEach(add); add(m.video_url); });
   db.cardTypes.forEach(t => { add(t.definition.defaults.image); Object.values(t.definition.defaults.images ?? {}).forEach(add); add(t.definition.defaults.video); });
   db.moments.forEach(m => add(m.cta?.target.startsWith('data:') ? m.cta.target : null));
@@ -61,11 +63,13 @@ async function uploadLocalImages(db: MomentsDb): Promise<number> {
   if (!backendOn) return [...srcs].filter(tooBig).length;
   for (const src of srcs) {
     try {
-      let blob = await (await fetch(src)).blob();
+      // Built-in pictures are uploaded too: a link into this build dies with the next release.
+      const own = builtIn(src);
+      let blob = await (await fetch(own?.src ?? src)).blob();
       // A path from the live dashboard's build (/assets/name-hash.jpg) isn't on a local copy: take it from the live site.
       if (!/^(image|video)\//.test(blob.type) && src.startsWith('/')) blob = await (await fetch(PUBLIC_DASHBOARD + src)).blob();
       if (!/^(image|video)\//.test(blob.type)) continue;
-      const name = src.startsWith('data:') ? await hashName(blob) : src.split('?')[0].split('/').pop()!.replace(/[^\w.-]/g, '_') || `image-${Date.now()}`;
+      const name = own ? own.file : src.startsWith('data:') ? await hashName(blob) : src.split('?')[0].split('/').pop()!.replace(/[^\w.-]/g, '_') || `image-${Date.now()}`;
       const store = supabase().storage.from(MEDIA_BUCKET);
       const { error } = await store.upload(name, blob, { upsert: true, contentType: blob.type || undefined });
       if (!error) uploaded.set(src, store.getPublicUrl(name).data.publicUrl);
@@ -151,6 +155,8 @@ async function saveRow(row: { site: string; payload: unknown; updated_at: string
 /** Publish every hospital that has moments, a moment after the last change. */
 export function schedulePublish(db: MomentsDb) {
   if (!publishConfigured) return;
+  // Signed out, the store only holds the built-in samples: publishing them would replace the hospital's own moments.
+  if (backendOn && !getAccess()) return;
   clearTimeout(timer);
   timer = setTimeout(async () => {
     const left = await uploadLocalImages(db);

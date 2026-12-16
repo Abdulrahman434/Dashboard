@@ -13,6 +13,7 @@ import { getTabletFields } from '../usage/overrides';
 import { getDb as getAdminDb } from '../admin/store/adminStore';
 import { ALADHAN_API, TIMED_NAME, isTimed, tri } from './catalog';
 import { schedulePublish } from './publish';
+import { builtIn } from './builtin';
 import type { CardLayout, CardType, HospitalIntegration, Moment, MomentSettings, MomentsDb } from './types';
 
 const LAYOUT_NAMES: Record<string, string> = { 'image-full-dark': 'Full image', 'image-left-gradient': 'Image left', people: 'People', countdown: 'Countdown', 'journey-stepper': 'Journey' };
@@ -203,7 +204,7 @@ function load(): MomentsDb {
   const out = {} as MomentsDb;
   (Object.keys(KEYS) as (keyof MomentsDb)[]).forEach(k => {
     try {
-      const raw = JSON.parse(localStorage.getItem(KEYS[k]) || 'null');
+      const raw = JSON.parse(localStorage.getItem(KEYS[k]) || 'null', (_, v) => (typeof v === 'string' && v.length < 300 ? builtIn(v)?.src ?? v : v));
       (out as any)[k] = Array.isArray(raw) ? raw : fresh[k];
     } catch { (out as any)[k] = fresh[k]; }
   });

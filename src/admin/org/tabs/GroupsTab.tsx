@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { Check, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import { can, mutate, uid } from '../../store/adminStore';
-import { Btn, ConfirmDialog, DEVICE_TYPE_LABEL, DataTable, EmptyState, FormDrawer, IconBtn, Modal, Toggle, cx, type Column } from '../../ui';
+import { Btn, ConfirmDialog, DataTable, EmptyState, FormDrawer, IconBtn, Modal, Toggle, cx, type Column } from '../../ui';
 import type { Group } from '../../store/types';
-import { orgDevices, orgGroups, type OrgTabProps } from '../shared';
+import { orgGroups, type OrgTabProps } from '../shared';
+import { useTerminals } from '../../../components/DashboardHome';
+import { setTabletGroups } from '../../../usage/overrides';
 
 interface Form { name: string; active: boolean }
 
@@ -14,8 +16,11 @@ export default function GroupsTab({ org, db }: OrgTabProps) {
   const [deleting, setDeleting] = useState<Group | null>(null);
   const [managing, setManaging] = useState<{ group: Group; sel: string[] } | null>(null);
   const groups = orgGroups(db, org.id);
-  const devices = orgDevices(db, org.id);
-  const count = (g: Group) => devices.filter(d => d.groupIds.includes(g.id)).length;
+  // The terminals of CareInn15. A terminal is in one group, kept by name in the same place CareInn15 keeps it.
+  const { terminals } = useTerminals();
+  const inGroup = (g: Group) => terminals.filter(t => t.group === g.name).map(t => t.serial);
+  const count = (g: Group) => inGroup(g).length;
+  const moveAll = (serials: string[], group: string) => setTabletGroups(Object.fromEntries(serials.map(s => [s, group])));
   const deny = () => toast.error('You do not have permission to manage devices.');
   const nameTaken = (name: string, except?: string) =>
     groups.some(g => g.name.trim().toLowerCase() === name.trim().toLowerCase() && g.id !== except);
@@ -38,15 +43,16 @@ export default function GroupsTab({ org, db }: OrgTabProps) {
     setRenaming(null);
     if (!g || !name || name === g.name) return;
     if (nameTaken(name, g.id)) { toast.error(`A group named ${name} already exists.`); return; }
+    const members = inGroup(g);
     const ok = mutate('device.manage', { action: 'Group renamed', resource: `Group ${name}`, orgId: org.id }, d => {
       const x = d.groups.find(y => y.id === g.id && y.orgId === org.id); if (x) x.name = name;
     });
-    if (!ok) deny();
+    if (!ok) deny(); else moveAll(members, name);
   };
 
   const remove = (g: Group) => {
-    const n = count(g);
-    const ok = mutate('device.manage', { action: 'Group deleted', resource: `Group ${g.name}`, orgId: org.id, detail: `Removed from ${n} device(s)` }, d => {
+    const members = inGroup(g);
+    const ok = mutate('device.manage', { action: 'Group deleted', resource: `Group ${g.name}`, orgId: org.id, detail: `Removed from ${members.length} device(s)` }, d => {
       d.groups = d.groups.filter(x => x.id !== g.id);
       d.devices.forEach(dv => { if (dv.orgId === org.id) dv.groupIds = dv.groupIds.filter(x => x !== g.id); });
       d.orgTemplates.forEach(t => {
@@ -56,7 +62,9 @@ export default function GroupsTab({ org, db }: OrgTabProps) {
         if (!t.groupIds.length) t.active = false;
       });
     });
-    if (!ok) deny(); else toast.success(`${g.name} deleted`);
+    if (!ok) return deny();
+    moveAll(members, '');
+    toast.success(`${g.name} deleted`);
   };
 
   const setActive = (g: Group, active: boolean) => {
@@ -69,22 +77,20 @@ export default function GroupsTab({ org, db }: OrgTabProps) {
   const saveMembers = () => {
     if (!managing) return;
     const { group, sel } = managing;
-    const ok = mutate('device.manage', { action: 'Group devices updated', resource: `Group ${group.name}`, orgId: org.id, detail: `${sel.length} device(s)` }, d => {
-      d.devices.forEach(dv => {
-        if (dv.orgId !== org.id) return;
-        const has = dv.groupIds.includes(group.id);
-        if (sel.includes(dv.id) && !has) dv.groupIds = [...dv.groupIds, group.id];
-        if (!sel.includes(dv.id) && has) dv.groupIds = dv.groupIds.filter(x => x !== group.id);
-      });
-    });
+    const ok = mutate('device.manage', { action: 'Group devices updated', resource: `Group ${group.name}`, orgId: org.id, detail: `${sel.length} device(s)` }, () => {});
     if (!ok) return deny();
+    const before = inGroup(group);
+    setTabletGroups(Object.fromEntries([
+      ...before.filter(s => !sel.includes(s)).map(s => [s, '']),
+      ...sel.filter(s => !before.includes(s)).map(s => [s, group.name]),
+    ]));
     toast.success('Group devices saved');
     setManaging(null);
   };
 
   const openDevices = (g: Group) => {
     if (!can('device.manage')) return deny();
-    setManaging({ group: g, sel: devices.filter(d => d.groupIds.includes(g.id)).map(d => d.id) });
+    setManaging({ group: g, sel: inGroup(g) });
   };
 
   const columns: Column<Group>[] = [
@@ -147,32 +153,31 @@ export default function GroupsTab({ org, db }: OrgTabProps) {
       )}
 
       {managing && (
-        <Modal title={`Devices in ${managing.group.name}`} subtitle={`${managing.sel.length} of ${devices.length} selected`} width="max-w-2xl" onClose={() => setManaging(null)}
+        <Modal title={`Devices in ${managing.group.name}`} subtitle={`${managing.sel.length} of ${terminals.length} selected`} width="max-w-2xl" onClose={() => setManaging(null)}
           footer={<><Btn variant="ghost" onClick={() => setManaging(null)}>Cancel</Btn><Btn perm="device.manage" onClick={saveMembers}>Save</Btn></>}>
-          {!devices.length ? <EmptyState title="No devices in this organization" /> : (
+          {!terminals.length ? <EmptyState title="No terminals registered yet" /> : (
             <>
               <div className="flex gap-2 mb-3">
-                <Btn variant="ghost" className="h-[30px] text-[12px]" onClick={() => setManaging(m => m && ({ ...m, sel: devices.map(d => d.id) }))}>Select all</Btn>
+                <Btn variant="ghost" className="h-[30px] text-[12px]" onClick={() => setManaging(m => m && ({ ...m, sel: terminals.map(t => t.serial) }))}>Select all</Btn>
                 <Btn variant="ghost" className="h-[30px] text-[12px]" onClick={() => setManaging(m => m && ({ ...m, sel: [] }))}>Clear</Btn>
               </div>
               <ul className="space-y-2 max-h-[420px] overflow-y-auto pe-1">
-                {devices.map(d => {
-                  const on = managing.sel.includes(d.id);
-                  const others = d.groupIds.filter(g => g !== managing.group.id);
+                {terminals.map(t => {
+                  const on = managing.sel.includes(t.serial);
                   return (
-                    <li key={d.id}>
+                    <li key={t.serial}>
                       <button type="button" aria-pressed={on}
-                        onClick={() => setManaging(m => m && ({ ...m, sel: on ? m.sel.filter(x => x !== d.id) : [...m.sel, d.id] }))}
+                        onClick={() => setManaging(m => m && ({ ...m, sel: on ? m.sel.filter(x => x !== t.serial) : [...m.sel, t.serial] }))}
                         className={cx('w-full flex items-center gap-3 px-4 py-3 rounded-xl border-2 text-start text-[13px] text-[#16274D] transition-colors',
                           on ? 'border-[#4EBEE3] bg-[#4EBEE3]/10' : 'border-gray-200 hover:border-[#4EBEE3]/50')}>
                         <span className={cx('w-5 h-5 shrink-0 rounded-md border-2 flex items-center justify-center',
                           on ? 'bg-[#4EBEE3] border-[#4EBEE3] text-white' : 'border-gray-300 bg-white')}>
                           {on && <Check size={14} strokeWidth={3} />}
                         </span>
-                        <span className="font-medium">{d.deviceId}</span>
-                        <span className="text-[#6B7280]">{DEVICE_TYPE_LABEL[d.type]} · {[d.room && `Room ${d.room}`, d.bed && `Bed ${d.bed}`].filter(Boolean).join(' · ') || 'No location'}</span>
-                        {others.length > 0 && (
-                          <span className="ms-auto text-[11px] text-[#6B7280]">also in {others.map(g => groups.find(x => x.id === g)?.name ?? '?').join(', ')}</span>
+                        <span className="font-medium">{t.serial}</span>
+                        <span className="text-[#6B7280]">{t.room ? `Room ${t.room}` : 'No room'}</span>
+                        {t.group && t.group !== managing.group.name && (
+                          <span className="ms-auto text-[11px] text-[#6B7280]">{on ? `moves from ${t.group}` : `in ${t.group}`}</span>
                         )}
                       </button>
                     </li>

@@ -5,6 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import { getAccess } from '../backend/sync';
+import { getDb as getAdminDb } from '../admin/store/adminStore';
 import type { LiveDevice, UsageRow } from './tablets';
 import type { TabletFields } from './overrides';
 
@@ -87,8 +88,14 @@ export function useSampleDevices(site: string | null) {
   return { devices, now, ready: true };
 }
 
+/** A sample terminal's group, taken from the hospital's own list (Site Configuration → Groupings). */
+function groupName(site: string, wanted?: string): string {
+  const own = getAdminDb().groups.filter(g => g.orgId === site);
+  const standard = wanted === 'VIP' ? 'vip' : wanted === 'Kids' ? 'general' : 'inpatient';
+  return (own.find(g => g.name === wanted) ?? own.find(g => g.id === `${site}-g-${standard}`))?.name ?? '';
+}
 export const sampleFields = (site: string): Record<string, TabletFields> =>
-  Object.fromEntries(terminals(site).map(t => [t.serial, t.fields]));
+  Object.fromEntries(terminals(site).map(t => [t.serial, { ...t.fields, group: groupName(site, t.fields.group) }]));
 
 /** What patients open: kind, source, name, package, how often, and the usual minutes. */
 type Thing = [UsageRow['kind'], UsageRow['source'], string, string, number, number];

@@ -22,6 +22,15 @@ export function setTabletField(serial: string, patch: TabletFields) {
   emit();
   if ('group' in patch) window.dispatchEvent(new Event('careinn-tablet-group'));
 }
+/** Puts tablets in a group ('' = none), saved once. The same value CareInn15 shows and edits. */
+export function setTabletGroups(groups: Record<string, string>) {
+  const entries = Object.entries(groups);
+  if (!entries.length) return;
+  cache = { ...cache, ...Object.fromEntries(entries.map(([serial, group]) => [serial, { ...cache[serial], group }])) };
+  localStorage.setItem(KEY, JSON.stringify(cache));
+  emit();
+  window.dispatchEvent(new Event('careinn-tablet-group'));
+}
 export const getTabletFields = () => cache;
 /** What staff saved, real tablets only. */
 export const useSavedTabletFields = () =>
