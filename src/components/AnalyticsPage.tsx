@@ -3,6 +3,7 @@
  * at 14:00 and when Sync now is pressed; the page reloads by itself after each upload.
  * Only what tablets report is shown. Hospital logins without tablets yet show sample terminals (usage/sample.tsx).
  */
+import { readIdentitySettings } from '../services/identitySettings';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Activity, BedDouble, ChevronDown, Clock, Download, FileText, HeartHandshake, LayoutGrid, Monitor, RefreshCw, Tablet, TrendingUp, Tv, Wifi } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -23,7 +24,7 @@ const ALL = 'All';
 const font = "font-['Poppins',sans-serif]";
 const card = 'bg-white rounded-xl border border-[#4EBEE3]/30 shadow-sm p-4 min-w-0';
 const when = (iso: string | null | undefined) => iso ? new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
-const readLogo = (): string | null => { try { return JSON.parse(localStorage.getItem('careinn-identity-settings') || '{}').logo || null; } catch { return null; } };
+const readLogo = (): string | null => readIdentitySettings().logo;
 
 export default function AnalyticsPage({ isPrintView = false }: { onNavigate?: (page: string) => void; isPrintView?: boolean }) {
   const [range, setRange] = useState<TimeRange>('Last 30 Days');

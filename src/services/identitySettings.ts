@@ -1,4 +1,5 @@
-import type { CustomFont } from './brandFonts';
+import type { CustomFont, FontFile } from './brandFonts';
+import { CAREINN_SITE, brandOf } from './hospitalBrands';
 
 export const IDENTITY_STORAGE_KEY = 'careinn-identity-settings';
 
@@ -27,38 +28,73 @@ export interface IdentitySettings {
   customFonts: CustomFont[];
 }
 
-export const defaultIdentitySettings: IdentitySettings = {
-  logo: null,
-  logoName: '',
-  logoDark: null,
-  logoDarkName: '',
-  hospitalName: 'Dr. Soliman Fakeeh Hospital',
-  hospitalNameAr: 'مستشفى الدكتور سليمان فقيه',
-  hospitalShortName: 'DSFH',
-  hospitalImage: null,
-  hospitalImageName: '',
-  termsType: 'link',
-  termsUrl: '',
-  termsPdf: null,
-  termsPdfName: '',
-  primaryColor: '#16274D',
-  secondaryColor: '#4EBEE3',
-  englishFont: 'Poppins',
-  arabicFont: 'Baloo Bhaijaan 2',
-  customFonts: [],
+const siteId = () => localStorage.getItem('careinn-hospital-id') || CAREINN_SITE;
+
+/** What the hospital's bedside screens use today, until it sets its own. */
+export function defaultIdentityFor(site = siteId()): IdentitySettings {
+  const b = brandOf(site);
+  return {
+    logo: b.logo, logoName: b.logo ? 'Current logo' : '',
+    logoDark: b.logoDark, logoDarkName: b.logoDark ? 'Current logo for dark background' : '',
+    hospitalName: b.name, hospitalNameAr: b.nameAr, hospitalShortName: b.shortName,
+    hospitalImage: b.background, hospitalImageName: 'Current background',
+    termsType: 'link', termsUrl: '', termsPdf: null, termsPdfName: '',
+    primaryColor: b.primary, secondaryColor: b.accent,
+    englishFont: b.englishFont, arabicFont: b.arabicFont, customFonts: [],
+  };
+}
+
+/** Saved only when the hospital changed them, so the rest keeps following its screens. */
+const FOLLOWED = ['logo', 'logoName', 'logoDark', 'logoDarkName', 'hospitalName', 'hospitalNameAr', 'hospitalShortName', 'hospitalImage', 'hospitalImageName', 'englishFont', 'arabicFont'] as const;
+/** Every site started from these before; a save made then holds them without the hospital having chosen them. */
+const OLD_DEFAULTS: Partial<IdentitySettings> = {
+  hospitalName: 'Dr. Soliman Fakeeh Hospital', hospitalNameAr: 'مستشفى الدكتور سليمان فقيه', hospitalShortName: 'DSFH',
+  englishFont: 'Poppins', arabicFont: 'Baloo Bhaijaan 2', primaryColor: '#16274D', secondaryColor: '#4EBEE3',
 };
 
-/** Safe read of saved settings; missing fields (old saved data) fall back to defaults. */
-export function readIdentitySettings(): IdentitySettings {
+/** The fields this hospital set itself. */
+export function ownIdentity(site = siteId()): Partial<IdentitySettings> {
   try {
-    const saved = localStorage.getItem(IDENTITY_STORAGE_KEY);
-    if (!saved) return { ...defaultIdentitySettings };
-    const parsed = JSON.parse(saved);
-    if (!parsed || typeof parsed !== 'object') return { ...defaultIdentitySettings };
-    return { ...defaultIdentitySettings, ...parsed };
-  } catch {
-    return { ...defaultIdentitySettings };
-  }
+    const { version, ...saved } = JSON.parse(localStorage.getItem(IDENTITY_STORAGE_KEY) || 'null') ?? {};
+    if (version !== 2) for (const [k, v] of Object.entries(OLD_DEFAULTS)) if (saved[k] === v) delete saved[k];
+    // No image = the hospital's current one.
+    for (const [img, name] of [['logo', 'logoName'], ['logoDark', 'logoDarkName'], ['hospitalImage', 'hospitalImageName']]) if (!saved[img]) { delete saved[img]; delete saved[name]; }
+    return saved;
+  } catch { return {}; }
+}
+
+/** The hospital's identity: what it set itself, over what its screens use today. */
+export const readIdentitySettings = (): IdentitySettings => ({ ...defaultIdentityFor(), ...ownIdentity() });
+
+/** Throws when the browser has no space left. */
+export function saveIdentitySettings(s: IdentitySettings) {
+  const base = defaultIdentityFor();
+  const out: Record<string, unknown> = { ...s, version: 2 };
+  for (const k of FOLLOWED) if (s[k] === base[k]) delete out[k];
+  localStorage.setItem(IDENTITY_STORAGE_KEY, JSON.stringify(out));
+}
+
+/** What the bedside screens receive (moment settings → "identity"): only what the hospital set itself, plus its Arabic name. */
+export interface ScreenIdentity {
+  name?: string; name_ar?: string;
+  logo?: string; logo_dark?: string; background?: string;
+  font_en?: ScreenFont; font_ar?: ScreenFont;
+}
+export interface ScreenFont { name: string; files?: FontFile[] }
+
+export function screenIdentity(): ScreenIdentity {
+  const own = ownIdentity(), all = readIdentitySettings();
+  const link = (v?: string | null) => (v && /^https?:/.test(v) ? v : undefined);
+  const font = (name?: string): ScreenFont | undefined => {
+    if (!name) return undefined;
+    const files = all.customFonts.find(f => f.name === name && f.source === 'file')?.files?.filter(f => link(f.url));
+    return { name, ...(files?.length ? { files } : {}) };
+  };
+  return {
+    name: own.hospitalName, name_ar: all.hospitalNameAr || undefined,
+    logo: link(own.logo), logo_dark: link(own.logoDark), background: link(own.hospitalImage),
+    font_en: font(own.englishFont), font_ar: font(own.arabicFont),
+  };
 }
 
 /** Pick the logo for a theme from given settings. Dark falls back to the default logo. */

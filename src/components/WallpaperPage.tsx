@@ -116,6 +116,9 @@ const deleteFromIndexedDB = async (key: string): Promise<void> => {
   });
 };
 
+/** Seconds per image while several rotate; the bedside app uses the same default. */
+const DEFAULT_SLIDE_SECONDS = 10;
+
 /** Saves the wallpaper settings the screens read, which publishes them. */
 function saveScreenSettings(p: Partial<WallpaperSettings>) {
   const site = currentHospitalId();
@@ -209,12 +212,7 @@ export default function WallpaperPage() {
       isDefault: wallpaperData.setAsDefault,
     };
     
-    // If this is set as default, unset all others
-    const updatedWallpapers = wallpaperData.setAsDefault 
-      ? wallpapers.map(w => ({ ...w, isDefault: false }))
-      : wallpapers;
-    
-    await saveWallpapers([...updatedWallpapers, newWallpaper]);
+    await saveWallpapers([...wallpapers, newWallpaper]);
     setIsAddModalOpen(false);
     toast.success('Wallpaper added successfully');
   };
@@ -236,13 +234,9 @@ export default function WallpaperPage() {
   };
 
   const handleSetDefault = async (id: string) => {
-    // Only one wallpaper can be default, so unset all others
-    const updated = wallpapers.map(w => ({
-      ...w,
-      isDefault: w.id === id
-    }));
-    await saveWallpapers(updated);
-    toast.success('Default wallpaper updated');
+    // Several can be default: the screens rotate them.
+    await saveWallpapers(wallpapers.map(w => (w.id === id ? { ...w, isDefault: !w.isDefault } : w)));
+    toast.success('Default wallpapers updated');
   };
 
   const handleEditWallpaper = async (wallpaperData: { image: string }) => {
@@ -796,7 +790,7 @@ function ConfigureModal({ onClose }: ConfigureModalProps) {
   const screen = settingsFor(getMomentsDb(), currentHospitalId()).wallpaper;
   const [showClock, setShowClock] = useState(screen?.show_clock ?? true);
   const [showMoments, setShowMoments] = useState(screen?.show_moments ?? true);
-  const [slideshowTimer, setSlideshowTimer] = useState(30);
+  const [slideshowTimer, setSlideshowTimer] = useState(screen?.slideshow_seconds || DEFAULT_SLIDE_SECONDS);
   const [addScreenSaver, setAddScreenSaver] = useState(false);
   const [screenSaverTimeout, setScreenSaverTimeout] = useState(15);
   const [screenSaverImage, setScreenSaverImage] = useState<File | null>(null);
@@ -811,7 +805,6 @@ function ConfigureModal({ onClose }: ConfigureModalProps) {
       if (stored) {
         try {
           const config = JSON.parse(stored);
-          setSlideshowTimer(config.slideshowTimer || 30);
           setScreenSaverTimeout(config.screenSaverTimeout || 15);
           
           // Load screensaver image/video from IndexedDB
@@ -852,7 +845,7 @@ function ConfigureModal({ onClose }: ConfigureModalProps) {
       };
       
       localStorage.setItem('careinn_wallpaper_config', JSON.stringify(configData));
-      saveScreenSettings({ show_clock: showClock, show_moments: showMoments, slideshow_seconds: slideshowTimer });
+      saveScreenSettings({ show_clock: showClock, show_moments: showMoments, slideshow_seconds: Math.max(1, slideshowTimer || DEFAULT_SLIDE_SECONDS) });
       toast.success('Configuration saved successfully');
       onClose();
     } catch (e) {

@@ -7,6 +7,7 @@
  * presentational, and this stays runnable outside React for verification.
  */
 
+import { readIdentitySettings } from '../../services/identitySettings';
 import {
   dietColor, dietAr, sectionAr, allergenAr, mealAr, mealServingTime, patientByName,
 } from './foodStore';
@@ -242,9 +243,7 @@ export function hospitalNames(
 ): { en: string; ar: string } {
   try {
     if (typeof localStorage === 'undefined') return { en: fallbackEn, ar: fallbackAr };
-    const raw = localStorage.getItem('careinn-identity-settings');
-    if (!raw) return { en: fallbackEn, ar: fallbackAr };
-    const cfg = JSON.parse(raw) || {};
+    const cfg = readIdentitySettings();
     const pick = (v: any, fb: string) => (typeof v === 'string' && v.trim() ? v.trim() : fb);
     return { en: pick(cfg.hospitalName, fallbackEn), ar: pick(cfg.hospitalNameAr, fallbackAr) };
   } catch {

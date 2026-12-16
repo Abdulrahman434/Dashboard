@@ -4,14 +4,18 @@ import { toast } from 'sonner@2.0.3';
 import CustomRadio from './CustomRadio';
 import FontPicker from './FontPicker';
 import { CustomFont, fontStack } from '../services/brandFonts';
-import { IdentitySettings, defaultIdentitySettings as defaultSettings, readIdentitySettings, pickLogo, isWebUrl } from '../services/identitySettings';
+import { IdentitySettings, defaultIdentityFor, readIdentitySettings, saveIdentitySettings, screenIdentity, pickLogo, isWebUrl } from '../services/identitySettings';
+import { CAREINN_SITE } from '../services/hospitalBrands';
+import { uploadMedia } from '../moments/publish';
+import { currentHospitalId, settingsFor, updateMoments } from '../moments/store';
 
 function ImageUploadArea({ label, image, imageName, onUpload, onRemove, aspectHint, required, optional, hint, darkThumb }: {
   label: string;
   image: string | null;
   imageName: string;
   onUpload: (file: File) => void;
-  onRemove: () => void;
+  /** Missing: the image can only be replaced. */
+  onRemove?: () => void;
   aspectHint: string;
   required?: boolean;
   optional?: boolean;
@@ -53,7 +57,7 @@ function ImageUploadArea({ label, image, imageName, onUpload, onRemove, aspectHi
             >
               Replace
             </button>
-            {!required && (
+            {!required && onRemove && (
               <button
                 onClick={onRemove}
                 className="p-1.5 rounded-lg bg-white border border-gray-200 text-[#EF4444] hover:bg-red-50 transition-colors"
@@ -120,7 +124,9 @@ function ColorPicker({ label, value, onChange }: { label: string; value: string;
 
 export default function IdentitySettingsPage() {
   const [settings, setSettings] = useState<IdentitySettings>(() => readIdentitySettings());
+  const [defaultSettings] = useState(() => defaultIdentityFor());
   const [hasChanges, setHasChanges] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
 
   const update = (partial: Partial<IdentitySettings>) => {
@@ -171,7 +177,7 @@ export default function IdentitySettingsPage() {
     reader.readAsDataURL(file);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const errors: string[] = [];
     if (!settings.hospitalName.trim()) errors.push('Hospital Name is required');
     if (!settings.logo) errors.push('Hospital Logo is required');
@@ -181,12 +187,32 @@ export default function IdentitySettingsPage() {
       toast.error('Please fix the errors', { description: errors.join(', '), duration: 4000 });
       return;
     }
+    setSaving(true);
+    // Images are kept as public links, so the screens can show them.
+    const saved = { ...settings };
     try {
-      localStorage.setItem('careinn-identity-settings', JSON.stringify(settings));
+      for (const k of ['logo', 'logoDark', 'hospitalImage'] as const)
+        if (saved[k]?.startsWith('data:')) saved[k] = await uploadMedia(saved[k]!);
+    } catch {
+      setSaving(false);
+      toast.error('Not saved', { description: 'The image could not be uploaded. Try again.' });
+      return;
+    }
+    setSaving(false);
+    try {
+      saveIdentitySettings(saved);
     } catch {
       toast.error('Not saved', { description: 'This browser has no space left. Use smaller images or font files.' });
       return;
     }
+    // Only the CareInn screens follow their identity for now.
+    const site = currentHospitalId();
+    if (site === CAREINN_SITE && !updateMoments(d => {
+      let s = d.settings.find(x => x.hospital_id === site);
+      if (!s) { s = settingsFor(d, site); d.settings.push(s); }
+      s.identity = screenIdentity();
+    })) return;
+    setSettings(saved);
     setHasChanges(false);
     setValidationErrors([]);
     toast.success('Identity Settings Saved', {
@@ -229,7 +255,7 @@ export default function IdentitySettingsPage() {
           </button>
           <button
             onClick={handleSave}
-            disabled={!hasChanges}
+            disabled={!hasChanges || saving}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-[14px] font-medium transition-all font-['Poppins',sans-serif] ${
               hasChanges
                 ? 'bg-[#4EBEE3] text-white hover:bg-[#3DA5CA] shadow-lg shadow-[#4EBEE3]/25'
@@ -237,7 +263,7 @@ export default function IdentitySettingsPage() {
             }`}
           >
             <Check className="w-4 h-4" />
-            Save Changes
+            {saving ? 'Saving…' : 'Save Changes'}
           </button>
         </div>
       </div>
@@ -323,8 +349,8 @@ export default function IdentitySettingsPage() {
                 image={settings.hospitalImage}
                 imageName={settings.hospitalImageName}
                 onUpload={f => handleImageUpload('hospitalImage', f)}
-                onRemove={() => update({ hospitalImage: null, hospitalImageName: '' })}
-                aspectHint="Recommended: 1920×600px, used behind welcome card"
+                onRemove={settings.hospitalImage !== defaultSettings.hospitalImage ? () => update({ hospitalImage: defaultSettings.hospitalImage, hospitalImageName: defaultSettings.hospitalImageName }) : undefined}
+                aspectHint="Recommended: 1920×1080px, the home screen background"
               />
             </div>
 
@@ -334,7 +360,7 @@ export default function IdentitySettingsPage() {
                 image={settings.logoDark}
                 imageName={settings.logoDarkName}
                 onUpload={f => handleImageUpload('logoDark', f)}
-                onRemove={() => update({ logoDark: null, logoDarkName: '' })}
+                onRemove={settings.logoDark !== defaultSettings.logoDark ? () => update({ logoDark: defaultSettings.logoDark, logoDarkName: defaultSettings.logoDarkName }) : undefined}
                 darkThumb
                 aspectHint="Light or white version, transparent PNG"
                 optional

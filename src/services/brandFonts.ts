@@ -18,7 +18,7 @@ export interface CustomFont {
 
 export const GOOGLE_FONTS: Record<FontLang, string[]> = {
   english: [
-    'Poppins', 'Inter', 'Roboto', 'Open Sans', 'Montserrat', 'Lato', 'Nunito',
+    'Poppins', 'Mulish', 'Inter', 'Roboto', 'Open Sans', 'Montserrat', 'Lato', 'Nunito',
     'Raleway', 'Source Sans 3', 'DM Sans', 'Work Sans', 'Outfit', 'Manrope',
     'Plus Jakarta Sans', 'Figtree', 'Sora', 'Lexend', 'Space Grotesk',
   ],

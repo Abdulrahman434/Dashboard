@@ -1,4 +1,5 @@
 /** Form controls and the live preview panel shared by the Moments Creator (admin) and Moments (hospital). */
+import { readIdentitySettings } from '../services/identitySettings';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Check,ChevronDown, Crop, ImagePlus, Link2, X } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
@@ -328,8 +329,8 @@ export function useBrand(): [string, (b: string) => void] {
 }
 
 function identityColors(): { primary: string; accent: string } {
-  try { const v = JSON.parse(localStorage.getItem('careinn-identity-settings') || '{}'); return { primary: v.primaryColor || '#16274D', accent: v.secondaryColor || '#4EBEE3' }; }
-  catch { return { primary: '#16274D', accent: '#4EBEE3' }; }
+  const v = readIdentitySettings();
+  return { primary: v.primaryColor, accent: v.secondaryColor };
 }
 /** A card's colour on the hospital's screens: brand (default) and accent come from Identity settings; anything else is a set colour. */
 export function momentColor(choice?: string | null): string {
