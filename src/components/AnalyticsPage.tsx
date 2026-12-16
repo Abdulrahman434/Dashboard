@@ -1,7 +1,7 @@
 /**
  * Analytics: what the site's tablets really recorded (src/usage). Tablets upload their usage every day
  * at 14:00 and when Sync now is pressed; the page reloads by itself after each upload.
- * Only what tablets report is shown: nothing here is estimated or sample data.
+ * Only what tablets report is shown. Hospital logins without tablets yet show sample terminals (usage/sample.tsx).
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Activity, BedDouble, ChevronDown, Clock, Download, FileText, HeartHandshake, LayoutGrid, Monitor, RefreshCw, Tablet, TrendingUp, Tv, Wifi } from 'lucide-react';
@@ -13,6 +13,7 @@ import { useAdminDb } from '../admin/store/adminStore';
 import { useRegistry } from '../admin/lib/deviceLink';
 import { duration, fetchUsage, isOnline, requestSync, useLiveDevices, type UsageRow } from '../usage/tablets';
 import { useTabletFields } from '../usage/overrides';
+import { SampleTag } from '../usage/sample';
 import { hoursBy, hoursOfDay, items, secondsBySerial, SERVICE_SCREENS, type Item } from '../usage/siteUsage';
 
 const RANGES = { Today: 0, 'Last 7 Days': 7, 'Last 30 Days': 30, 'Last Quarter': 90, 'Last Year': 365 } as const;
@@ -106,7 +107,7 @@ export default function AnalyticsPage({ isPrintView = false }: { onNavigate?: (p
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 bg-[#4EBEE3]/10 rounded-lg flex items-center justify-center"><TrendingUp size={16} className="text-[#4EBEE3]" /></div>
             <div>
-              <h2 className="text-[20px] font-semibold text-[#16274D]">Analytics</h2>
+              <h2 className="text-[20px] font-semibold text-[#16274D]">Analytics<SampleTag /></h2>
               <p className="text-[12px] text-[#6B7280]">{range} · Last sync {when(lastSync)} · Syncs daily at 2:00 PM</p>
             </div>
           </div>

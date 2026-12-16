@@ -3,10 +3,12 @@
  * - Live (pushed by the tablets every 30 s and on change): online/offline, active/standby, admitted, first patient login.
  * - Usage (exact open/close times): uploaded by the tablets every day at 14:00, and when someone presses Sync here.
  * - Site keys: one per site, made in admin → Sites; the key itself is shown once.
+ * - Hospital logins without tablets get sample terminals instead (sample.tsx).
  * Needs the dashboard backend (VITE_DASHBOARD_BACKEND=supabase); without it every hook returns nothing.
  */
 import { useEffect, useState } from 'react';
 import { backendOn, getAccess, supabase } from '../backend/sync';
+import { sampleSite, sampleSync, sampleUsage, useSampleDevices } from './sample';
 
 export interface LiveDevice {
   serial: string; site: string; state: 'active' | 'standby'; admitted: boolean; admitted_at: string | null;
@@ -26,8 +28,10 @@ export function useLiveDevices(): { devices: LiveDevice[]; now: number; ready: b
   const [devices, setDevices] = useState<LiveDevice[]>([]);
   const [now, setNow] = useState(Date.now());
   const [ready, setReady] = useState(false);
+  const sample = sampleSite();
+  const samples = useSampleDevices(sample);
   useEffect(() => {
-    if (!backendOn) return;
+    if (!backendOn || sample) return;
     const sb = supabase();
     const site = currentSite();
     let alive = true;
@@ -42,13 +46,15 @@ export function useLiveDevices(): { devices: LiveDevice[]; now: number; ready: b
     const tick = setInterval(() => setNow(Date.now()), 15_000); // online turns offline after 90 s without news
     return () => { alive = false; clearInterval(tick); void sb.removeChannel(ch); };
   }, []);
-  return { devices, now, ready };
+  return sample ? samples : { devices, now, ready };
 }
 
 const PAGE = 1000; // the server returns at most this many rows per request
 
 /** Every usage row of one tablet (or the whole site) since a date, newest first. */
 export async function fetchUsage(since: Date, serial?: string): Promise<UsageRow[]> {
+  const sample = sampleSite();
+  if (sample) return sampleUsage(sample, since, serial);
   if (!backendOn) return [];
   const page = async (n: number) => {
     let q = supabase().from('device_usage').select('serial,kind,source,name,package,started_at,ended_at,seconds', n ? undefined : { count: 'exact' })
@@ -73,6 +79,8 @@ export async function fetchUsage(since: Date, serial?: string): Promise<UsageRow
  * or after the timeout with the ones that did not answer (offline tablets upload once they are back, at the latest after the next daily sync).
  */
 export async function requestSync(serials: string[], timeoutMs = 20_000): Promise<{ answered: string[]; missing: string[] }> {
+  const sample = sampleSite();
+  if (sample) return sampleSync(sample, serials);
   const sb = supabase();
   const site = currentSite();
   const askedAt = Date.now();

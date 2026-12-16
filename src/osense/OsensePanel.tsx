@@ -3,7 +3,7 @@ import { Activity, RefreshCw, Search } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import { MultiSelectDropdown } from '../components/UnifiedDropdown';
 import { EVENT_LABEL, OSENSE_DEFAULT_URL, getConfig, pull, resetLog, saveConfig, testConfig, useOsenseConfig, useOsenseLog, useOsensePolling } from './feed';
-import { useTabletFields } from '../usage/overrides';
+import { useSavedTabletFields } from '../usage/overrides';
 
 const inputCls = "w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4EBEE3]/50 focus:border-[#4EBEE3] text-[14px] font-['Poppins',sans-serif]";
 const thLeft = "py-3 px-4 text-left text-[12px] font-semibold text-[#16274D] font-['Poppins',sans-serif]";
@@ -16,7 +16,7 @@ export default function OsensePanel() {
   useOsenseConfig();
   useOsensePolling();
   const log = useOsenseLog();
-  const tablets = useTabletFields();
+  const tablets = useSavedTabletFields();
   const saved = getConfig();
   const [url, setUrl] = useState(saved.url || OSENSE_DEFAULT_URL);
   const [key, setKey] = useState('');

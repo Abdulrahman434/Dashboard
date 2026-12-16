@@ -3,7 +3,8 @@
  * group, tag, active). Saved per site (synced with the backend like other dashboard data),
  * keyed by serial. The room and bed are also how an O-sense patient is matched to a tablet.
  */
-import { useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
+import { sampleFields, sampleSite } from './sample';
 
 export interface TabletFields { roomNo?: string; bedNo?: string; building?: string; floor?: string; poc?: string; group?: string; tag?: string; isActive?: boolean }
 const KEY = 'careinn-device-overrides';
@@ -22,5 +23,18 @@ export function setTabletField(serial: string, patch: TabletFields) {
   if ('group' in patch) window.dispatchEvent(new Event('careinn-tablet-group'));
 }
 export const getTabletFields = () => cache;
-export const useTabletFields = () =>
+/** What staff saved, real tablets only. */
+export const useSavedTabletFields = () =>
   useSyncExternalStore(cb => { listeners.add(cb); return () => { listeners.delete(cb); }; }, () => cache);
+
+/** For pages that list terminals: also the rooms and groups of the sample terminals, on logins that show those. */
+export function useTabletFields(): Record<string, TabletFields> {
+  const saved = useSavedTabletFields();
+  return useMemo(() => {
+    const site = sampleSite();
+    if (!site) return saved;
+    const all = { ...sampleFields(site) };
+    (Object.entries(saved) as [string, TabletFields][]).forEach(([serial, f]) => { all[serial] = { ...all[serial], ...f }; });
+    return all;
+  }, [saved]);
+}

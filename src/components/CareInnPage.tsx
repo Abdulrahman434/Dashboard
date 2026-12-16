@@ -7,6 +7,7 @@ import { isOnline, useLiveDevices } from '../usage/tablets';
 import { useRegistry, useLiveDevices as usePresence } from '../admin/lib/deviceLink';
 import { backendOn, getAccess } from '../backend/sync';
 import { setTabletField, useTabletFields } from '../usage/overrides';
+import { SampleTag } from '../usage/sample';
 import { patientAt, useCurrentPatients, useOsensePolling } from '../osense/feed';
 import { useAdminDb } from '../admin/store/adminStore';
 import { orgGroups } from '../admin/org/shared';
@@ -880,7 +881,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
           </div>
           <div>
             <h2 className="text-[24px] font-semibold text-[#16274D] font-['Poppins',sans-serif]">
-              CareInn15
+              CareInn15<SampleTag />
             </h2>
             <p className="text-[14px] text-[#6B7280] font-['Poppins',sans-serif]">
               Manage CareInn15 devices and configurations
