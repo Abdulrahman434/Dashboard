@@ -7,6 +7,7 @@ import { ScreenPreview } from './ScreenPreview';
 import { PACKAGE_PREFIX, localPackages, packageName } from './packages';
 import { CTA_KINDS, CTA_TYPES, OPEN_NOW, RATIOS, SERVICES, TOKENS, allParams, normalizeCta, pickImage, type Param } from './catalog';
 import { useMomentsDb } from './store';
+import { uploadMedia } from './publish';
 import type { Cta, CtaType, CardType, ImageSet, Lang, LiveContext, Moment, Platform, Ratio, Tri } from './types';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
@@ -159,14 +160,28 @@ export function ImagesField({ value, onChange, fallback }: { value: ImageSet; on
 
 const readFile = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onerror = rej; r.onload = () => res(String(r.result)); r.readAsDataURL(f); });
 
+/** Stores a picked file and hands back its link. A moment keeps the link, never the file itself. */
+function useUpload(onChange: (v: string) => void) {
+  const [busy, setBusy] = useState(false);
+  // The upload ends later: it must land on the form as it is then.
+  const latest = useRef(onChange);
+  latest.current = onChange;
+  const upload = async (data: string) => {
+    setBusy(true);
+    try { latest.current(await uploadMedia(data)); } catch { toast.error('Could not upload that file'); } finally { setBusy(false); }
+  };
+  return [busy, upload] as const;
+}
+
 function RatioSlot({ ratio, w, h, own, filled, onChange }: { key?: Ratio; ratio: Ratio; w: number; h: number; own: string; filled: { src: string; from?: Ratio }; onChange: (v: string) => void }) {
   const [cropping, setCropping] = useState<string | null>(null);
+  const [busy, upload] = useUpload(onChange);
   const r = w / h;
   const [bw, bh] = r >= 2 ? [252, Math.round(252 / r)] : [168, Math.round(168 / r)];
   const src = own || filled.src;
   const take = async (data: string) => {
     const img = new Image();
-    img.onload = () => { if (Math.abs(img.width / img.height / r - 1) > 0.02) setCropping(data); else onChange(data); };
+    img.onload = () => { if (Math.abs(img.width / img.height / r - 1) > 0.02) setCropping(data); else void upload(data); };
     img.onerror = () => toast.error('Could not read that image');
     img.src = data;
   };
@@ -178,10 +193,10 @@ function RatioSlot({ ratio, w, h, own, filled, onChange }: { key?: Ratio; ratio:
       </div>
       <label className={cx('relative rounded-lg overflow-hidden cursor-pointer flex items-center justify-center bg-gray-50',
         own ? 'border-2 border-[#4EBEE3]' : 'border-2 border-dashed border-gray-300 hover:border-[#4EBEE3]')} style={{ width: bw, height: bh }}>
-        {src ? <img src={src} alt="" className={cx('w-full h-full object-cover', !own && 'opacity-60')} /> : <ImagePlus size={18} className="text-gray-400" />}
-        <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={async e => {
+        {busy ? <span className="text-[12px] text-[#6B7280]">Uploading…</span> : src ? <img src={src} alt="" className={cx('w-full h-full object-cover', !own && 'opacity-60')} /> : <ImagePlus size={18} className="text-gray-400" />}
+        <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" disabled={busy} onChange={async e => {
           const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
-          try { take(await readFile(f)); } catch { toast.error('Could not read that image'); }
+          try { take(await shrink(f, 2400, 900 * 1024)); } catch { toast.error('Could not read that image'); }
         }} />
         {own && (
           <div className="absolute top-1 right-1 flex gap-1">
@@ -192,7 +207,7 @@ function RatioSlot({ ratio, w, h, own, filled, onChange }: { key?: Ratio; ratio:
           </div>
         )}
       </label>
-      {cropping && <Cropper src={cropping} ratio={r} label={ratio} onCancel={() => setCropping(null)} onDone={v => { setCropping(null); onChange(v); }} />}
+      {cropping && <Cropper src={cropping} ratio={r} label={ratio} onCancel={() => setCropping(null)} onDone={v => { setCropping(null); void upload(v); }} />}
     </div>
   );
 }
@@ -216,8 +231,11 @@ function Cropper({ src, ratio, label, onCancel, onDone }: { src: string; ratio: 
     const outW = Math.min(1920, Math.round(sw)), outH = Math.round(outW / ratio);
     const c = document.createElement('canvas'); c.width = outW; c.height = outH;
     const img = new Image();
+    // A stored image comes from another address; the browser only lets us crop it when it is asked for this way.
+    if (/^https?:/.test(src)) img.crossOrigin = 'anonymous';
+    img.onerror = () => toast.error('Could not crop that image');
     img.onload = () => { c.getContext('2d')!.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH); onDone(c.toDataURL('image/jpeg', 0.85)); };
-    img.src = src;
+    img.src = /^https?:/.test(src) ? `${src}${src.includes('?') ? '&' : '?'}crop=1` : src;
   };
   return (
     <div className="fixed inset-0 z-[100] bg-black/50 flex items-center justify-center p-4" onMouseDown={e => e.target === e.currentTarget && onCancel()}>
@@ -251,6 +269,7 @@ function Cropper({ src, ratio, label, onCancel, onDone }: { src: string; ratio: 
 
 export function ImageField({ value, onChange, fallback, disabled }: { value: string; onChange: (v: string) => void; fallback?: string; disabled?: boolean }) {
   const [url, setUrl] = useState(false);
+  const [busy, upload] = useUpload(onChange);
   const shown = value || fallback || '';
   return (
     <div className="flex items-center gap-3">
@@ -265,10 +284,10 @@ export function ImageField({ value, onChange, fallback, disabled }: { value: str
         ) : (
           <div className="flex items-center gap-2 flex-wrap">
             <label className={cx('inline-flex items-center gap-1.5 h-[32px] px-3 rounded-lg border-2 border-[#4EBEE3] text-[#4EBEE3] text-[12.5px] font-medium cursor-pointer hover:bg-[#4EBEE3]/5', disabled && 'opacity-40 pointer-events-none')}>
-              <ImagePlus size={14} />Upload
+              <ImagePlus size={14} />{busy ? 'Uploading…' : 'Upload'}
               <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={async e => {
                 const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
-                try { onChange(await shrink(f)); } catch { toast.error('Could not read that image'); }
+                try { await upload(await shrink(f)); } catch { toast.error('Could not read that image'); }
               }} />
             </label>
             <button type="button" disabled={disabled} onClick={() => setUrl(true)} className="inline-flex items-center gap-1.5 h-[32px] px-3 rounded-lg border-2 border-gray-200 text-[#16274D] text-[12.5px] font-medium hover:border-[#4EBEE3]/60 disabled:opacity-40">
@@ -432,16 +451,17 @@ function savedServices(kind: string): { target: string; en: string; ar: string }
 }
 
 const MAX_VIDEO_MB = 15;
-/** Upload a short video (kept with the card) or paste a link. */
+/** Upload a short video or paste a link. */
 export function VideoField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [busy, upload] = useUpload(onChange);
   return (
     <div className="flex items-center gap-2 flex-wrap">
       <label className="inline-flex items-center gap-1.5 h-[32px] px-3 rounded-lg border-2 border-[#4EBEE3] text-[#4EBEE3] text-[12.5px] font-medium cursor-pointer hover:bg-[#4EBEE3]/5">
-        <ImagePlus size={14} />Upload video
+        <ImagePlus size={14} />{busy ? 'Uploading…' : 'Upload video'}
         <input type="file" accept="video/mp4,video/webm" className="hidden" onChange={e => {
           const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
           if (f.size > MAX_VIDEO_MB * 1024 * 1024) { toast.error(`Videos up to ${MAX_VIDEO_MB} MB. Paste a link for longer ones.`); return; }
-          const r = new FileReader(); r.onload = () => onChange(String(r.result)); r.onerror = () => toast.error('Could not read that video'); r.readAsDataURL(f);
+          readFile(f).then(upload, () => toast.error('Could not read that video'));
         }} />
       </label>
       <input className={cx(inputCls, 'w-[300px]')} placeholder="or a video link (https://…mp4)" value={value.startsWith('data:') ? '' : value} onChange={e => onChange(e.target.value)} />

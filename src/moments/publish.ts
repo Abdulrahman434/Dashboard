@@ -31,34 +31,47 @@ export const usePublishState = () =>
 const isLocal = (url: string) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(url);
 // Images that only exist on this computer or inside this build, uploaded to public storage at publish.
 const uploaded = new Map<string, string>();
+/** A file kept as text may travel inside the payload only when tiny; bigger ones make the save time out (500). */
+const MAX_INLINE = 60_000;
+const tooBig = (src: string) => src.startsWith('data:') && src.length > MAX_INLINE;
 const abs = (src: string | null | undefined) => {
   if (!src) return null;
   if (uploaded.has(src)) return uploaded.get(src)!;
+  if (tooBig(src)) return null;
   const url = /^(https?:|data:)/.test(src) ? src : new URL(src, location.origin).href;
   return isLocal(url) ? null : url;
 };
 const MEDIA_BUCKET = 'moments-media';
 const PUBLIC_DASHBOARD = env.VITE_PUBLIC_DASHBOARD_URL || 'https://dashboard.careinn.com';
-/** Uploads every local image the payload uses, so screens get a public link instead of nothing. */
-async function uploadLocalImages(db: MomentsDb) {
-  if (!backendOn) return;
+/** The same file always gets the same name, so publishing again doesn't store a second copy. */
+async function hashName(blob: Blob) {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()));
+  const ext = (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg').replace(/[^\w]/g, '');
+  return `media-${[...h.slice(0, 12)].map(b => b.toString(16).padStart(2, '0')).join('')}.${ext}`;
+}
+/** Uploads every local image the payload uses, so screens get a public link instead of nothing. Returns how many files stayed behind. */
+async function uploadLocalImages(db: MomentsDb): Promise<number> {
   const srcs = new Set<string>();
-  const add = (v?: string | null) => { if (v && !/^(data:|blob:)/.test(v) && !uploaded.has(v)) { const u = /^https?:/.test(v) ? v : new URL(v, location.origin).href; if (isLocal(u)) srcs.add(v); } };
+  const add = (v?: string | null) => { if (v && !v.startsWith('blob:') && !uploaded.has(v)) { if (v.startsWith('data:')) { if (tooBig(v)) srcs.add(v); return; } const u = /^https?:/.test(v) ? v : new URL(v, location.origin).href; if (isLocal(u)) srcs.add(v); } };
   db.moments.forEach(m => { add(m.image_url); Object.values(m.images ?? {}).forEach(add); add(m.video_url); });
   db.cardTypes.forEach(t => { add(t.definition.defaults.image); Object.values(t.definition.defaults.images ?? {}).forEach(add); add(t.definition.defaults.video); });
+  db.moments.forEach(m => add(m.cta?.target.startsWith('data:') ? m.cta.target : null));
+  db.cardTypes.forEach(t => add(t.definition.defaults.cta?.target?.startsWith('data:') ? t.definition.defaults.cta.target : null));
   (db.staff ?? []).forEach(m => add(m.photo));
+  if (!backendOn) return [...srcs].filter(tooBig).length;
   for (const src of srcs) {
     try {
       let blob = await (await fetch(src)).blob();
       // A path from the live dashboard's build (/assets/name-hash.jpg) isn't on a local copy: take it from the live site.
       if (!/^(image|video)\//.test(blob.type) && src.startsWith('/')) blob = await (await fetch(PUBLIC_DASHBOARD + src)).blob();
       if (!/^(image|video)\//.test(blob.type)) continue;
-      const name = src.split('?')[0].split('/').pop()!.replace(/[^\w.-]/g, '_') || `image-${Date.now()}`;
+      const name = src.startsWith('data:') ? await hashName(blob) : src.split('?')[0].split('/').pop()!.replace(/[^\w.-]/g, '_') || `image-${Date.now()}`;
       const store = supabase().storage.from(MEDIA_BUCKET);
       const { error } = await store.upload(name, blob, { upsert: true, contentType: blob.type || undefined });
       if (!error) uploaded.set(src, store.getPublicUrl(name).data.publicUrl);
     } catch { /* stays local: left out as before */ }
   }
+  return [...srcs].filter(s => tooBig(s) && !uploaded.has(s)).length;
 }
 /** Puts a picked image (data URL) in public storage and returns its link. Without the backend it stays a data URL. */
 export async function uploadMedia(data: string): Promise<string> {
@@ -118,29 +131,49 @@ export function payloadFor(db: MomentsDb, site: string) {
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 
+const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+/** Saves one site's row. A busy database (5xx) gets a second try. Returns null, or why it failed. */
+async function saveRow(row: { site: string; payload: unknown; updated_at: string }): Promise<string | null> {
+  for (let attempt = 0; ; attempt++) {
+    const r = await fetch(`${URL_}/rest/v1/moments_published?on_conflict=site`, {
+      method: 'POST',
+      headers: { apikey: KEY!, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify(row),
+    });
+    if (r.ok) return null;
+    if (r.status === 404) return 'Screens table missing';
+    if (r.status >= 500 && attempt === 0) { await wait(2000); continue; }
+    const why = await r.json().then((b: { message?: string }) => b?.message, () => undefined);
+    return `Publish failed (${r.status}${why ? `: ${why}` : ''})`;
+  }
+}
+
 /** Publish every hospital that has moments, a moment after the last change. */
 export function schedulePublish(db: MomentsDb) {
   if (!publishConfigured) return;
   clearTimeout(timer);
   timer = setTimeout(async () => {
-    await uploadLocalImages(db);
+    const left = await uploadLocalImages(db);
     const sites = [...new Set([...db.moments.map(m => m.hospital_id), ...db.integrations.map(i => i.hospital_id)])];
     const rows = sites.map(site => ({ site, payload: payloadFor(db, site), updated_at: new Date().toISOString() }));
     try {
-      const r = await fetch(`${URL_}/rest/v1/moments_published?on_conflict=site`, {
-        method: 'POST',
-        headers: { apikey: KEY!, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', Prefer: 'resolution=merge-duplicates,return=minimal' },
-        body: JSON.stringify(rows),
-      });
-      if (r.ok) {
+      // One row at a time, so one site's problem doesn't hold back the others.
+      const saved: string[] = [];
+      let error: string | null = null;
+      for (const row of rows) {
+        const why = await saveRow(row);
+        if (why) error = why; else saved.push(row.site);
+      }
+      if (saved.length) {
         // Tell each site's screens to fetch now (Realtime broadcast, topic "careinn-moments:<site>").
         await fetch(`${URL_}/realtime/v1/api/broadcast`, {
           method: 'POST',
           headers: { apikey: KEY!, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ messages: sites.map(site => ({ topic: `careinn-moments:${site}`, event: 'sync', payload: { at: new Date().toISOString() }, private: false })) }),
+          body: JSON.stringify({ messages: saved.map(site => ({ topic: `careinn-moments:${site}`, event: 'sync', payload: { at: new Date().toISOString() }, private: false })) }),
         }).catch(() => { /* screens still fetch on start and reconnect */ });
       }
-      set(r.ok ? { at: new Date().toISOString(), error: null } : { at: state.at, error: r.status === 404 ? 'Screens table missing' : `Publish failed (${r.status})` });
+      if (!error && left) error = `${left} image or video could not be uploaded`;
+      set(error ? { at: state.at, error } : { at: new Date().toISOString(), error: null });
     } catch {
       set({ at: state.at, error: 'Offline' });
     }
