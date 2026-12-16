@@ -4,6 +4,7 @@
  * Shared by the admin portal and the hospital dashboard, and kept in sync across open tabs.
  */
 import { useSyncExternalStore } from 'react';
+import { toast } from 'sonner@2.0.3';
 import corridor from '../assets/login-corridor.jpg';
 import room from './img/patient-room.png';
 import lunch from './img/lunch.webp';
@@ -284,13 +285,28 @@ for (const l of [...d.layouts]) {
 let db: MomentsDb = load();
 const listeners = new Set<() => void>();
 
-function save(prev: MomentsDb) {
-  (Object.keys(KEYS) as (keyof MomentsDb)[]).forEach(k => {
-    if (prev[k] === db[k] && localStorage.getItem(KEYS[k])) return;
-    try { localStorage.setItem(KEYS[k], JSON.stringify(db[k])); } catch { /* quota — keep in memory */ }
-  });
+/** Keeps the change in the browser (and, from there, on the server). When it doesn't fit, everything goes back as it was and the person is told. */
+function save(prev: MomentsDb): boolean {
+  const before = new Map<string, string | null>();
+  try {
+    (Object.keys(KEYS) as (keyof MomentsDb)[]).forEach(k => {
+      const old = localStorage.getItem(KEYS[k]);
+      if (prev[k] === db[k] && old) return;
+      const next = JSON.stringify(db[k]);
+      if (next === old) return;
+      before.set(KEYS[k], old);
+      localStorage.setItem(KEYS[k], next);
+    });
+  } catch {
+    db = prev;
+    before.forEach((v, k) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* the old value is still there */ } });
+    listeners.forEach(l => l());
+    toast.error('Not saved: this browser has no space left for it. Use a smaller photo or video, or paste a link.', { duration: 10_000 });
+    return false;
+  }
   listeners.forEach(l => l());
   schedulePublish(db);
+  return true;
 }
 
 if (typeof window !== 'undefined') {
@@ -322,14 +338,14 @@ function syncDeviceGroups(d: MomentsDb) {
   s.device_groups = map;
 }
 
-/** Apply a change to a copy of the store and persist it. */
-export function updateMoments(fn: (draft: MomentsDb) => void) {
+/** Apply a change to a copy of the store and persist it. False = it could not be saved and was undone. */
+export function updateMoments(fn: (draft: MomentsDb) => void): boolean {
   const prev = db;
   const draft: MomentsDb = structuredClone(db);
   fn(draft);
   syncDeviceGroups(draft);
   db = draft;
-  save(prev);
+  return save(prev);
 }
 
 export function resetMomentsDemo() {

@@ -204,6 +204,8 @@ export interface Moment {
   end_date?: string | null;
   show_before_min?: number;
   show_for_min?: number;
+  /** One soft chime on the bedside screen when the moment starts. */
+  ring?: boolean;
   created_by: string;
   updated_at: string;
 }

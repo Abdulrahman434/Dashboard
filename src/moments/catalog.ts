@@ -233,6 +233,21 @@ function repeatText(tr: { repeat?: string; days?: number[]; date?: string; date_
   return 'every day';
 }
 
+const toMins = (v: string) => { const [h, m] = v.split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+const toClock = (n: number) => { const v = ((n % 1440) + 1440) % 1440; return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`; };
+type Timed = { time?: string; show_before_min?: number; show_for_min?: number };
+/** When a scheduled moment starts and ends. Screens still receive a time plus minutes before and after it. */
+export function timeRange(x: Timed, fallback?: Timed): { start: string; end: string } {
+  const at = toMins(x.time ?? fallback?.time ?? '09:00');
+  return { start: toClock(at - (x.show_before_min ?? fallback?.show_before_min ?? 0)), end: toClock(at + (x.show_for_min ?? fallback?.show_for_min ?? 20)) };
+}
+/** Saves a start and an end: the time is the start, with nothing before it. */
+export function setTimeRange(x: Timed, start: string, end: string) {
+  x.time = start; x.show_before_min = 0; x.show_for_min = toMins(end) - toMins(start);
+}
+/** What stops a start and end from being saved, or null. */
+export const timeRangeError = (x: Timed, fallback?: Timed) => { const r = timeRange(x, fallback); return r.end > r.start ? null : 'The end time must be after the start time.'; };
+
 const slotText = (v: string) => PRAYERS.find(p => p.key === v)?.name.en ?? v;
 export function whenText(t: CardType, m?: Moment): string {
   if (isTimed(t.layout)) {
@@ -260,9 +275,9 @@ export function whenText(t: CardType, m?: Moment): string {
     return p ? `${p.show_before_min} min before each prayer, for ${p.show_before_min + p.show_for_min} min` : 'Around prayer times';
   }
   if (t.source === 'external-feed') return 'When the feed has a current item';
-  const time = m?.time ?? d.timing?.time ?? '—';
+  const r = timeRange(m ?? {}, d.timing);
   const days = m?.days_of_week ?? d.timing?.days_of_week ?? [];
-  return `${days.length === 7 || !days.length ? 'Daily' : days.map(x => DAYS[x]).join(', ')} at ${time}`;
+  return `${days.length === 7 || !days.length ? 'Daily' : days.map(x => DAYS[x]).join(', ')}, ${r.start} – ${r.end}`;
 }
 
 /** Sample live data for previews (a real screen gets this from the HIS). */

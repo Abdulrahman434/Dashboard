@@ -17,11 +17,11 @@ import { CARD_H, CARD_W, Fit, MomentCard } from '../../moments/MomentCard';
 import { ScreenPreview } from '../../moments/ScreenPreview';
 import { Designer, sampleCard } from '../../moments/Designer';
 import { TimedImagesField, TimedImagesPreview, newSlot, slotsError } from '../../moments/TimedImages';
-import { BLANK_DESIGN, DESIGN_TEMPLATES, TIMED_NAME, isTimed, pickImage } from '../../moments/catalog';
+import { BLANK_DESIGN, DESIGN_TEMPLATES, TIMED_NAME, isTimed, pickImage, setTimeRange, timeRange, timeRangeError } from '../../moments/catalog';
 import {
   DAYS, EDITABLE, FEED_KEYS, fromHM, toHM, HIS_EVENTS, allParams, unknownParams, LAYOUTS, PLATFORMS, PRAYERS, PICKABLE_SOURCES, REPEATS, SOURCES, layoutLabel, sampleContext, sourceLabel, tri, whenText,
 } from '../../moments/catalog';
-import { Chips, Field, ImageField, ImagesField, PreviewPanel, Section, Segmented, Select, Tokens, TriInput, cx, inputCls, useBrand, CtaEditor, ParamInput , BoxCheck, VideoField } from '../../moments/fields';
+import { Chips, Field, ImageField, ImagesField, PreviewPanel, Section, Segmented, Select, Tokens, TriInput, cx, inputCls, useBrand, CtaEditor, ParamInput , BoxCheck, TimeRange, VideoField } from '../../moments/fields';
 import { refreshIfStale } from '../../moments/apis';
 import { getMomentsDb, mergeLayouts, newMoment, uid, updateMoments, useMomentsDb } from '../../moments/store';
 import type { CardLayout, CardType, ExternalFeed, Layout, Platform, Source, Tri } from '../../moments/types';
@@ -438,6 +438,8 @@ export function CardTypeEditor({ initial, isNew, onClose, onBack, hospital }: { 
     if (def.trigger?.start === 'time' && (def.trigger.end ?? '') <= (def.trigger.at ?? '')) return 'The end time must be after the start time.';
     if (journey && (def.steps ?? []).some(s => !s.key.trim() || !s.label.en.trim())) return 'Each step needs a key and an English label.';
     const stepBad = (def.steps ?? []).find(s => s.condition?.trim() && !conditionOk(s.condition.trim()));
+    const rangeErr = t.category === 'scheduled' && !isTimed(t.layout) && def.timing ? timeRangeError(def.timing) : null;
+    if (rangeErr) return rangeErr;
     if (journey && stepBad) return `Check the condition of step “${stepBad.label.en}”.`;
     if (def.defaults.cta.type !== 'none' && !def.defaults.cta.target.trim()) return 'Fill in the action, or switch it off.';
     return null;
@@ -450,13 +452,14 @@ export function CardTypeEditor({ initial, isNew, onClose, onBack, hospital }: { 
     const action = status === 'published' ? `Card published v${next.version}` : wasPublished ? 'Card unpublished' : isNew ? 'Card created' : 'Card updated';
     if (!hospital && !audit(action, `Card: ${next.name.en}`)) return deny();
     if (hospital) next.hospital_id = hospital;
-    updateMoments(d => {
+    const kept = updateMoments(d => {
       const i = d.cardTypes.findIndex(x => x.id === next.id);
       if (i >= 0) d.cardTypes[i] = next; else d.cardTypes.push(next);
       if (hospital && !d.moments.some(m => m.hospital_id === hospital && m.card_type_id === next.id)) {
         const m = newMoment(next, hospital); m.active = true; d.moments.push(m);
       }
     });
+    if (!kept) return; // the reason is already shown; the form stays open
     toast.success(status === 'published' ? `Published v${next.version}` : wasPublished ? 'Unpublished' : 'Saved as draft');
     onClose();
   };
@@ -692,11 +695,7 @@ export function CardTypeEditor({ initial, isNew, onClose, onBack, hospital }: { 
 
           {t.category === 'scheduled' && def.timing && (
             <Section defaultOpen={false} title="Default timing">
-              <div className="grid grid-cols-3 gap-3">
-                <Field label="Time"><input type="time" className={inputCls} value={def.timing.time} onChange={e => set(d => { d.definition.timing!.time = e.target.value; })} /></Field>
-                <Field label="Min before"><input type="number" min={0} className={inputCls} value={def.timing.show_before_min} onChange={e => set(d => { d.definition.timing!.show_before_min = Math.max(0, +e.target.value); })} /></Field>
-                <Field label="Min shown"><input type="number" min={1} className={inputCls} value={def.timing.show_for_min} onChange={e => set(d => { d.definition.timing!.show_for_min = Math.max(1, +e.target.value); })} /></Field>
-              </div>
+              <TimeRange value={timeRange(def.timing)} onChange={(start, end) => set(d => setTimeRange(d.definition.timing!, start, end))} />
               <Field label="Days"><Chips options={DAYS.map((x, i) => ({ value: i, label: x }))} value={def.timing.days_of_week} onChange={v => set(d => { d.definition.timing!.days_of_week = [...v].sort(); })} /></Field>
             </Section>
           )}

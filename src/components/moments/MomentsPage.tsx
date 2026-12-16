@@ -13,8 +13,8 @@ import { Btn, Card, Toggle } from '../food/foodAtoms';
 import { getDb as getAdminDb } from '../../admin/store/adminStore';
 import { CARD_H, CARD_W, Fit, MomentCard, Scaled } from '../../moments/MomentCard';
 import { ScreenPreview } from '../../moments/ScreenPreview';
-import { DAYS, DEFAULT_ROTATION, LAYOUTS, TIMED_NAME, isTimed, pickImage, PLATFORMS, PRAYERS, PRIORITIES, WARDS, platformLabel, sampleContext, sourceLabel, tri, whenText } from '../../moments/catalog';
-import { Chips, Field, ImageField, ImagesField, PreviewPanel, Section, Segmented, Select, Tokens, TriInput, cx, inputCls, momentColor, CardColorPicker, CtaEditor, VideoField } from '../../moments/fields';
+import { DAYS, DEFAULT_ROTATION, LAYOUTS, TIMED_NAME, isTimed, pickImage, PLATFORMS, PRAYERS, PRIORITIES, WARDS, platformLabel, sampleContext, setTimeRange, sourceLabel, timeRange, timeRangeError, tri, whenText } from '../../moments/catalog';
+import { Chips, Field, ImageField, ImagesField, PreviewPanel, Section, Segmented, Select, Tokens, TriInput, cx, inputCls, momentColor, CardColorPicker, CtaEditor, TimeRange, VideoField } from '../../moments/fields';
 import { TimedImagesField, TimedImagesPreview, newSlot, slotsError } from '../../moments/TimedImages';
 import { simContext, simulate, slotMinutes, type SimState } from '../../moments/resolve';
 import { availableTypes, currentHospitalId, currentUser, newMoment, settingsFor, uid, updateMoments, useMomentsDb } from '../../moments/store';
@@ -366,14 +366,12 @@ function ScheduledList({ rows: moments, hospital, selected, setSelected, onOpen 
   };
   const duplicate = (r: Row) => {
     const copy: Moment = { ...structuredClone(r.m!), id: uid('m'), active: false, title: { ...r.m!.title, en: `${title(r)} (copy)` }, created_by: currentUser(), updated_at: nowIso() };
-    updateMoments(d => { d.moments.push(copy); });
-    toast.success('Duplicated (switched off)');
+    if (updateMoments(d => { d.moments.push(copy); })) toast.success('Duplicated (switched off)');
   };
   const remove = (r: Row) => { updateMoments(d => { d.moments = d.moments.filter(m => m.id !== r.m!.id); }); toast.success('Moment deleted'); };
   const schedule = (m: Moment, t: CardType) => {
     if (isTimed(t.layout)) return whenText(t, m);
-    const days = m.days_of_week ?? [];
-    return `${days.length === 7 ? 'Daily' : days.map(x => DAYS[x]).join(', ') || 'No days'} at ${m.time}`;
+    return (m.days_of_week ?? []).length ? whenText(t, m) : 'No days';
   };
   const dates = (m: Moment) => (!m.start_date && !m.end_date ? 'Always' : `${m.start_date ?? '…'} – ${m.end_date ?? '…'}`);
   const titleCell = (r: Row, field: 'en' | 'ar') => {
@@ -428,7 +426,7 @@ function ScheduledList({ rows: moments, hospital, selected, setSelected, onOpen 
                     <td className={tdCls}><Thumb r={r} /></td>
                     <td className={tdCls}><div>{titleCell(r, 'en')}</div><div className="text-left">{titleCell(r, 'ar')}</div></td>
                     <td className={cx(tdCls, 'text-center text-[13px]')}>{r.t.name.en}</td>
-                    <td className={cx(tdCls, 'text-center text-[13px]')}>{schedule(r.m!, r.t)}{!isTimed(r.t.layout) && <div className="text-[12px] text-[#5d6678]">{r.m!.show_before_min ?? 0} min before · {r.m!.show_for_min ?? 0} min</div>}</td>
+                    <td className={cx(tdCls, 'text-center text-[13px]')}>{schedule(r.m!, r.t)}</td>
                     <td className={cx(tdCls, 'text-center text-[13px]')}>{dates(r.m!)}</td>
                     <td className={cx(tdCls, 'text-center text-[13px]')}>{groupsText(r.m!.groups)}</td>
                     <td className={cx(tdCls, 'text-center text-[13px]')}>{screensText(r.m!.platforms)}</td>
@@ -525,16 +523,18 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
     const timedErr = isTimed(t.layout) ? slotsError(m.slots) : null;
     if (timedErr) return toast.error(timedErr);
     if (scheduled && !isTimed(t.layout)) {
-      if (!m.time) return toast.error('Enter the time.');
+      const rangeErr = timeRangeError(m, t.definition.timing);
+      if (rangeErr) return toast.error(rangeErr);
       if (!(m.days_of_week ?? []).length) return toast.error('Choose at least one day.');
       if (m.start_date && m.end_date && m.start_date > m.end_date) return toast.error('The end date is before the start date.');
     }
     const clean = (x: Partial<Tri>) => Object.fromEntries(Object.entries(x).filter(([, v]) => String(v ?? '').trim())) as Partial<Tri>;
     const next: Moment = { ...m, title: clean(m.title), subtitle: clean(m.subtitle), updated_at: nowIso() };
-    updateMoments(d => {
+    const kept = updateMoments(d => {
       if (t.hospital_id && !d.cardTypes.some(x => x.id === t.id)) d.cardTypes.push({ ...t, name: tri(next.title.en || t.name.en, next.title.ar || t.name.ar, '') });
       const i = d.moments.findIndex(x => x.id === next.id); if (i >= 0) d.moments[i] = next; else d.moments.push(next);
     });
+    if (!kept) return; // the reason is already shown; the form stays open with everything typed
     toast.success(isNew ? 'Moment added' : 'Moment saved');
     onClose();
   };
@@ -593,11 +593,8 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
           )}
           {scheduled && can('schedule') && (
             <Section title="Schedule" defaultOpen={false}>
-              <div className="grid grid-cols-3 gap-3">
-                <Field label="Time"><input type="time" className={inputCls} value={m.time ?? ''} onChange={e => set(d => { d.time = e.target.value; })} /></Field>
-                <Field label="Min before"><input type="number" min={0} className={inputCls} value={m.show_before_min ?? 0} onChange={e => set(d => { d.show_before_min = Math.max(0, +e.target.value); })} /></Field>
-                <Field label="Min shown"><input type="number" min={1} className={inputCls} value={m.show_for_min ?? settings.default_show_for_min} onChange={e => set(d => { d.show_for_min = Math.max(1, +e.target.value); })} /></Field>
-              </div>
+              <TimeRange value={timeRange(m, t.definition.timing)} onChange={(start, end) => set(d => setTimeRange(d, start, end))} />
+              <label className="flex items-center gap-3 text-[13.5px] text-[#16274D]"><Toggle on={!!m.ring} onClick={() => set(d => { d.ring = !d.ring; })} />Play a soft chime once when it starts</label>
               <Field label="Days"><Chips options={DAYS.map((x, i) => ({ value: i, label: x }))} value={m.days_of_week ?? []} onChange={v => set(d => { d.days_of_week = [...v].sort(); })} /></Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Start date"><input type="date" className={inputCls} value={m.start_date ?? ''} onChange={e => set(d => { d.start_date = e.target.value || null; })} /></Field>

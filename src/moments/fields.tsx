@@ -122,6 +122,16 @@ export function Select<T extends string>({ value, onChange, options, disabled }:
   );
 }
 
+/** Start and end time of a scheduled moment. */
+export function TimeRange({ value, onChange }: { value: { start: string; end: string }; onChange: (start: string, end: string) => void }) {
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <Field label="Start time"><input type="time" className={inputCls} value={value.start} onChange={e => e.target.value && onChange(e.target.value, value.end)} /></Field>
+      <Field label="End time"><input type="time" className={inputCls} value={value.end} onChange={e => e.target.value && onChange(value.start, e.target.value)} /></Field>
+    </div>
+  );
+}
+
 export function shrink(file: File, maxDim = 1400, maxBytes = 400 * 1024): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
