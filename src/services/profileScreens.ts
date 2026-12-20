@@ -31,6 +31,9 @@ export interface ScreenProfile {
 }
 
 const isData = (u?: string) => !!u && u.startsWith('data:');
+// Pictures this dashboard serves itself (/profile/careinn/…): screens get them from the public dashboard.
+const PUBLIC_DASHBOARD = ((import.meta as any).env?.VITE_PUBLIC_DASHBOARD_URL as string | undefined) || 'https://dashboard.careinn.com';
+const absolute = (r: AttachmentRef): AttachmentRef => (r.url.startsWith('/') ? { ...r, url: PUBLIC_DASHBOARD + r.url } : r);
 
 /** Uploads files still kept in this browser and saves their public links. False if one couldn't be uploaded. */
 async function uploadPicked(): Promise<boolean> {
@@ -58,7 +61,7 @@ async function uploadPicked(): Promise<boolean> {
 
 /** What the screens get now. */
 export function screenProfile(): ScreenProfile {
-  const pub = (r?: AttachmentRef) => (r && r.url && !isData(r.url) ? r : undefined);
+  const pub = (r?: AttachmentRef) => (r && r.url && !isData(r.url) ? absolute(r) : undefined);
   const categories = profileService
     .listCategories()
     .filter((c) => c.active)

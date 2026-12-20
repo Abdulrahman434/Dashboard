@@ -18,7 +18,8 @@
 
 const CATEGORIES_KEY = 'careinn_profile_categories';
 const CONTENT_KEY = 'careinn_profile_content';
-const SEEDED_KEY = 'careinn_profile_seeded_v1';
+// v2: CareInn's own About Us (v1 was a generic sample). A browser on v1 gets the CareInn content once.
+const SEEDED_KEY = 'careinn_profile_seeded_v2';
 export const PROFILE_EVENT = 'careinn:profile-changed';
 
 // ---- rich text ------------------------------------------------------------------------
@@ -260,51 +261,70 @@ function seedIfEmpty(): void {
   }
 }
 
+/**
+ * CareInn's default About Us: the same sections, text, pictures and videos as the CareInn
+ * bedside screen (AboutUs.tsx in the bedside repo). Pictures are served by this dashboard from
+ * public/profile/careinn/, so screens get them at {dashboard}/profile/careinn/… (profileScreens.ts).
+ */
+const img = (file: string, arFile?: string): Attachment => ({
+  kind: 'image',
+  en: { url: `/profile/careinn/${file}.webp`, name: `${file}.webp` },
+  ...(arFile ? { ar: { url: `/profile/careinn/${arFile}.webp`, name: `${arFile}.webp` } } : {}),
+});
+
 function seed(): void {
   const cats: [string, string, string][] = [
-    ['prof-vision', 'Vision', 'الرؤية'],
-    ['prof-mission', 'Mission', 'الرسالة'],
-    ['prof-values', 'Values', 'القيم'],
-    ['prof-rights', 'Rights & Responsibilities', 'حقوق وواجبات المريض'],
-    ['prof-evac', 'Evacuation map', 'خريطة الإخلاء'],
-    ['prof-hotlines', 'Hotlines', 'خطوط عاجلة'],
+    ['prof-hospital', 'Our Hospital', 'المستشفى'],
+    ['prof-dna', 'CareInn DNA', 'CareInn DNA'],
+    ['prof-services', 'Services', 'الخدمات'],
+    ['prof-certifications', 'Certifications', 'الشهادات'],
+    ['prof-participations', 'Participations', 'المشاركات'],
+    ['prof-clients', 'Clients', 'العملاء'],
   ];
   const categories: ProfileCategory[] = cats.map(([id, nameEn, nameAr], order) => ({ id, nameEn, nameAr, order, active: true, visibleTerminals: [] }));
   const now = Date.now();
+  const entry = (categoryId: string, en: string, ar: string, attachment: Attachment): ProfileContent => ({
+    categoryId, bodyEn: pDoc(p(en)), bodyAr: pDoc(p(ar)), attachment, updatedAt: now,
+  });
   const content: ProfileContent[] = [
+    entry('prof-hospital', 'Meet CareInn: patient engagement for every room.', 'تعرّف على CareInn: تفاعل المرضى في كل غرفة.', {
+      kind: 'video',
+      en: { url: 'https://www.youtube.com/watch?v=pbnYEIewk6Q' },
+      ar: { url: 'https://www.youtube.com/watch?v=5ZQofr0sVn4' },
+    }),
+    entry('prof-dna', 'What CareInn stands for.', 'ما تمثّله CareInn.', img('careinn-about-dna', 'careinn-about-dna-ar')),
     {
-      categoryId: 'prof-vision',
-      bodyEn: pDoc(p('To empower healthcare providers with technology that boosts efficiency and prioritizes patient experience and well-being.')),
-      bodyAr: pDoc(p('تمكين مقدمي الرعاية الصحية بالتقنيات التي تعزز الكفاءة وتضع تجربة المريض وراحته في المقام الأول.')),
-      attachment: null,
-      updatedAt: now,
-    },
-    {
-      categoryId: 'prof-values',
-      bodyEn: pDoc({
-        type: 'bulletList',
-        content: ['Compassion', 'Respect', 'Safety', 'Excellence'].map((t) => ({ type: 'listItem', content: [p(t)] })),
-      }),
-      bodyAr: pDoc({
-        type: 'bulletList',
-        content: ['الرحمة', 'الاحترام', 'السلامة', 'التميز'].map((t) => ({ type: 'listItem', content: [p(t)] })),
-      }),
-      attachment: null,
-      updatedAt: now,
-    },
-    {
-      categoryId: 'prof-hotlines',
+      categoryId: 'prof-services',
       bodyEn: pDoc(
-        { type: 'paragraph', content: [{ type: 'text', text: 'Emergency: 997', marks: [{ type: 'bold' }, { type: 'tone', attrs: { tone: 'alert' } }] }] },
-        p('Patient relations: 920000000'),
+        { type: 'paragraph', content: [{ type: 'text', text: "CareInn15", marks: [{ type: 'bold' }] }] },
+        p("An interactive bedside screen that gives patients easy access to hospital services, entertainment, requests, and key information during their stay. It supports a more connected and comfortable in-room experience."),
+        { type: 'paragraph', content: [{ type: 'text', text: "CareTV", marks: [{ type: 'bold' }] }] },
+        p("A smart hospital TV experience that brings patient services, information, and entertainment to the room screen. It helps hospitals turn the TV into a more useful and patient-centered touchpoint."),
+        { type: 'paragraph', content: [{ type: 'text', text: "CareSign", marks: [{ type: 'bold' }] }] },
+        p("A digital signage solution for patient rooms and clinic doors, displaying relevant room, doctor, or visit information clearly. It improves communication and supports a more organized care environment."),
+        { type: 'paragraph', content: [{ type: 'text', text: "CareSuite", marks: [{ type: 'bold' }] }] },
+        p("An operational platform that helps hospital teams manage room status, service requests, housekeeping, and daily workflows. It improves coordination between departments and supports faster response times."),
+        { type: 'paragraph', content: [{ type: 'text', text: "CareConnect", marks: [{ type: 'bold' }] }] },
+        p("A virtual communication solution that connects patients with care teams through structured digital interactions. It supports remote consultation, follow-up, and easier communication during the patient journey."),
       ),
       bodyAr: pDoc(
-        { type: 'paragraph', content: [{ type: 'text', text: 'الطوارئ: 997', marks: [{ type: 'bold' }, { type: 'tone', attrs: { tone: 'alert' } }] }] },
-        p('علاقات المرضى: 920000000'),
+        { type: 'paragraph', content: [{ type: 'text', text: "CareInn15", marks: [{ type: 'bold' }] }] },
+        p("شاشة تفاعلية بجانب السرير تتيح للمرضى سهولة الوصول إلى خدمات المستشفى والترفيه والطلبات والمعلومات الأساسية أثناء إقامتهم. توفر تجربة أكثر تواصلاً وراحة داخل الغرفة."),
+        { type: 'paragraph', content: [{ type: 'text', text: "CareTV", marks: [{ type: 'bold' }] }] },
+        p("تجربة تلفزيون ذكية في المستشفى تجلب خدمات المرضى والمعلومات والترفيه إلى شاشة الغرفة. تساعد المستشفيات على تحويل التلفزيون إلى نقطة اتصال أكثر فائدة وتتمحور حول المريض."),
+        { type: 'paragraph', content: [{ type: 'text', text: "CareSign", marks: [{ type: 'bold' }] }] },
+        p("حل لافتات رقمية لغرف المرضى وأبواب العيادات، يعرض معلومات الغرفة أو الطبيب أو الزيارة بوضوح. يحسن التواصل ويدعم بيئة رعاية أكثر تنظيماً."),
+        { type: 'paragraph', content: [{ type: 'text', text: "CareSuite", marks: [{ type: 'bold' }] }] },
+        p("منصة تشغيلية تساعد فرق المستشفى على إدارة حالة الغرف وطلبات الخدمة والتدبير المنزلي وسير العمل اليومي. تحسن التنسيق بين الأقسام وتدعم أوقات استجابة أسرع."),
+        { type: 'paragraph', content: [{ type: 'text', text: "CareConnect", marks: [{ type: 'bold' }] }] },
+        p("حل تواصل افتراضي يربط المرضى بفرق الرعاية من خلال تفاعلات رقمية منظمة. يدعم الاستشارة عن بُعد والمتابعة وتسهيل التواصل خلال رحلة المريض."),
       ),
-      attachment: null,
+      attachment: { kind: 'link', en: { url: 'https://careinn.com' } },
       updatedAt: now,
     },
+    entry('prof-certifications', 'Our certifications.', 'شهاداتنا.', img('careinn-certifications')),
+    entry('prof-participations', 'Events and exhibitions we took part in.', 'الفعاليات والمعارض التي شاركنا فيها.', img('careinn-participations')),
+    entry('prof-clients', 'Hospitals that trust CareInn.', 'المستشفيات التي تثق في CareInn.', img('careinn-clients')),
   ];
   write(CATEGORIES_KEY, categories);
   write(CONTENT_KEY, content);
