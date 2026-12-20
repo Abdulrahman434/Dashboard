@@ -1,0 +1,961 @@
+openapi: 3.1.0
+info:
+  title: CareInn Moments API
+  version: 1.0.0
+  summary: Moments for CareInn15 bedside tablets and patient TVs.
+  description: |
+    Target API for Moments. Data definitions live in `moments.schema.json`
+    (JSON Schema 2020-12); this file references them and must not redefine them.
+    Read `GUIDE.md` for concepts, rules and screen design.
+
+    Four callers, four tokens:
+    - **central** — CareInn Super Admin: card layouts and card types for all hospitals.
+    - **hospital** — dashboard users of one hospital. The organization comes from the token;
+      hospital endpoints never take an organization id.
+    - **device** — one CareInn15 tablet or TV, identified by its serial.
+    - **his** — the HL7 middleware pushing hospital events.
+
+    Conventions: snake_case fields, server-owned numeric ids, UTC timestamps ending in Z,
+    local times (HH:MM) in the hospital's time zone, errors as `Error`.
+    Writes to a moment send `If-Match: <revision>`; a stale revision returns 409.
+servers:
+  - url: https://{host}/api/moments/v1
+    variables:
+      host:
+        default: control.careinn.com
+
+tags:
+  - name: Central · Card layouts
+    description: 'CareInn Super Admin: how cards look.'
+  - name: Central · Card types
+    description: 'CareInn Super Admin: kinds of moments, and which hospitals get them.'
+  - name: Hospital · Catalog
+    description: Card types a hospital can use.
+  - name: Hospital · Moments
+    description: A hospital's moments, placements and audiences.
+  - name: Hospital · Devices
+    description: Devices, groups, beds and the Device Manager bulk action.
+  - name: Hospital · Preview
+    description: Full-day preview.
+  - name: Hospital · Settings & media
+    description: Rotation, quiet hours, consent, uploads.
+  - name: Hospital · Alerts
+    description: Hospital broadcasts to screens.
+  - name: Device
+    description: Called by CareInn15 tablets and TVs.
+  - name: HIS
+    description: Called by the HL7 middleware.
+security:
+  - hospital: []
+
+paths:
+
+  # ── Central ─────────────────────────────────────────────
+
+  /card-layouts:
+    get:
+      tags: [Central · Card layouts]
+      operationId: listCardLayouts
+      summary: List card layouts
+      security: [central: [], hospital: []]
+      parameters:
+        - $ref: '#/components/parameters/Status'
+      responses:
+        '200':
+          description: Layouts.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: './moments.schema.json#/$defs/CardLayout'}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Central · Card layouts]
+      operationId: createCardLayout
+      summary: Create card layout
+      security: [central: []]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: './moments.schema.json#/$defs/CardLayout'}
+      responses:
+        '201': {$ref: '#/components/responses/CardLayout'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+
+  /card-layouts/{id}:
+    parameters: [$ref: '#/components/parameters/Id']
+    get:
+      tags: [Central · Card layouts]
+      operationId: getCardLayout
+      summary: Get card layout
+      security: [central: [], hospital: []]
+      responses:
+        '200': {$ref: '#/components/responses/CardLayout'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      tags: [Central · Card layouts]
+      operationId: updateCardLayout
+      summary: Update card layout
+      security: [central: []]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: './moments.schema.json#/$defs/CardLayout'}
+      responses:
+        '200': {$ref: '#/components/responses/CardLayout'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+
+  /card-types:
+    get:
+      tags: [Central · Card types]
+      operationId: listCardTypes
+      summary: List card types
+      security: [central: []]
+      parameters:
+        - $ref: '#/components/parameters/Status'
+      responses:
+        '200':
+          description: All card types.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: './moments.schema.json#/$defs/CardType'}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Central · Card types]
+      operationId: createCardType
+      summary: Create card type
+      security: [central: []]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: './moments.schema.json#/$defs/CardType'}
+      responses:
+        '201': {$ref: '#/components/responses/CardType'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+
+  /card-types/{id}:
+    parameters: [$ref: '#/components/parameters/Id']
+    get:
+      tags: [Central · Card types]
+      operationId: getCardType
+      summary: Get card type
+      security: [central: [], hospital: []]
+      responses:
+        '200': {$ref: '#/components/responses/CardType'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      tags: [Central · Card types]
+      operationId: updateCardType
+      summary: Update card type
+      description: Edits a draft. Editing a published card type creates a new draft version; hospitals keep the published one until it is published again.
+      security: [central: []]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: './moments.schema.json#/$defs/CardType'}
+      responses:
+        '200': {$ref: '#/components/responses/CardType'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+
+  /card-types/{id}/publish:
+    parameters: [$ref: '#/components/parameters/Id']
+    post:
+      tags: [Central · Card types]
+      operationId: publishCardType
+      summary: Publish card type
+      description: Makes the draft the live version (version + 1). Device plans that use it are rebuilt.
+      security: [central: []]
+      responses:
+        '200': {$ref: '#/components/responses/CardType'}
+        '409': {$ref: '#/components/responses/Conflict'}
+
+  /card-types/{id}/retire:
+    parameters: [$ref: '#/components/parameters/Id']
+    post:
+      tags: [Central · Card types]
+      operationId: retireCardType
+      summary: Retire card type
+      description: No new moments can use it. Existing moments keep running until they end or are archived.
+      security: [central: []]
+      responses:
+        '200': {$ref: '#/components/responses/CardType'}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /organizations/{organization_id}/card-types:
+    parameters:
+      - name: organization_id
+        in: path
+        required: true
+        schema: {$ref: './moments.schema.json#/$defs/OrganizationId'}
+    get:
+      tags: [Central · Card types]
+      operationId: listOrganizationCardTypes
+      summary: List organization card types
+      security: [central: []]
+      responses:
+        '200':
+          description: Which card types this hospital has switched on.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: './moments.schema.json#/$defs/OrganizationCardType'}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags: [Central · Card types]
+      operationId: setOrganizationCardTypes
+      summary: Set organization card types
+      security: [central: []]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: array, items: {$ref: './moments.schema.json#/$defs/OrganizationCardType'}}
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: './moments.schema.json#/$defs/OrganizationCardType'}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ── Hospital ────────────────────────────────────────────
+
+  /catalog/card-types:
+    get:
+      tags: [Hospital · Catalog]
+      operationId: listAvailableCardTypes
+      summary: List available card types
+      description: Published card types switched on for the caller's hospital. This is the only list the hospital's "New moment" picker uses.
+      parameters:
+        - name: screen_type
+          in: query
+          schema: {$ref: './moments.schema.json#/$defs/ScreenType'}
+      responses:
+        '200':
+          description: Card types the hospital can use.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: './moments.schema.json#/$defs/CardType'}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /moments:
+    get:
+      tags: [Hospital · Moments]
+      operationId: listMoments
+      summary: List moments
+      description: The CareInn15 and TV tabs call this with screen_type; a moment placed on both screens appears in both lists.
+      parameters:
+        - name: screen_type
+          in: query
+          schema: {$ref: './moments.schema.json#/$defs/ScreenType'}
+        - name: status
+          in: query
+          schema: {type: string, enum: [draft, active, paused, archived]}
+        - name: card_type_id
+          in: query
+          schema: {$ref: './moments.schema.json#/$defs/Id'}
+        - name: device_id
+          in: query
+          description: Only moments whose audience reaches this device.
+          schema: {$ref: './moments.schema.json#/$defs/Id'}
+        - name: q
+          in: query
+          description: Search in name and titles.
+          schema: {type: string}
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: One page of moments, with placements and audiences.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count, results]
+                properties:
+                  count: {type: integer}
+                  next: {type: [string, 'null'], format: uri}
+                  previous: {type: [string, 'null'], format: uri}
+                  results: {type: array, items: {$ref: './moments.schema.json#/$defs/Moment'}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Hospital · Moments]
+      operationId: createMoment
+      summary: Create moment
+      description: |
+        Creates a moment with its placements and audiences in one call.
+        Rules checked by the server: the card type is enabled for the hospital; each placement's
+        screen type is allowed by the card type; tv placements are card_16x9; only editable_fields
+        differ from the card type's defaults; at least one audience row when status is active.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MomentWrite'}
+            examples:
+              announcement:
+                $ref: '#/components/examples/AnnouncementMoment'
+      responses:
+        '201': {$ref: '#/components/responses/Moment'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+
+  /moments/{id}:
+    parameters: [$ref: '#/components/parameters/Id']
+    get:
+      tags: [Hospital · Moments]
+      operationId: getMoment
+      summary: Get moment
+      responses:
+        '200': {$ref: '#/components/responses/Moment'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    patch:
+      tags: [Hospital · Moments]
+      operationId: updateMoment
+      summary: Update moment
+      parameters: [$ref: '#/components/parameters/IfMatch']
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MomentWrite'}
+      responses:
+        '200': {$ref: '#/components/responses/Moment'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+    delete:
+      tags: [Hospital · Moments]
+      operationId: archiveMoment
+      summary: Archive moment
+      description: Archives (status = archived). Moments are never hard-deleted, so logs stay readable.
+      responses:
+        '204': {description: Archived.}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /moments/{id}/placements:
+    parameters: [$ref: '#/components/parameters/Id']
+    put:
+      tags: [Hospital · Moments]
+      operationId: setMomentPlacements
+      summary: Set moment placements
+      description: Replaces the moment's placements. Unique per (screen_type, format).
+      parameters: [$ref: '#/components/parameters/IfMatch']
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: array, items: {$ref: './moments.schema.json#/$defs/MomentPlacement'}}
+      responses:
+        '200': {$ref: '#/components/responses/Moment'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+
+  /moments/{id}/audiences:
+    parameters: [$ref: '#/components/parameters/Id']
+    put:
+      tags: [Hospital · Moments]
+      operationId: setMomentAudiences
+      summary: Set moment audiences
+      description: Replaces who sees the moment.
+      parameters: [$ref: '#/components/parameters/IfMatch']
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: array, items: {$ref: './moments.schema.json#/$defs/MomentAudience'}}
+      responses:
+        '200': {$ref: '#/components/responses/Moment'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+
+  /moments/{id}/delivery:
+    parameters: [$ref: '#/components/parameters/Id']
+    get:
+      tags: [Hospital · Moments]
+      operationId: getMomentDelivery
+      summary: Get moment delivery
+      description: How many targeted devices have confirmed the plan that contains this moment's latest revision. The dashboard shows "Delivered" only from these numbers.
+      responses:
+        '200':
+          description: Delivery counts.
+          content:
+            application/json:
+              schema: {$ref: './moments.schema.json#/$defs/DeliveryStatus'}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /moments/bulk-audience:
+    post:
+      tags: [Hospital · Devices]
+      operationId: bulkSetDeviceMoments
+      summary: Bulk set device moments
+      description: |
+        Device Manager bulk action. Adds an include row (target_type = device) for each
+        selected device to each moment in add_moment_ids, and removes those device rows from
+        each moment in remove_moment_ids. One transaction; affected device plans are rebuilt once.
+        To create a new moment only for these devices, call createMoment with device audiences.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: './moments.schema.json#/$defs/BulkAudienceRequest'}
+      responses:
+        '200':
+          description: What changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [moments_changed, devices_affected]
+                properties:
+                  moments_changed: {type: integer}
+                  devices_affected: {type: integer}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+
+  /devices:
+    get:
+      tags: [Hospital · Devices]
+      operationId: listDevices
+      summary: List devices
+      parameters:
+        - name: screen_type
+          in: query
+          schema: {$ref: './moments.schema.json#/$defs/ScreenType'}
+        - name: group_id
+          in: query
+          schema: {$ref: './moments.schema.json#/$defs/Id'}
+        - name: q
+          in: query
+          schema: {type: string}
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Devices of the hospital.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count, results]
+                properties:
+                  count: {type: integer}
+                  next: {type: [string, 'null'], format: uri}
+                  previous: {type: [string, 'null'], format: uri}
+                  results: {type: array, items: {$ref: './moments.schema.json#/$defs/Device'}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /device-groups:
+    get:
+      tags: [Hospital · Devices]
+      operationId: listDeviceGroups
+      summary: List device groups
+      responses:
+        '200':
+          description: Device groups.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: './moments.schema.json#/$defs/DeviceGroup'}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /locations:
+    get:
+      tags: [Hospital · Devices]
+      operationId: listLocations
+      summary: List locations
+      responses:
+        '200':
+          description: Wards, rooms and beds with their HIS location codes.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: './moments.schema.json#/$defs/Location'}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /preview/day-plan:
+    post:
+      tags: [Hospital · Preview]
+      operationId: previewDayPlan
+      summary: Preview day plan
+      description: |
+        Builds a day plan exactly as a device would get it, for the full-day preview.
+        Uses the same resolver as GET /devices/{serial}/plan. HIS-driven moments use the
+        sample patient (never real patient data). Unsaved edits can be previewed with draft_moments.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target, date]
+              properties:
+                target:
+                  type: object
+                  description: Exactly one of the three.
+                  properties:
+                    device_id: {$ref: './moments.schema.json#/$defs/Id'}
+                    device_group_id: {$ref: './moments.schema.json#/$defs/Id'}
+                    screen_type: {$ref: './moments.schema.json#/$defs/ScreenType'}
+                  minProperties: 1
+                  maxProperties: 1
+                date: {$ref: './moments.schema.json#/$defs/LocalDate'}
+                sample_patient:
+                  type: object
+                  description: Pretend events for HIS moments, e.g. admitted yesterday 10:00, discharge tomorrow.
+                  properties:
+                    first_name: {type: string, default: Sara}
+                    admitted_at: {$ref: './moments.schema.json#/$defs/Timestamp'}
+                    expected_discharge_at: {$ref: './moments.schema.json#/$defs/Timestamp'}
+                    events:
+                      type: array
+                      items:
+                        type: object
+                        required: [event_code, occurred_at]
+                        properties:
+                          event_code: {$ref: './moments.schema.json#/$defs/HisEventCode'}
+                          occurred_at: {$ref: './moments.schema.json#/$defs/Timestamp'}
+                          his_location_code: {type: string}
+                draft_moments:
+                  type: array
+                  description: Unsaved moments (or unsaved edits, by id) to include in this preview only.
+                  items: {$ref: '#/components/schemas/MomentWrite'}
+      responses:
+        '200':
+          description: The plan, plus anything worth warning about.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [plan, warnings]
+                properties:
+                  plan: {$ref: './moments.schema.json#/$defs/DayPlan'}
+                  warnings:
+                    type: array
+                    items:
+                      type: object
+                      required: [code, message]
+                      properties:
+                        code: {type: string, enum: [empty_period, crowded_period, quiet_hours_overlap, missing_media, token_unfilled, ends_before_starts]}
+                        message: {type: string}
+                        from: {$ref: './moments.schema.json#/$defs/Timestamp'}
+                        to: {$ref: './moments.schema.json#/$defs/Timestamp'}
+                        moment_id: {$ref: './moments.schema.json#/$defs/Id'}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /settings:
+    get:
+      tags: [Hospital · Settings & media]
+      operationId: getMomentSettings
+      summary: Get moment settings
+      responses:
+        '200':
+          description: Settings.
+          content:
+            application/json:
+              schema: {$ref: './moments.schema.json#/$defs/MomentSettings'}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags: [Hospital · Settings & media]
+      operationId: updateMomentSettings
+      summary: Update moment settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: './moments.schema.json#/$defs/MomentSettings'}
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: {$ref: './moments.schema.json#/$defs/MomentSettings'}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /media:
+    post:
+      tags: [Hospital · Settings & media]
+      operationId: uploadMedia
+      summary: Upload media
+      description: Uploads an image or video. The server checks type, size and ratio and returns its public https URL.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, contentMediaType: application/octet-stream}
+                ratio: {type: string, enum: ['16:9', '3:1', '1:1']}
+      responses:
+        '201':
+          description: Stored.
+          content:
+            application/json:
+              schema: {$ref: './moments.schema.json#/$defs/MediaAsset'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+
+  /alerts:
+    post:
+      tags: [Hospital · Alerts]
+      operationId: sendAlert
+      summary: Send alert
+      description: Hospital broadcast. Sent to the audience's devices at once as an `alert` message on each device channel (see asyncapi.yaml).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [alert, audiences]
+              properties:
+                alert: {$ref: './moments.schema.json#/$defs/AlertData'}
+                audiences: {type: array, minItems: 1, items: {$ref: './moments.schema.json#/$defs/MomentAudience'}}
+                send_at: {$ref: './moments.schema.json#/$defs/Timestamp'}
+      responses:
+        '202':
+          description: Queued.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  alert_id: {$ref: './moments.schema.json#/$defs/Id'}
+                  devices_targeted: {type: integer}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ── Device ──────────────────────────────────────────────
+
+  /devices/{serial}/plan:
+    parameters: [$ref: '#/components/parameters/Serial']
+    get:
+      tags: [Device]
+      operationId: getDevicePlan
+      summary: Get device plan
+      security: [device: []]
+      description: |
+        The device's day plan. Called at start-up, after `plan.updated`, at local midnight for
+        the next day, and on reconnect. Send If-None-Match with the last ETag; 304 means nothing changed.
+        The plan for a bed contains that bed's patient name only; it is never cached by shared proxies.
+      parameters:
+        - name: date
+          in: query
+          description: Default today (hospital time zone). The device also fetches tomorrow after 23:00.
+          schema: {$ref: './moments.schema.json#/$defs/LocalDate'}
+        - name: If-None-Match
+          in: header
+          schema: {type: string}
+      responses:
+        '200':
+          description: The plan.
+          headers:
+            ETag: {schema: {type: string}}
+            Cache-Control: {schema: {type: string, const: 'private, no-store'}}
+          content:
+            application/json:
+              schema: {$ref: './moments.schema.json#/$defs/DayPlan'}
+              examples:
+                careinn15:
+                  $ref: '#/components/examples/DayPlanCareInn15'
+        '304': {description: Not modified.}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /devices/{serial}/plan-ack:
+    parameters: [$ref: '#/components/parameters/Serial']
+    post:
+      tags: [Device]
+      operationId: ackDevicePlan
+      summary: Ack device plan
+      security: [device: []]
+      description: The device confirms it applied a plan version. Delivery status counts only confirmed devices.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plan_version, date]
+              properties:
+                plan_version: {type: integer}
+                date: {$ref: './moments.schema.json#/$defs/LocalDate'}
+      responses:
+        '204': {description: Recorded.}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /devices/{serial}/log:
+    parameters: [$ref: '#/components/parameters/Serial']
+    post:
+      tags: [Device]
+      operationId: postDeviceLog
+      summary: Post device log
+      security: [device: []]
+      description: Batched every 5 minutes or 50 entries, whichever comes first. Kept offline and sent later if needed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [entries]
+              properties:
+                entries: {type: array, maxItems: 500, items: {$ref: './moments.schema.json#/$defs/PlanLogEntry'}}
+      responses:
+        '202': {description: Accepted.}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ── HIS ─────────────────────────────────────────────────
+
+  /his/events:
+    post:
+      tags: [HIS]
+      operationId: receiveHisEvent
+      summary: Receive his event
+      security: [his: []]
+      description: |
+        The HL7 middleware pushes each ADT event here as soon as it is received.
+        Idempotent by message_id: a repeat returns 200 with duplicate = true and changes nothing.
+        Events can arrive late or out of order; the server orders them by occurred_at per visit.
+        The server updates the bed's visit, rebuilds the plans of devices at the affected
+        location(s) and sends them `plan.updated` with urgent = true.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: './moments.schema.json#/$defs/HisEvent'}
+            examples:
+              admit:
+                $ref: '#/components/examples/HisAdmit'
+      responses:
+        '202':
+          description: Accepted.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HisAccepted'}
+        '200':
+          description: Already received.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HisAccepted'}
+        '422':
+          description: Unknown location code or invalid event. The middleware should log and not retry.
+          content:
+            application/json:
+              schema: {$ref: './moments.schema.json#/$defs/Error'}
+
+  /his/events/batch:
+    post:
+      tags: [HIS]
+      operationId: receiveHisEventBatch
+      summary: Receive his event batch
+      security: [his: []]
+      description: For catch-up after an outage. Same rules as /his/events, up to 500 events.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: array, maxItems: 500, items: {$ref: './moments.schema.json#/$defs/HisEvent'}}
+      responses:
+        '202':
+          description: Per-event result, in the same order.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/HisAccepted'}}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+components:
+
+  securitySchemes:
+    central:
+      type: http
+      scheme: bearer
+      description: CareInn Super Admin session token.
+    hospital:
+      type: http
+      scheme: bearer
+      description: Hospital dashboard user token. Carries organization_id and permissions (moments.view, moments.edit, moments.publish, devices.bulk).
+    device:
+      type: http
+      scheme: bearer
+      description: Per-device token issued at registration; bound to one serial. Never shipped inside the app build.
+    his:
+      type: apiKey
+      in: header
+      name: X-CareInn-Service-Key
+      description: Service key for the HL7 middleware, one per hospital integration. Sent in a header, never in the URL.
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: {$ref: './moments.schema.json#/$defs/Id'}
+    Serial:
+      name: serial
+      in: path
+      required: true
+      schema: {$ref: './moments.schema.json#/$defs/Serial'}
+    Status:
+      name: status
+      in: query
+      schema: {type: string, enum: [draft, published, retired]}
+    Page:
+      name: page
+      in: query
+      schema: {type: integer, minimum: 1, default: 1}
+    PageSize:
+      name: page_size
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: The moment's revision as last read.
+      schema: {type: string}
+
+  schemas:
+    MomentWrite:
+      $ref: './moments.schema.json#/$defs/MomentWrite'
+    HisAccepted:
+      type: object
+      required: [message_id, duplicate]
+      properties:
+        message_id: {type: string}
+        duplicate: {type: boolean}
+        devices_notified: {type: integer}
+
+  responses:
+    CardLayout:
+      description: The card layout.
+      content:
+        application/json:
+          schema: {$ref: './moments.schema.json#/$defs/CardLayout'}
+    CardType:
+      description: The card type.
+      content:
+        application/json:
+          schema: {$ref: './moments.schema.json#/$defs/CardType'}
+    Moment:
+      description: The moment with placements and audiences.
+      headers:
+        ETag:
+          description: The moment's revision.
+          schema: {type: string}
+      content:
+        application/json:
+          schema: {$ref: './moments.schema.json#/$defs/Moment'}
+    NotFound:
+      description: Not found (or not in the caller's hospital).
+      content:
+        application/json:
+          schema: {$ref: './moments.schema.json#/$defs/Error'}
+    Conflict:
+      description: Someone else changed it first. Reload and apply the change again.
+      content:
+        application/json:
+          schema: {$ref: './moments.schema.json#/$defs/Error'}
+    ValidationFailed:
+      description: The request breaks a rule; `fields` says which.
+      content:
+        application/json:
+          schema: {$ref: './moments.schema.json#/$defs/Error'}
+    Unauthorized:
+      description: Missing, expired or wrong token for this caller.
+      content:
+        application/json:
+          schema:
+            $ref: ./moments.schema.json#/$defs/Error
+
+  examples:
+    AnnouncementMoment:
+      summary: Visiting hours change, on CareInn15 (both formats) and TV, Ward 3A only.
+      value:
+        card_type_id: 12
+        name: Visiting hours — Ramadan
+        status: active
+        priority: normal
+        content:
+          title: {en: Visiting hours change in Ramadan, ar: تغيير مواعيد الزيارة في رمضان}
+          subtitle: {en: '8 pm – 1 am every day', ar: 'من ٨ مساءً إلى ١ صباحًا يوميًا'}
+          cta: {type: none}
+        schedule:
+          start_date: '2027-02-17'
+          end_date: '2027-03-18'
+          time_windows: [{start: '09:00', end: '21:00'}]
+        placements:
+          - {screen_type: careinn15, format: card_16x9, enabled: true, image_asset_id: 501}
+          - {screen_type: careinn15, format: banner_3x1, enabled: true, image_asset_id: 502}
+          - {screen_type: tv, format: card_16x9, enabled: true, image_asset_id: 501}
+        audiences:
+          - {target_type: device_group, target_id: 7, mode: include}
+    HisAdmit:
+      summary: A01 admit to Ward 3A, room 301, bed B.
+      value:
+        message_id: MSG-20270101-000123
+        organization_id: 4
+        event_code: A01
+        occurred_at: '2027-01-01T07:12:00Z'
+        visit:
+          visit_number: V-889201
+          patient_class: I
+          admitted_at: '2027-01-01T07:10:00Z'
+          attending_doctor: {role: attending, name: Dr. Khalid Al-Harbi, staff_code: D1042}
+          care_team:
+            - {role: NUR, name: Nurse Mariam, staff_code: N2210}
+        patient:
+          mrn: '00123456'
+          first_name: Sara
+          last_name: Ahmed
+          sex: F
+          preferred_language: ar
+        location:
+          his_location_code: 3A^301^B
+    DayPlanCareInn15:
+      summary: Part of a CareInn15 plan with a welcome card and a prayer card.
+      value:
+        serial: R58N12ABCDE
+        organization_id: 4
+        screen_type: careinn15
+        date: '2027-01-01'
+        timezone: Asia/Riyadh
+        plan_version: 42
+        generated_at: '2027-01-01T07:12:03Z'
+        rotation: {critical: 60, high: 120, normal: 60, low: 45}
+        quiet_hours: {start: '22:00', end: '06:00'}
+        items:
+          - item_id: 31-card_16x9-2027-01-01T09:12:00Z
+            moment_id: 31
+            format: card_16x9
+            priority: high
+            start_at: '2027-01-01T09:12:00Z'
+            end_at: '2027-01-03T09:12:00Z'
+            layout_key: people
+            content:
+              title: {en: 'Welcome, Sara', ar: 'أهلاً بكِ، سارة'}
+              subtitle: {en: Your care team today, ar: فريق رعايتك اليوم}
+              people:
+                - {name: {en: Nurse Mariam, ar: الممرضة مريم}, role: {en: Your nurse, ar: ممرضتك}}
+          - item_id: 5-card_16x9-2027-01-01T09:06:00Z
+            moment_id: 5
+            format: card_16x9
+            priority: normal
+            start_at: '2027-01-01T09:06:00Z'
+            end_at: '2027-01-01T09:26:00Z'
+            layout_key: photo
+            content:
+              title: {en: Dhuhr at 12:06, ar: صلاة الظهر ١٢:٠٦}
+            media: {image_url: 'https://cdn.careinn.com/m/4/dhuhr-16x9.webp', width: 1920, height: 1080}

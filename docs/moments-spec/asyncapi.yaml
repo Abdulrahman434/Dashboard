@@ -1,0 +1,163 @@
+asyncapi: 3.1.0
+info:
+  title: CareInn screen channels
+  version: 1.0.0
+  description: |
+    Messages pushed to screens and dashboards. One private channel per device carries
+    every kind of message (moments, alerts, nurse messages, commands), so a device keeps
+    one connection. Payloads come from `moments.schema.json`.
+
+    Messages only say *that* something changed; content is fetched over HTTPS
+    (GET /devices/{serial}/plan). A missed message is never lost data: the device also
+    refetches on start-up, reconnect and local midnight.
+
+servers:
+  realtime:
+    host: realtime.careinn.com
+    protocol: wss
+    description: Any pub/sub with per-channel authorisation (Supabase Realtime private channels in the pilot backend).
+
+channels:
+  device:
+    address: 'devices/{serial}'
+    description: Private to one device. Only the device (with its device token) can subscribe; only the server can publish.
+    parameters:
+      serial:
+        description: Device serial.
+    messages:
+      planUpdated: { $ref: '#/components/messages/PlanUpdated' }
+      alert: { $ref: '#/components/messages/Alert' }
+      nurseMessage: { $ref: '#/components/messages/NurseMessage' }
+      command: { $ref: '#/components/messages/Command' }
+
+  deviceReplies:
+    address: 'devices/{serial}/replies'
+    description: Device → server replies to commands.
+    parameters:
+      serial:
+        description: Device serial.
+    messages:
+      commandResult: { $ref: '#/components/messages/CommandResult' }
+
+  organizationMoments:
+    address: 'organizations/{organization_id}/moments'
+    description: Tells open dashboards of one hospital that moments or delivery counts changed, so lists refresh without polling.
+    parameters:
+      organization_id:
+        description: Hospital id.
+    messages:
+      momentsChanged: { $ref: '#/components/messages/MomentsChanged' }
+
+operations:
+  sendPlanUpdated:
+    action: send
+    channel: { $ref: '#/channels/device' }
+    messages: [{ $ref: '#/channels/device/messages/planUpdated' }]
+    description: After any change that alters this device's plan. urgent = true for HIS-driven and critical changes.
+  sendAlert:
+    action: send
+    channel: { $ref: '#/channels/device' }
+    messages: [{ $ref: '#/channels/device/messages/alert' }]
+  sendNurseMessage:
+    action: send
+    channel: { $ref: '#/channels/device' }
+    messages: [{ $ref: '#/channels/device/messages/nurseMessage' }]
+  sendCommand:
+    action: send
+    channel: { $ref: '#/channels/device' }
+    messages: [{ $ref: '#/channels/device/messages/command' }]
+  receiveCommandResult:
+    action: receive
+    channel: { $ref: '#/channels/deviceReplies' }
+    messages: [{ $ref: '#/channels/deviceReplies/messages/commandResult' }]
+  sendMomentsChanged:
+    action: send
+    channel: { $ref: '#/channels/organizationMoments' }
+    messages: [{ $ref: '#/channels/organizationMoments/messages/momentsChanged' }]
+
+components:
+  messages:
+    PlanUpdated:
+      name: plan.updated
+      title: Day plan changed
+      summary: Fetch GET /devices/{serial}/plan for the given date.
+      payload:
+        allOf:
+          - $ref: './moments.schema.json#/$defs/DeviceMessage'
+          - properties:
+              type: { const: plan.updated }
+              data: { $ref: './moments.schema.json#/$defs/PlanUpdatedData' }
+      examples:
+        - name: admit
+          payload:
+            id: 0b6e1f0a-6a7c-4b1e-9d7e-2f5c1a9e7b10
+            type: plan.updated
+            sent_at: '2027-01-01T07:12:03Z'
+            serial: R58N12ABCDE
+            data: { date: '2027-01-01', plan_version: 42, urgent: true }
+
+    Alert:
+      name: alert
+      title: Hospital broadcast
+      payload:
+        allOf:
+          - $ref: './moments.schema.json#/$defs/DeviceMessage'
+          - properties:
+              type: { const: alert }
+              data: { $ref: './moments.schema.json#/$defs/AlertData' }
+
+    NurseMessage:
+      name: message
+      title: Message from the care team to this bed
+      payload:
+        allOf:
+          - $ref: './moments.schema.json#/$defs/DeviceMessage'
+          - properties:
+              type: { const: message }
+              data:
+                type: object
+                required: [message_id, text, from_role]
+                properties:
+                  message_id: { $ref: './moments.schema.json#/$defs/Id' }
+                  text: { $ref: './moments.schema.json#/$defs/LocalizedText' }
+                  from_role: { type: string, enum: [nurse, doctor, reception, housekeeping] }
+                  needs_reply: { type: boolean, default: false }
+
+    Command:
+      name: command
+      title: Remote command (staff-initiated)
+      payload:
+        allOf:
+          - $ref: './moments.schema.json#/$defs/DeviceMessage'
+          - properties:
+              type: { const: command }
+              data:
+                type: object
+                required: [command_id, name]
+                properties:
+                  command_id: { type: string }
+                  name: { type: string, enum: [refresh_plan, screenshot, set_volume, set_brightness, reload_app, reboot] }
+                  params: { type: object }
+
+    CommandResult:
+      name: command.result
+      payload:
+        type: object
+        required: [command_id, serial, ok]
+        properties:
+          command_id: { type: string }
+          serial: { $ref: './moments.schema.json#/$defs/Serial' }
+          ok: { type: boolean }
+          error: { type: string }
+          data: { type: object }
+
+    MomentsChanged:
+      name: moments.changed
+      payload:
+        type: object
+        required: [organization_id, moment_ids, at]
+        properties:
+          organization_id: { $ref: './moments.schema.json#/$defs/OrganizationId' }
+          moment_ids: { type: array, items: { $ref: './moments.schema.json#/$defs/Id' } }
+          reason: { type: string, enum: [edited, delivery_changed, his_event] }
+          at: { $ref: './moments.schema.json#/$defs/Timestamp' }
