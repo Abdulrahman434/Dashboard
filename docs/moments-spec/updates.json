@@ -1,0 +1,23 @@
+{
+  "$comment": "Change log of the Moments guideline. Newest first. tag: new | changed | open | issue. section: the GUIDE.md section number it touches.",
+  "guide": "moments",
+  "title": "CareInn Moments — Developer Guideline",
+  "releases": [
+    {
+      "version": "1.0.0",
+      "date": "2026-12-20",
+      "summary": "First release of the target design: data model, API, messages, tables and dashboard screens.",
+      "items": [
+        { "tag": "new", "section": "3", "text": "Card formats per screen: CareInn15 shows 3:1 (home banner) and 16:9 (screen-saver card); TV shows 16:9 only." },
+        { "tag": "new", "section": "4", "text": "One moment record with placements per screen and audiences (all, group, device, bed) instead of copies." },
+        { "tag": "new", "section": "6", "text": "The server builds each device's day plan with one resolver; screens only rotate by a fixed rule." },
+        { "tag": "new", "section": "6", "text": "Patient name allowed on that patient's own screen only, behind the hospital's consent switch." },
+        { "tag": "new", "section": "7", "text": "HIS events are pushed by the HL7 middleware to POST /his/events; visits drive HIS moments per bed." },
+        { "tag": "new", "section": "8", "text": "Dashboard: Moments section with CareInn15 and TV tabs, live 3:1 + 16:9 previews, fast full-day preview." },
+        { "tag": "new", "section": "8", "text": "Device Manager bulk action: Add moments / New moment for the selected devices." },
+        { "tag": "open", "section": "14", "text": "TV moment placement (corner card or full-screen slot) still to decide." },
+        { "tag": "open", "section": "14", "text": "Bed vs device as the default target in Device Manager." }
+      ]
+    }
+  ]
+}

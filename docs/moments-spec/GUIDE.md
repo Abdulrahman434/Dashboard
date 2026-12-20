@@ -19,9 +19,13 @@ dashboard, the Central Administration portal, the backend and the screen apps.
 | `asyncapi.yaml` | Machines | AsyncAPI 3.1: messages pushed to screens and dashboards |
 | `tables.sql` | Machines | PostgreSQL tables, constraints and access rules |
 | `api.html` | People | The API rendered as a browsable page (generated from `openapi.yaml`) |
+| `guide.html` | People | This guide as one page with drawn screens and diagrams (generated; shown in admin → Documentation) |
+| `updates.json` | Both | What changed in each version of this guide, newest first |
 
 When this guide and a machine file disagree, the machine file wins and the guide is fixed.
 Change a shape in `moments.schema.json` first, then regenerate types (section 13).
+Every change to this guide adds an entry at the top of `updates.json` and rebuilds the page
+with `node scripts/build-moments-guide.mjs`.
 
 ---
 
@@ -46,7 +50,7 @@ Change a shape in `moments.schema.json` first, then regenerate types (section 13
 ## 2. Who does what
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph Central["CareInn central (Super Admin)"]
     L[Card layouts] --> T[Card types]
     T --> E[Enable per hospital]
@@ -91,6 +95,8 @@ flowchart LR
 | `tv` | `card_16x9` | TV moment card / full-screen slot |
 
 Both screens are 1920 × 1080. The ratio is the **card's** shape, not the screen's.
+
+<!-- specimen:formats -->
 
 ### 3.1 Media
 
@@ -361,6 +367,7 @@ Bulk actions: Activate, Pause, Archive, Set priority.
 
 ### 8.3 Moment editor (centred pop-up)
 
+<!-- specimen:editor -->
 ```
 ┌──────────────────────────── New moment · Announcement ─────────────────────────────┐
 │  Content     Schedule     Audience     Screens & images                            │
@@ -393,6 +400,7 @@ Bulk actions: Activate, Pause, Archive, Set priority.
 
 Opened from the list (row action), the editor, or a device. A full-width centred pop-up.
 
+<!-- specimen:preview -->
 ```
 ┌──────────────────────────────── Preview a day ────────────────────────────────────┐
 │ For: (•) Device [R58N12…  ▾]  ( ) Group [Ward 3A ▾]  ( ) All CareInn15            │
@@ -425,6 +433,7 @@ Opened from the list (row action), the editor, or a device. A full-width centred
 
 ### 8.5 Device Manager: moments per device
 
+<!-- specimen:bulk -->
 ```
 ☑ 12 selected   [Add moments ▾]  [Remove moments]  [Move to group]  …
 ```
@@ -522,6 +531,7 @@ Opened from the list (row action), the editor, or a device. A full-width centred
 - **Shared package:** `@careinn/moments-core` = generated types + `rotation()` (6.5) +
   `formatSpec` (3.1, 3.2). Used by the dashboard preview and both screen apps.
 - **API docs:** `npx @redocly/cli build-docs openapi.yaml -o api.html`.
+- **Guide page:** `node scripts/build-moments-guide.mjs` turns `GUIDE.md` + `updates.json` into `guide.html`.
 - **Lint:** `npx @redocly/cli lint openapi.yaml` and `npx @asyncapi/cli validate asyncapi.yaml`.
 - **Contract tests:** generate from `openapi.yaml` (e.g. Schemathesis) and run them in CI.
 - **Versioning:** URL `/api/moments/v1`. Adding optional fields is allowed in v1; renaming,

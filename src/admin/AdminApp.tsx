@@ -7,7 +7,7 @@ import { useState, type ReactNode } from 'react';
 import {
   Gauge, Building2, MonitorSmartphone, Package, LayoutGrid, Tv, Palette, Plug,
   Rocket, Server, SlidersHorizontal, ScrollText, BookOpen, ChevronLeft, ChevronRight, LogOut, UserCog,
-  ArrowLeftRight, Home, ShoppingBag, Globe2, Sparkles,
+  ArrowLeftRight, Home, ShoppingBag, Globe2, Sparkles, FileCode2,
 } from 'lucide-react';
 import { navigate, useAdminPath } from './router';
 import { cx } from './ui';
@@ -31,6 +31,7 @@ import ControlPanelPage from './pages/ControlPanelPage';
 import LogsPage from './pages/LogsPage';
 import VisitorsPage from './pages/VisitorsPage';
 import DocsPage from './pages/DocsPage';
+import MomentsGuidePage from './pages/MomentsGuidePage';
 import OrgWorkspace from './org/OrgWorkspace';
 import logo from 'figma:asset/1527704e7ade377192f897bbb5d87c3293623da3.png';
 
@@ -64,6 +65,7 @@ const NAV: NavGroup[] = [
   ] },
   { en: 'Documentation', items: [
     { id: 'docs', en: 'CareInn Documentation', icon: BookOpen, render: () => <DocsPage /> },
+    { id: 'moments-guide', en: 'Moments Developer Guide', icon: FileCode2, render: () => <MomentsGuidePage /> },
   ] },
   // Reachable from the Home tiles only.
   { en: 'Hidden', hidden: true, items: [

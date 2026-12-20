@@ -42,6 +42,14 @@ Read and follow the project skills before touching UI:
 - Image links are published as public URLs only; links that only work on a local machine
   are dropped.
 
+## Moments developer guide
+
+- `docs/moments-spec/` holds the target design for Moments (not the demo): `GUIDE.md`, the
+  machine files and `updates.json` (what changed in each version, newest first).
+- After editing `GUIDE.md` or `updates.json`, run `node scripts/build-moments-guide.mjs` and
+  commit the rebuilt `guide.html` with them. Admin → Documentation → Moments Developer Guide
+  shows it.
+
 ## Git
 
 - Work on your own branch; push it and `HEAD:main` only when asked.
