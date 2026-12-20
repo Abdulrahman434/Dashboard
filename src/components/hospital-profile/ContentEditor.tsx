@@ -28,7 +28,7 @@ const Seg = <T extends string>({ value, options, onChange, label }: { value: T; 
 );
 
 /**
- * Edit a category's content: type (Text only or an attachment), English and
+ * Edit a category's content: its content type and file or link (required), English and
  * Arabic text with the restricted editor, and a live patient preview.
  */
 export default function ContentEditor({
@@ -65,9 +65,10 @@ export default function ContentEditor({
     onClose();
   };
   const save = () => {
+    if (enEmpty) return toast.error('Add the English description.');
+    if (!attachment) return toast.error('Choose a content type: image, video, stream link, external link or PDF upload.');
     const problem = attachmentProblem(attachment);
     if (problem) return toast.error(problem);
-    if (!attachment && enEmpty && arEmpty) return toast.error('Add text in English or Arabic, or choose an attachment.');
     if (!attempt(() => profileService.saveContent(category.id, { bodyEn, bodyAr, attachment }), 'Content saved')) return;
     onDirtyChange?.(false);
     onClose();
@@ -110,7 +111,7 @@ export default function ContentEditor({
           <div className="bg-white rounded-xl border border-gray-200 p-4">
             <div className="flex items-center justify-between border-b border-[#e7e9f0] mb-3" role="tablist" aria-label="Language">
               <div className="flex gap-1">
-                {langTab('en', 'English', enEmpty)}
+                {langTab('en', 'English *', enEmpty)}
                 {langTab('ar', 'العربية', arEmpty)}
               </div>
             </div>

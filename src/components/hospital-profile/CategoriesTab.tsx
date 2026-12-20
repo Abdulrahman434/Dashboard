@@ -26,7 +26,8 @@ export function contentKind(c: ProfileContent | null): { label: string; icon: JS
     return { label: ATTACHMENT_LABEL[c.attachment.kind], icon: <Icon size={15} />, empty: false };
   }
   const empty = !c || (isDocEmpty(c.bodyEn) && isDocEmpty(c.bodyAr));
-  return { label: empty ? 'No content yet' : 'Text only', icon: <Type size={15} />, empty };
+  // content saved before a content type was required
+  return { label: empty ? 'No content yet' : 'Needs content type', icon: <Type size={15} />, empty: true };
 }
 
 export const visibilityLabel = (c: ProfileCategory) => (c.visibleTerminals.length ? `${c.visibleTerminals.length} terminal${c.visibleTerminals.length === 1 ? '' : 's'}` : 'All terminals');

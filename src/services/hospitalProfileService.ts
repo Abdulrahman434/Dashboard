@@ -2,9 +2,10 @@
  * hospitalProfileService
  * --------------------------------------------------------------------------
  * Hospital Profile (patient "About Us"): categories in patient order, each with
- * one content record — English / Arabic rich text plus an optional attachment
- * (image, video, video stream, external link or PDF — the bedside About Us types).
- * No attachment = "Text only". Every saved change goes to the hospital's screens
+ * one content record — English (required) / Arabic rich text plus one attachment
+ * of a chosen content type: image, video, stream link, external link or PDF upload,
+ * as in the production dashboard. Content saved before types were required may
+ * still have none: it shows as "Needs content type" until edited. Every saved change goes to the hospital's screens
  * (bedside and TV) with its moments: see profileScreens.ts.
  *
  * Rich text is stored as a restricted TipTap JSON document. Formatting is kept
@@ -199,7 +200,7 @@ export interface ProfileContent {
   categoryId: string;
   bodyEn: RichDoc;
   bodyAr: RichDoc;
-  /** null = Text only */
+  /** Required when saving; null only on content saved before it was. */
   attachment: Attachment | null;
   updatedAt: number;
 }
@@ -207,9 +208,9 @@ export interface ProfileContent {
 export const ATTACHMENT_LABEL: Record<AttachmentKind, string> = {
   image: 'Image',
   video: 'Video',
-  stream: 'Video stream',
+  stream: 'Stream link',
   link: 'External link',
-  pdf: 'PDF',
+  pdf: 'PDF upload',
 };
 
 // ---- storage ---------------------------------------------------------------------------

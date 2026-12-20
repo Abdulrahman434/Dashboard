@@ -24,7 +24,7 @@ function AttachmentSummary({ a, lang }: { a: Attachment; lang: 'en' | 'ar' }) {
     <div className="mt-3 flex items-center gap-2.5 rounded-lg border border-[#e7e9f0] bg-[#f8fafc] px-3 py-2 text-[13px]">
       <Icon size={16} className="text-[#16274D] shrink-0" />
       <span className="min-w-0">
-        <span className="block font-medium text-[#16274D]">{a.kind === 'pdf' ? 'PDF document' : a.kind === 'stream' ? 'Video stream' : a.kind === 'video' ? 'Video' : 'External link'}</span>
+        <span className="block font-medium text-[#16274D]">{a.kind === 'pdf' ? 'PDF document' : a.kind === 'stream' ? 'Stream link' : a.kind === 'video' ? 'Video' : 'External link'}</span>
         <span className="block text-[#1d7da3] truncate" dir="ltr">{a.kind === 'pdf' ? ref.name || 'document.pdf' : a.kind === 'video' ? ref.name || ref.url : ref.url}</span>
       </span>
       {lang === 'ar' && !a.ar && <span className="ml-auto text-[11.5px] text-[#9099ab] whitespace-nowrap">Same as English</span>}

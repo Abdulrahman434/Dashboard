@@ -1,18 +1,17 @@
 import { useRef, useState } from 'react';
-import { Type, Image as ImageIcon, Film, Video, Link2, FileText, Upload, X, Check, Loader2 } from 'lucide-react';
+import { Image as ImageIcon, Film, Video, Link2, FileText, Upload, X, Check, Loader2 } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import type { Attachment, AttachmentKind, AttachmentRef } from '../../services/hospitalProfileService';
 import { cx } from '../caresuite/careSuiteAtoms';
 import InfoTip from '../caresuite/InfoTip';
 
-type Choice = 'text' | AttachmentKind;
-const CHOICES: { id: Choice; label: string; icon: typeof Type; hint: string }[] = [
-  { id: 'text', label: 'Text only', icon: Type, hint: 'Formatted text, no attachment' },
+type Choice = AttachmentKind;
+const CHOICES: { id: Choice; label: string; icon: typeof ImageIcon; hint: string }[] = [
   { id: 'image', label: 'Image', icon: ImageIcon, hint: 'Text plus an image' },
   { id: 'video', label: 'Video', icon: Film, hint: 'Text plus a video: upload an MP4 or paste a video or YouTube link' },
-  { id: 'stream', label: 'Video stream', icon: Video, hint: 'Text plus a video stream link' },
+  { id: 'stream', label: 'Stream link', icon: Video, hint: 'Text plus a video stream link' },
   { id: 'link', label: 'External link', icon: Link2, hint: 'Text plus a web link' },
-  { id: 'pdf', label: 'PDF', icon: FileText, hint: 'Text plus a PDF document' },
+  { id: 'pdf', label: 'PDF upload', icon: FileText, hint: 'Text plus a PDF document' },
 ];
 
 // localStorage in this demo holds a few MB in total; a backend removes this limit
@@ -65,6 +64,7 @@ function FileSlot({ kind, value, onChange, label }: { kind: 'image' | 'pdf'; val
           <Upload size={17} /> Upload {kind === 'pdf' ? 'a PDF' : 'an image'} <span className="text-[#9099ab]">· {label}</span>
         </button>
       )}
+      {kind === 'image' && <div className="text-[12px] text-[#9099ab] mt-1">Recommended: 1000×1000 px · PNG or JPG</div>}
     </div>
   );
 }
@@ -118,13 +118,13 @@ function UrlSlot({ kind, value, onChange, label, id }: { kind: 'stream' | 'link'
   );
 }
 
-/** Content type (Text only or an attachment kind) plus the attachment itself, with an optional Arabic version. */
+/** Content type (required, as in production) plus its file or link, with an optional Arabic version. */
 export default function AttachmentField({ value, onChange }: { value: Attachment | null; onChange: (a: Attachment | null) => void }) {
-  const choice: Choice = value?.kind ?? 'text';
+  const choice: Choice | null = value?.kind ?? null;
   const setChoice = (c: Choice) => {
     if (c === choice) return;
     // switching type starts that type fresh (files and links of another type don't carry over)
-    onChange(c === 'text' ? null : { kind: c, en: { url: '' } });
+    onChange({ kind: c, en: { url: '' } });
   };
   const kind = value?.kind;
   const hasAr = !!value?.ar;
@@ -133,7 +133,7 @@ export default function AttachmentField({ value, onChange }: { value: Attachment
     <div className="space-y-3">
       <div>
         <span className="inline-flex items-center gap-1.5 text-[13px] text-[#5d6678] mb-1.5">
-          Content type <InfoTip text="Every category has English and Arabic text. Add one attachment if needed; Text only has none. Changing the type clears the previous attachment." />
+          Content type <span className="text-[#EF4444]">*</span> <InfoTip text="Choose one: image, video, stream link, external link or PDF upload. The other fields are cleared when you change type." />
         </span>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(104px,1fr))] gap-2" role="radiogroup" aria-label="Content type">
           {CHOICES.map(({ id, label, icon: Icon, hint }) => {
