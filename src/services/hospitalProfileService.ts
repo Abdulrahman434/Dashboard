@@ -3,7 +3,9 @@
  * --------------------------------------------------------------------------
  * Hospital Profile (patient "About Us"): categories in patient order, each with
  * one content record — English / Arabic rich text plus an optional attachment
- * (image, video stream, external link or PDF). No attachment = "Text only".
+ * (image, video, video stream, external link or PDF — the bedside About Us types).
+ * No attachment = "Text only". Every saved change goes to the hospital's screens
+ * (bedside and TV) with its moments: see profileScreens.ts.
  *
  * Rich text is stored as a restricted TipTap JSON document. Formatting is kept
  * as named presets (size, tone, alignment, spacing) — never raw CSS values —
@@ -171,7 +173,7 @@ export const isDocEmpty = (d: RichDoc | null | undefined) => docToPlainText(d).t
 
 // ---- model ----------------------------------------------------------------------------
 
-export type AttachmentKind = 'image' | 'stream' | 'link' | 'pdf';
+export type AttachmentKind = 'image' | 'video' | 'stream' | 'link' | 'pdf';
 export interface AttachmentRef {
   url: string; // https URL, or a data URL for uploaded images / PDFs
   name?: string;
@@ -204,6 +206,7 @@ export interface ProfileContent {
 
 export const ATTACHMENT_LABEL: Record<AttachmentKind, string> = {
   image: 'Image',
+  video: 'Video',
   stream: 'Video stream',
   link: 'External link',
   pdf: 'PDF',

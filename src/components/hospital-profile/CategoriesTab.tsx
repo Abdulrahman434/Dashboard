@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { Info, FileText, Image as ImageIcon, Video, Link2, Type, Pencil, Trash2, Power, PowerOff, Monitor, FilePen, Layers } from 'lucide-react';
+import { Info, FileText, Image as ImageIcon, Film, Video, Link2, Type, Pencil, Trash2, Power, PowerOff, Monitor, FilePen, Layers } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import { ATTACHMENT_LABEL, isDocEmpty, profileService, type ProfileCategory, type ProfileContent } from '../../services/hospitalProfileService';
 import { Note } from '../caresuite/careSuiteAtoms';
@@ -22,7 +22,7 @@ type SortKey = 'order' | 'nameEn' | 'nameAr' | 'content' | 'visibility' | 'updat
 /** What a category shows patients, as a label + icon. */
 export function contentKind(c: ProfileContent | null): { label: string; icon: JSX.Element; empty: boolean } {
   if (c?.attachment) {
-    const Icon = { image: ImageIcon, stream: Video, link: Link2, pdf: FileText }[c.attachment.kind];
+    const Icon = { image: ImageIcon, video: Film, stream: Video, link: Link2, pdf: FileText }[c.attachment.kind];
     return { label: ATTACHMENT_LABEL[c.attachment.kind], icon: <Icon size={15} />, empty: false };
   }
   const empty = !c || (isDocEmpty(c.bodyEn) && isDocEmpty(c.bodyAr));

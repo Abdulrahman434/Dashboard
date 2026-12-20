@@ -4,6 +4,7 @@
  */
 export type Lang = 'en' | 'ar' | 'ur';
 import type { ScreenIdentity } from '../services/identitySettings';
+import type { ScreenProfile } from '../services/profileScreens';
 export type Tri = { en: string; ar: string; ur: string };
 export type Platform = 'bedside' | 'tv' | 'signage';
 export type Category = 'automatic' | 'scheduled';
@@ -235,6 +236,8 @@ export interface MomentSettings {
   wallpaper?: WallpaperSettings;
   /** The hospital's own name, logos, background and fonts (Identity settings). */
   identity?: ScreenIdentity;
+  /** Hospital Profile (About Us on bedside and TV): categories with text and one attachment each. */
+  profile?: ScreenProfile;
   /** Each tablet's device group, by serial, from CareInn15. */
   device_groups?: Record<string, { id: string; name: string }>;
   /** ROL-3 codes that mean "nurse" in this hospital's messages (O-Sense CareConnect uses RN, NUR, NURSE). */

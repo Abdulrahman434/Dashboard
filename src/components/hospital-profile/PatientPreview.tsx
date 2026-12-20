@@ -20,7 +20,13 @@ function AttachmentBlock({ a, lang }: { a: Attachment; lang: 'en' | 'ar' }) {
         <img src={ref.url} alt="" className="max-w-full object-contain" style={{ maxHeight: '22em' }} />
       </div>
     );
-  if (a.kind === 'stream')
+  if (a.kind === 'video' && /\.(mp4|webm|mov)(\?|$)/i.test(ref.url))
+    return (
+      <div className={cx(box, 'bg-black aspect-video')} style={{ maxHeight: '22em' }}>
+        <video src={ref.url} controls playsInline className="w-full h-full object-contain" />
+      </div>
+    );
+  if (a.kind === 'stream' || a.kind === 'video')
     return (
       <div className={cx(box, 'bg-[#0f1830] aspect-video flex flex-col items-center justify-center gap-[0.5em] text-white/80')} style={{ maxHeight: '22em' }}>
         <span className="w-[3.2em] h-[3.2em] rounded-full bg-white/15 flex items-center justify-center">

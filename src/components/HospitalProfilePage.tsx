@@ -4,6 +4,7 @@ import PillTabs from './PillTabs';
 import { Btn } from './caresuite/careSuiteAtoms';
 import CategoriesTab from './hospital-profile/CategoriesTab';
 import ContentTab from './hospital-profile/ContentTab';
+import { useProfileToScreens } from '../services/profileScreens';
 
 type Tab = 'categories' | 'content';
 
@@ -12,6 +13,8 @@ type Tab = 'categories' | 'content';
  * visibility) and each category's English / Arabic content.
  */
 export default function HospitalProfilePage() {
+  // every saved change goes to the hospital's screens (bedside and TV About Us)
+  useProfileToScreens();
   const [tab, setTab] = useState<Tab>('categories');
   // category opened from the Categories tab ("Edit content") lands selected in Content
   const [focusId, setFocusId] = useState<string | null>(null);

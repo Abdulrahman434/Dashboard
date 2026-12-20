@@ -1,5 +1,5 @@
-import { useRef } from 'react';
-import { Type, Image as ImageIcon, Video, Link2, FileText, Upload, X, Check } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Type, Image as ImageIcon, Film, Video, Link2, FileText, Upload, X, Check, Loader2 } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import type { Attachment, AttachmentKind, AttachmentRef } from '../../services/hospitalProfileService';
 import { cx } from '../caresuite/careSuiteAtoms';
@@ -9,6 +9,7 @@ type Choice = 'text' | AttachmentKind;
 const CHOICES: { id: Choice; label: string; icon: typeof Type; hint: string }[] = [
   { id: 'text', label: 'Text only', icon: Type, hint: 'Formatted text, no attachment' },
   { id: 'image', label: 'Image', icon: ImageIcon, hint: 'Text plus an image' },
+  { id: 'video', label: 'Video', icon: Film, hint: 'Text plus a video: upload an MP4 or paste a video or YouTube link' },
   { id: 'stream', label: 'Video stream', icon: Video, hint: 'Text plus a video stream link' },
   { id: 'link', label: 'External link', icon: Link2, hint: 'Text plus a web link' },
   { id: 'pdf', label: 'PDF', icon: FileText, hint: 'Text plus a PDF document' },
@@ -16,14 +17,16 @@ const CHOICES: { id: Choice; label: string; icon: typeof Type; hint: string }[] 
 
 // localStorage in this demo holds a few MB in total; a backend removes this limit
 const MAX_BYTES: Partial<Record<AttachmentKind, number>> = { image: 1.5 * 1024 * 1024, pdf: 2 * 1024 * 1024 };
-const URL_RULES: Partial<Record<AttachmentKind, RegExp>> = { link: /^https?:\/\/[^\s.]+\.[^\s]+$/i, stream: /^(https?|rtsp|rtmp):\/\/\S+$/i };
+const URL_RULES: Partial<Record<AttachmentKind, RegExp>> = { link: /^https?:\/\/[^\s.]+\.[^\s]+$/i, stream: /^(https?|rtsp|rtmp):\/\/\S+$/i, video: /^https:\/\/\S+$/i };
+// Videos go straight to public storage (too big for this browser's storage)
+const MAX_VIDEO = 100 * 1024 * 1024;
 
 export const attachmentProblem = (a: Attachment | null): string | null => {
   if (!a) return null;
   const check = (r: AttachmentRef | undefined, where: string) => {
-    if (!r?.url) return a.kind === 'image' || a.kind === 'pdf' ? `Upload the ${where}${a.kind === 'pdf' ? 'PDF' : 'image'}.` : `Enter the ${where}link.`;
+    if (!r?.url) return a.kind === 'image' || a.kind === 'pdf' ? `Upload the ${where}${a.kind === 'pdf' ? 'PDF' : 'image'}.` : a.kind === 'video' ? `Upload the ${where}video or paste its link.` : `Enter the ${where}link.`;
     const rule = URL_RULES[a.kind];
-    if (rule && !rule.test(r.url)) return a.kind === 'stream' ? `The ${where}stream link must start with https://, rtsp:// or rtmp://.` : `The ${where}link must be a web address starting with http:// or https://.`;
+    if (rule && !rule.test(r.url)) return a.kind === 'video' ? `The ${where}video link must start with https://.` : a.kind === 'stream' ? `The ${where}stream link must start with https://, rtsp:// or rtmp://.` : `The ${where}link must be a web address starting with http:// or https://.`;
     return null;
   };
   return check(a.en, '') ?? (a.ar ? check(a.ar, 'Arabic ') : null);
@@ -66,7 +69,37 @@ function FileSlot({ kind, value, onChange, label }: { kind: 'image' | 'pdf'; val
   );
 }
 
-function UrlSlot({ kind, value, onChange, label, id }: { kind: 'stream' | 'link'; value?: AttachmentRef; onChange: (r: AttachmentRef | undefined) => void; label: string; id: string }) {
+/** A video: an uploaded MP4 (kept in public storage) or a link to a video file or YouTube. */
+function VideoSlot({ value, onChange, label, id }: { value?: AttachmentRef; onChange: (r: AttachmentRef | undefined) => void; label: string; id: string }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const pick = async (file: File) => {
+    if (!file.type.startsWith('video/')) return toast.error('Choose a video file (MP4).');
+    if (file.size > MAX_VIDEO) return toast.error(`The video is ${(file.size / 1048576).toFixed(0)} MB. Upload up to 100 MB, or paste a link.`);
+    setBusy(true);
+    try {
+      // loaded on use: publish.ts and the moments store import each other
+      const { uploadFile } = await import('../../moments/publish');
+      const url = await uploadFile(file);
+      onChange({ url, name: file.name });
+    } catch {
+      toast.error('The video could not be uploaded', { description: 'Sign in and try again, or paste a link to the video.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="space-y-2">
+      <input ref={ref} type="file" className="hidden" accept="video/mp4,video/webm,video/*" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) pick(f); }} />
+      <UrlSlot id={id} kind="video" value={value} onChange={onChange} label={label} />
+      <button type="button" disabled={busy} onClick={() => ref.current?.click()} className="inline-flex items-center gap-2 h-8 px-3 rounded-lg text-[12.5px] font-medium text-[#1d7da3] hover:bg-[#e3f4fa] cursor-pointer disabled:opacity-60 disabled:cursor-wait">
+        {busy ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />} {busy ? 'Uploading…' : value?.name ? `Replace video (${value.name})` : 'Upload a video (MP4)'}
+      </button>
+    </div>
+  );
+}
+
+function UrlSlot({ kind, value, onChange, label, id }: { kind: 'stream' | 'link' | 'video'; value?: AttachmentRef; onChange: (r: AttachmentRef | undefined) => void; label: string; id: string }) {
   const v = value?.url ?? '';
   const bad = !!v && !URL_RULES[kind]!.test(v);
   return (
@@ -76,11 +109,11 @@ function UrlSlot({ kind, value, onChange, label, id }: { kind: 'stream' | 'link'
         id={id}
         value={v}
         onChange={(e) => onChange(e.target.value.trim() ? { url: e.target.value.trim() } : undefined)}
-        placeholder={kind === 'stream' ? 'https://… or rtsp://…' : 'https://…'}
+        placeholder={kind === 'stream' ? 'https://… or rtsp://…' : kind === 'video' ? 'https://…/video.mp4 or a YouTube link' : 'https://…'}
         dir="ltr"
         className={cx('w-full h-[40px] px-3 border rounded-[10px] outline-none transition-colors text-[13.5px]', bad ? 'border-[#EF4444] focus:border-[#EF4444]' : 'border-[#d6dae6] focus:border-[#4EBEE3]')}
       />
-      {bad && <div className="text-[12px] text-[#c0392b] mt-1">{kind === 'stream' ? 'Use a link starting with https://, rtsp:// or rtmp://.' : 'Use a web address starting with http:// or https://.'}</div>}
+      {bad && <div className="text-[12px] text-[#c0392b] mt-1">{kind === 'stream' ? 'Use a link starting with https://, rtsp:// or rtmp://.' : kind === 'video' ? 'Use a link starting with https://.' : 'Use a web address starting with http:// or https://.'}</div>}
     </div>
   );
 }
@@ -131,6 +164,8 @@ export default function AttachmentField({ value, onChange }: { value: Attachment
         <div className="space-y-2.5">
           {kind === 'image' || kind === 'pdf' ? (
             <FileSlot kind={kind} value={value!.en?.url ? value!.en : undefined} onChange={(r) => onChange({ ...value!, en: r ?? { url: '' } })} label={hasAr ? 'English' : 'Used for English and Arabic'} />
+          ) : kind === 'video' ? (
+            <VideoSlot id="att-en" value={value!.en} onChange={(r) => onChange({ ...value!, en: r ?? { url: '' } })} label={hasAr ? 'English video' : 'Video link (used for English and Arabic)'} />
           ) : (
             <UrlSlot id="att-en" kind={kind} value={value!.en} onChange={(r) => onChange({ ...value!, en: r ?? { url: '' } })} label={hasAr ? 'English link' : 'Link (used for English and Arabic)'} />
           )}
@@ -144,11 +179,13 @@ export default function AttachmentField({ value, onChange }: { value: Attachment
               }}
               className="w-4 h-4 rounded border-2 border-gray-300 text-[#4EBEE3] cursor-pointer"
             />
-            Use a different {kind === 'pdf' ? 'PDF' : kind === 'image' ? 'image' : 'link'} for Arabic
+            Use a different {kind === 'pdf' ? 'PDF' : kind === 'image' ? 'image' : kind === 'video' ? 'video' : 'link'} for Arabic
           </label>
           {hasAr &&
             (kind === 'image' || kind === 'pdf' ? (
               <FileSlot kind={kind} value={value!.ar?.url ? value!.ar : undefined} onChange={(r) => onChange({ ...value!, ar: r ?? { url: '' } })} label="Arabic" />
+            ) : kind === 'video' ? (
+              <VideoSlot id="att-ar" value={value!.ar} onChange={(r) => onChange({ ...value!, ar: r ?? { url: '' } })} label="Arabic video" />
             ) : (
               <UrlSlot id="att-ar" kind={kind} value={value!.ar} onChange={(r) => onChange({ ...value!, ar: r ?? { url: '' } })} label="Arabic link" />
             ))}

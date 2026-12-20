@@ -77,6 +77,15 @@ async function uploadLocalImages(db: MomentsDb): Promise<number> {
   }
   return [...srcs].filter(s => tooBig(s) && !uploaded.has(s)).length;
 }
+/** Puts a picked file (e.g. a Hospital Profile video) in public storage and returns its link. Needs the backend. */
+export async function uploadFile(file: File): Promise<string> {
+  if (!backendOn) throw new Error('backend off');
+  const name = await hashName(file);
+  const store = supabase().storage.from(MEDIA_BUCKET);
+  const { error } = await store.upload(name, file, { upsert: true, contentType: file.type || undefined });
+  if (error) throw error;
+  return store.getPublicUrl(name).data.publicUrl;
+}
 /** Puts a picked image (data URL) in public storage and returns its link. Without the backend it stays a data URL. */
 export async function uploadMedia(data: string): Promise<string> {
   if (!backendOn) return data;
