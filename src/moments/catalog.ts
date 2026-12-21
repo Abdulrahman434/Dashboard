@@ -252,6 +252,7 @@ const slotText = (v: string) => PRAYERS.find(p => p.key === v)?.name.en ?? v;
 export function whenText(t: CardType, m?: Moment): string {
   if (isTimed(t.layout)) {
     const s = m?.slots ?? t.definition.slots ?? [];
+    if (s.length > 2) return `${s.length} images through the day`;
     return s.length ? s.map(x => `${slotText(x.start)} – ${slotText(x.end)}`).join(', ') : 'No images yet';
   }
   const d = t.definition;

@@ -13,6 +13,7 @@ import { getTabletFields } from '../usage/overrides';
 import { getDb as getAdminDb } from '../admin/store/adminStore';
 import { ALADHAN_API, TIMED_NAME, isTimed, tri } from './catalog';
 import { schedulePublish } from './publish';
+import { BACKGROUND_GROUP, FADE_MIN, addBackgrounds } from './backgrounds';
 import { builtIn } from './builtin';
 import type { CardLayout, CardType, HospitalIntegration, Moment, MomentSettings, MomentsDb } from './types';
 
@@ -249,6 +250,7 @@ function load(): MomentsDb {
   for (const layout of ['wallpapers', 'screen-saver'] as const)
     if (!out.layouts.some(l => l.layout === layout))
       out.layouts.push({ id: `cl-${layout}`, name: TIMED_NAME[layout]!.en, layout, platforms_allowed: ['bedside'], hospital_editable: ['active', 'image', 'schedule', 'wards'], updated_at: now() });
+  addBackgrounds(out, out.layouts.find(l => l.layout === 'wallpapers')!.id);
   mergeLayouts(out);
   // Layouts keep the screens and hospital rules; fill them where an older save left them out.
   for (const l of out.layouts) {
@@ -386,14 +388,16 @@ export function layoutsFrom(cards: CardType[]): CardLayout[] {
 /** A new moment with the card type's defaults (nothing overridden). */
 export function newMoment(t: CardType, hospitalId: string): Moment {
   const tm = t.definition.timing;
+  // Backgrounds wait for the hospital's own photos; the card's is only a sample.
+  const own = t.group === BACKGROUND_GROUP;
   return {
-    id: uid('m'), hospital_id: hospitalId, card_type_id: t.id, active: t.category === 'scheduled', priority: 'normal',
+    id: uid('m'), hospital_id: hospitalId, card_type_id: t.id, active: t.category === 'scheduled' && !own, priority: 'normal',
     platforms: [...t.platforms_allowed], wards: [], title: {}, subtitle: {}, image_url: null, cta: null,
     ...(t.category === 'scheduled' ? {
       time: tm?.time ?? '09:00', days_of_week: tm?.days_of_week ?? ALL_DAYS, start_date: null, end_date: null,
       show_before_min: tm?.show_before_min ?? 0, show_for_min: tm?.show_for_min ?? 20,
     } : {}),
-    ...(isTimed(t.layout) ? { slots: structuredClone(t.definition.slots ?? []) } : {}),
+    ...(isTimed(t.layout) ? { slots: (t.definition.slots ?? []).map(s => ({ ...s, image: own ? '' : s.image })), fade_min: FADE_MIN, ...(own ? { as_screen_saver: true } : {}) } : {}),
     created_by: currentUser(), updated_at: now(),
   };
 }

@@ -16,7 +16,7 @@ import {
 import { CARD_H, CARD_W, Fit, MomentCard } from '../../moments/MomentCard';
 import { ScreenPreview } from '../../moments/ScreenPreview';
 import { Designer, sampleCard } from '../../moments/Designer';
-import { TimedImagesField, TimedImagesPreview, newSlot, slotsError } from '../../moments/TimedImages';
+import { DayTimeline, TimedImagesField, TimedImagesPreview, newSlot, slotsError } from '../../moments/TimedImages';
 import { BLANK_DESIGN, DESIGN_TEMPLATES, TIMED_NAME, isTimed, pickImage, setTimeRange, timeRange, timeRangeError } from '../../moments/catalog';
 import {
   DAYS, EDITABLE, FEED_KEYS, fromHM, toHM, HIS_EVENTS, allParams, unknownParams, LAYOUTS, PLATFORMS, PRAYERS, PICKABLE_SOURCES, REPEATS, SOURCES, layoutLabel, sampleContext, sourceLabel, tri, whenText,
@@ -529,7 +529,7 @@ export function CardTypeEditor({ initial, isNew, onClose, onBack, hospital }: { 
             })()}
           </Section>
 
-          {timed && <Section title="Images"><TimedImagesField value={def.slots ?? []} onChange={v => set(d => { d.definition.slots = v; })} selected={slot} onSelect={setSlot} /></Section>}
+          {timed && <Section title="Images">{!!def.slots?.length && <DayTimeline slots={def.slots} selected={slot} onSelect={setSlot} />}<TimedImagesField value={def.slots ?? []} onChange={v => set(d => { d.definition.slots = v; })} selected={slot} onSelect={setSlot} /></Section>}
 
           {!timed && <Section defaultOpen={false} title="Default content" right={<Tokens />}>
             <Field label="Title"><TriInput value={def.defaults.title} required onChange={v => set(d => { d.definition.defaults.title = { ...d.definition.defaults.title, ...v } as Tri; })} /></Field>

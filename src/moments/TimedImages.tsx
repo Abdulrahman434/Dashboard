@@ -9,7 +9,7 @@ import { PRAYERS } from './catalog';
 import { Select, cx, inputCls, shrink } from './fields';
 import { Fit, SCREEN_H, SCREEN_W, fontFor } from './MomentCard';
 import { uploadMedia } from './publish';
-import { ampm, h12, slotMinutes } from './resolve';
+import { ampm, daySpans, h12, slotMinutes } from './resolve';
 import type { ImageSlot, Layout } from './types';
 
 const CLOCK = 'time';
@@ -77,6 +77,37 @@ export function TimedImagesField({ value, onChange, selected, onSelect }: { valu
         className="inline-flex items-center gap-1.5 h-[34px] px-3 rounded-lg border-2 border-dashed border-[#4EBEE3] text-[#4EBEE3] text-[12.5px] font-medium hover:bg-[#4EBEE3]/5 disabled:opacity-50">
         <Plus size={14} />Add image
       </button>
+    </div>
+  );
+}
+
+const clock = (n: number) => { const v = `${String(Math.floor(n / 60) % 24).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`; return `${h12(v)} ${ampm(v, 'en')}`; };
+const HATCH = 'repeating-linear-gradient(45deg,#E5E7EB 0 4px,#F8FAFC 4px 8px)';
+
+/** The 24 hours in one strip: which image shows when, striped where there is none. minute: a slot's time that day. */
+export function DayTimeline({ slots, minute = slotMinutes, selected, onSelect, mini }: {
+  slots: ImageSlot[]; minute?: (v: string) => number; selected?: string; onSelect?: (id: string) => void; mini?: boolean;
+}) {
+  const spans = daySpans(slots, minute);
+  const pct = (n: number) => `${(n / 1440) * 100}%`;
+  return (
+    <div aria-label="Images through the day" className={mini ? 'w-[150px] mx-auto' : 'w-full'}>
+      <div className={cx('relative rounded-md overflow-hidden border border-gray-200', mini ? 'h-[22px]' : 'h-[34px]')}>
+        {spans.map(s => (
+          <div key={s.from} title={`${clock(s.from)} – ${clock(s.to)}${s.slot ? '' : ' · no image'}`} onClick={() => s.slot && onSelect?.(s.slot.id)}
+            className={cx('absolute inset-y-0 border-r border-white last:border-r-0', onSelect && s.slot && 'cursor-pointer')}
+            style={{ left: pct(s.from), width: pct(s.to - s.from), ...(s.slot?.image ? { backgroundImage: `url("${s.slot.image}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : { background: s.slot ? '#CBD5E1' : HATCH }) }}>
+            {!mini && s.slot && s.slot.id === selected && slots.length > 1 && <span className="absolute inset-0 border-2 border-[#4EBEE3]" />}
+          </div>
+        ))}
+      </div>
+      {!mini && (
+        <div className="relative h-[30px] mt-1 text-[10px] leading-[13px] text-[#6B7280]">
+          {PRAYERS.map(p => { const at = minute(p.key); return (
+            <span key={p.key} className="absolute text-center whitespace-nowrap" style={{ left: pct(at), transform: `translateX(${p.key === 'maghrib' ? -64 : -50}%)` }} title={clock(at)}><span className="font-medium text-[#16274D]">{p.name.en}</span><br />{clock(at).split(' ')[0]}</span>
+          ); })}
+        </div>
+      )}
     </div>
   );
 }

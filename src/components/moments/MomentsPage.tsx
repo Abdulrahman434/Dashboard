@@ -16,7 +16,7 @@ import { ScreenPreview } from '../../moments/ScreenPreview';
 import { DAYS, DEFAULT_ROTATION, LAYOUTS, TIMED_NAME, isTimed, pickImage, PLATFORMS, PRAYERS, PRIORITIES, WARDS, platformLabel, sampleContext, setTimeRange, sourceLabel, timeRange, timeRangeError, tri, whenText } from '../../moments/catalog';
 import { Chips, Field, ImageField, ImagesField, PreviewPanel, Section, Segmented, Select, Tokens, TriInput, cx, inputCls, momentColor, CardColorPicker, CtaEditor, TimeRange, VideoField, BoxCheck, ParamInput } from '../../moments/fields';
 import { conditionError } from '../../moments/condition';
-import { TimedImagesField, TimedImagesPreview, newSlot, slotsError } from '../../moments/TimedImages';
+import { DayTimeline, TimedImagesField, TimedImagesPreview, newSlot, slotsError } from '../../moments/TimedImages';
 import { simContext, simulate, slotMinutes, type SimState } from '../../moments/resolve';
 import { availableTypes, currentHospitalId, currentUser, newMoment, settingsFor, uid, updateMoments, useMomentsDb } from '../../moments/store';
 import { usePublishState } from '../../moments/publish';
@@ -358,7 +358,7 @@ function ScheduledList({ rows: moments, hospital, selected, setSelected, onOpen 
   const all: Row[] = moments.map(m => ({ m, t: db.cardTypes.find(t => t.id === m.card_type_id)! })).filter(r => r.t);
   const rows = all.filter(r => {
     const s = q.trim().toLowerCase();
-    if (s && !title(r).toLowerCase().includes(s) && !title(r, 'ar').includes(q.trim())) return false;
+    if (s && !title(r).toLowerCase().includes(s) && !title(r, 'ar').includes(q.trim()) && !r.t.group?.toLowerCase().includes(s)) return false;
     if (fType.length && !fType.includes(r.t.name.en)) return false;
     if (fScreen.length && !r.m!.platforms.some(p => fScreen.includes(platformLabel(p)))) return false;
     if (fStatus.length && !fStatus.includes(r.m!.active ? 'On' : 'Off')) return false;
@@ -446,15 +446,15 @@ function ScheduledList({ rows: moments, hospital, selected, setSelected, onOpen 
                     <td className={tdCls}><input type="checkbox" className={checkboxCls} aria-label="Select" checked={selected.includes(r.m!.id)} onClick={e => e.stopPropagation()}
                       onChange={() => setSelected(selected.includes(r.m!.id) ? selected.filter(x => x !== r.m!.id) : [...selected, r.m!.id])} /></td>
                     <td className={tdCls}><Thumb r={r} /></td>
-                    <td className={tdCls}><div>{titleCell(r, 'en')}</div><div className="text-left">{titleCell(r, 'ar')}</div></td>
+                    <td className={tdCls}><div>{titleCell(r, 'en')}{r.t.group && <span className="ml-2 align-middle px-2 py-0.5 rounded-full bg-[#16274D]/8 text-[11px] font-medium text-[#16274D]">{r.t.group}</span>}</div><div className="text-left">{titleCell(r, 'ar')}</div></td>
                     <td className={cx(tdCls, 'text-center text-[13px]')}>{r.t.name.en}</td>
-                    <td className={cx(tdCls, 'text-center text-[13px]')}>{schedule(r.m!, r.t)}</td>
+                    <td className={cx(tdCls, 'text-center text-[13px]')}>{isTimed(r.t.layout) && r.m!.slots?.length ? <DayTimeline mini slots={r.m!.slots} minute={v => slotMinutes(v, db, r.m!.hospital_id, ymd(new Date()))} /> : schedule(r.m!, r.t)}</td>
                     <td className={cx(tdCls, 'text-center text-[13px]')}>{dates(r.m!)}</td>
                     <td className={cx(tdCls, 'text-center text-[13px]')}>{groupsText(r.m!.groups)}</td>
                     <td className={cx(tdCls, 'text-center text-[13px]')}>{screensText(r.m!.platforms)}</td>
                     <td className={cx(tdCls, 'text-center')}>
                       <span className="inline-flex" onClick={e => e.stopPropagation()}>
-                        <Toggle on={r.m!.active} onClick={() => { patch(r.m!.id, { active: !r.m!.active }); toast.success(r.m!.active ? 'Switched off' : 'Switched on'); }} />
+                        <Toggle on={r.m!.active} onClick={() => { if (!r.m!.active && isTimed(r.t.layout) && slotsError(r.m!.slots)) { toast.error('Add its images first.'); onOpen(r.t, r.m!); return; } patch(r.m!.id, { active: !r.m!.active }); toast.success(r.m!.active ? 'Switched off' : 'Switched on'); }} />
                       </span>
                     </td>
                     <td className={tdCls}>
@@ -570,7 +570,17 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-6 items-start">
         <div className="space-y-4">
           <div className="flex items-center gap-3"><Toggle on={m.active} onClick={() => set(d => { d.active = !d.active; })} /><span className="text-[13.5px] text-[#16274D]">{m.active ? 'On — shows on screens' : 'Off'}</span></div>
-          <Section title="Images"><TimedImagesField value={m.slots ?? []} onChange={v => set(d => { d.slots = v; })} selected={slot} onSelect={setSlot} /></Section>
+          <Section title="Images">{!!m.slots?.length && <DayTimeline slots={m.slots} minute={v => slotMinutes(v, db, hospital, ymd(new Date()))} selected={slot} onSelect={setSlot} />}<TimedImagesField value={m.slots ?? []} onChange={v => set(d => { d.slots = v; })} selected={slot} onSelect={setSlot} />
+            {t.platforms_allowed.includes('tv') && (m.slots ?? []).length > 1 && (
+              <label className="flex items-center gap-2 text-[13px] text-[#16274D]">Fade between images
+                <input type="number" min={0} max={60} aria-label="Fade minutes" className={cx(inputCls, 'max-w-[72px]')} value={m.fade_min ?? 5}
+                  onChange={e => { const n = Math.min(60, Math.max(0, Math.round(Number(e.target.value)) || 0)); set(d => { d.fade_min = n; }); }} />minutes</label>
+            )}
+            {t.layout === 'wallpapers' && (
+              <label className="flex items-center gap-2 text-[13px] text-[#16274D] cursor-pointer" title="A Screen saver moment, when it is on, shows instead.">
+                <BoxCheck checked={!!m.as_screen_saver} onChange={v => set(d => { d.as_screen_saver = v; })} />Also use as the screen saver</label>
+            )}
+          </Section>
           <Section title="Where" defaultOpen={false}>{groupsField}</Section>
         </div>
         <div className="lg:sticky lg:top-0"><TimedImagesPreview slots={m.slots ?? []} layout={t.layout} selected={slot} showClock={settings.wallpaper?.show_clock ?? true} /></div>

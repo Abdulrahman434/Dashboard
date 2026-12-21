@@ -188,6 +188,10 @@ export interface Moment {
   color?: string;
   /** Wallpapers and Screen saver moments: the images, each with its own times. */
   slots?: ImageSlot[];
+  /** Minutes one image takes to fade into the next, from the next one's start. TV only. */
+  fade_min?: number;
+  /** Wallpapers: the same images are the screen saver too, unless a Screen saver moment is on. */
+  as_screen_saver?: boolean;
   hospital_id: string;
   card_type_id: string;
   active: boolean;

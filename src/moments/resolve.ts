@@ -8,7 +8,7 @@ import { apiTime, ymd } from './apis';
 import { integrationFor, settingsFor } from './store';
 import { normalizeCta } from './catalog';
 import { evalCondition } from './condition';
-import type { ImageSet, Person, Badge, CardType, Cta, Lang, LiveContext, Moment, MomentsDb, Platform, Tri } from './types';
+import type { ImageSet, ImageSlot, Person, Badge, CardType, Cta, Lang, LiveContext, Moment, MomentsDb, Platform, Tri } from './types';
 
 export const pick = (t: Partial<Tri> | undefined, lang: Lang) => (t?.[lang] || '').trim();
 export const isRtl = (lang: Lang) => lang !== 'en';
@@ -134,6 +134,19 @@ export function slotMinutes(v: string, d?: MomentsDb, site?: string, date?: stri
   const card = d?.cardTypes.find(t => t.definition.api?.time_var.toLowerCase().endsWith(`.${v}`));
   const at = card && site && date ? apiTime(card, site, date)?.at : undefined;
   return mins(at ?? PRAYERS.find(p => p.key === v)?.at ?? '00:00');
+}
+
+/** The day as the screens show it: which image is on, minute by minute. Where two overlap, the one that started last shows. null = no image. */
+export function daySpans(slots: ImageSlot[], minute: (v: string) => number): { slot: ImageSlot | null; from: number; to: number }[] {
+  const rows = slots.map(slot => { const from = minute(slot.start); return { slot, from, len: (minute(slot.end) - from + 1440) % 1440 }; });
+  const out: { slot: ImageSlot | null; from: number; to: number }[] = [];
+  for (let t = 0; t < 1440; t++) {
+    let best: ImageSlot | null = null, since = 1440;
+    for (const r of rows) { const s = (t - r.from + 1440) % 1440; if (s < r.len && s < since) { best = r.slot; since = s; } }
+    const last = out[out.length - 1];
+    if (last && last.slot === best) last.to = t + 1; else out.push({ slot: best, from: t, to: t + 1 });
+  }
+  return out;
 }
 
 /** Next / current prayer around the given time, for the countdown card. */

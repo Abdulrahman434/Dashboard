@@ -10,7 +10,7 @@ import { builtIn } from './builtin';
  * and that hospital's moments and settings. Bundled images become absolute URLs.
  */
 import { isTimed, normalizeCta } from './catalog';
-import type { ImageSet, Cta } from './types';
+import type { ImageSet, Cta, Platform } from './types';
 import { useSyncExternalStore } from 'react';
 import { getApiValues, siteVars } from './apis';
 import type { MomentsDb } from './types';
@@ -119,6 +119,20 @@ export function payloadFor(db: MomentsDb, site: string) {
     .filter(t => !isTimed(t.layout) && t.status === 'published' && (!t.hospital_id || t.hospital_id === site))
     .map(t => ({ ...t, definition: { ...t.definition, defaults: { ...t.definition.defaults, image: abs(t.definition.defaults.image) ?? '', images: absSet(t.definition.defaults.images), video: abs(t.definition.defaults.video) ?? '', cta: fixCta(t.definition.defaults.cta)! } } }));
   const ids = new Set(cardTypes.map(t => t.id));
+  const timedImages = (screen: Platform) => {
+    const on = db.moments
+      .filter(m => m.hospital_id === site && m.active && timed.has(m.card_type_id) && m.platforms.includes(screen))
+      .map(m => ({ m, row: {
+        kind: timed.get(m.card_type_id)!.layout, groups: m.groups ?? [], updated_at: m.updated_at, fade_min: m.fade_min,
+        slots: (m.slots ?? []).map(s => ({ ...s, image: abs(s.image) ?? '' })).filter(s => s.image),
+      } }))
+      .filter(x => x.row.slots.length);
+    // "Also use as the screen saver": sent as one too, unless every screen already has a Screen saver moment.
+    const own = on.some(x => x.row.kind === 'screen-saver' && !x.row.groups.length);
+    const savers = own ? [] : on.filter(x => x.row.kind === 'wallpapers' && x.m.as_screen_saver)
+      .map(x => ({ ...x.row, kind: 'screen-saver' as const, updated_at: '' })); // a Screen saver moment for the same group wins
+    return [...on.map(x => x.row), ...savers];
+  };
   return {
     version: 1,
     site,
@@ -134,10 +148,9 @@ export function payloadFor(db: MomentsDb, site: string) {
     apis: (db.apis ?? []).filter(a => cardTypes.some(t => t.definition.api?.api_id === a.id)).map(a => ({ id: a.id, url: a.url, days: a.days, variables: a.variables })),
     site_vars: siteVars(site),
     // Wallpapers and Screen saver moments: apart from the cards, so a screen never shows one as a card.
-    timed_images: db.moments.filter(m => m.hospital_id === site && m.active && timed.has(m.card_type_id)).map(m => ({
-      kind: timed.get(m.card_type_id)!.layout, groups: m.groups ?? [], updated_at: m.updated_at,
-      slots: (m.slots ?? []).map(s => ({ ...s, image: abs(s.image) ?? '' })).filter(s => s.image),
-    })),
+    timed_images: timedImages('bedside'),
+    // The TV's own (Backgrounds): a separate list, so the bedside never takes a TV background as its wallpaper.
+    timed_images_tv: timedImages('tv'),
     moments: db.moments.filter(m => m.hospital_id === site && ids.has(m.card_type_id)).map(m => ({ ...m, image_url: abs(m.image_url), images: absSet(m.images), video_url: abs(m.video_url ?? undefined) ?? null, cta: fixCta(m.cta) })),
   };
 }
