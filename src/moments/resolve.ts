@@ -7,6 +7,7 @@ import { PRAYERS, countdownText, isTimed, tri } from './catalog';
 import { apiTime, ymd } from './apis';
 import { integrationFor, settingsFor } from './store';
 import { normalizeCta } from './catalog';
+import { evalCondition } from './condition';
 import type { ImageSet, Person, Badge, CardType, Cta, Lang, LiveContext, Moment, MomentsDb, Platform, Tri } from './types';
 
 export const pick = (t: Partial<Tri> | undefined, lang: Lang) => (t?.[lang] || '').trim();
@@ -115,6 +116,9 @@ export interface SimState {
   events: string[];          // HIS events currently active for the patient, e.g. ['A01', 'A16']
   journeyStep: string | null;
   dismissed: string[];       // moment ids the patient pressed OK on
+  gender?: 'M' | 'F';        // sample patient, for conditions
+  age?: number;
+  date?: string;             // YYYY-MM-DD, for start and end dates; today when missing
 }
 
 export interface Outcome { moment: Moment; type: CardType; show: boolean; reason: string; rank: number }
@@ -145,7 +149,7 @@ export function prayerAround(time: string, before: number, after: number) {
 export function simulate(d: MomentsDb, hospitalId: string, s: SimState): Outcome[] {
   const settings = settingsFor(d, hospitalId);
   const t = mins(s.time);
-  const quiet = inWindow(t, mins(settings.quiet_hours_start), mins(settings.quiet_hours_end));
+  const quiet = settings.quiet_hours_on !== false && inWindow(t, mins(settings.quiet_hours_start), mins(settings.quiet_hours_end));
   const out: Outcome[] = d.moments.filter(m => m.hospital_id === hospitalId).map(m => {
     const type = d.cardTypes.find(x => x.id === m.card_type_id);
     const no = (reason: string) => ({ moment: m, type: type!, show: false, reason, rank: 99 });
@@ -193,16 +197,34 @@ export function simulate(d: MomentsDb, hospitalId: string, s: SimState): Outcome
       return no('No current item from the feed');
     } else {
       const days = m.days_of_week ?? [];
+      const today = s.date ?? ymd(new Date());
+      if ((m.start_date && today < m.start_date) || (m.end_date && today > m.end_date)) return no(`Outside its dates (${m.start_date ?? '…'} – ${m.end_date ?? '…'})`);
       if (days.length && !days.includes(s.day)) return no('Not scheduled today');
       const at = mins(m.time ?? '00:00');
       const from = at - (m.show_before_min ?? 0); const to = at + (m.show_for_min ?? 0);
       if (!inWindow(t, ((from % 1440) + 1440) % 1440, to % 1440)) return no(`Shows ${fmt(from)}–${fmt(to)}`);
       reason = `Scheduled ${fmt(from)}–${fmt(to)}`;
+      const cond = m.condition?.trim();
+      if (cond) {
+        if (!evalCondition(cond, simVars(s))) return no(`Only when ${cond}: not true for this patient`);
+        reason += ` · ${cond}`;
+      }
     }
     const specific = type.category === 'automatic' ? 0 : 1;
     return { moment: m, type, show: true, reason, rank: PRIORITY[m.priority] * 10 + specific };
   }).filter(Boolean) as Outcome[];
   return out.sort((a, b) => (a.show === b.show ? a.rank - b.rank || b.moment.updated_at.localeCompare(a.moment.updated_at) : a.show ? -1 : 1));
+}
+
+/** The sample patient's values a condition can use. */
+export function simVars(s: SimState): Record<string, string | number> {
+  const out = s.events.includes('A03');
+  return {
+    gender: s.gender ?? '', age: s.age ?? '', language: s.lang, room: '412', bed: 'B',
+    patientClass: s.patientClass[0] ?? '', admittedDays: 2,
+    dischargeInDays: !out && s.events.includes('A16') && !s.events.includes('A13') ? 1 : '',
+    surgeryToday: s.journeyStep ? 'yes' : 'no',
+  };
 }
 
 /** Live context for a simulation (sample patient, prayer from the chosen time). */

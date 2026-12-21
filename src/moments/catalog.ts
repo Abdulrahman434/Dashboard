@@ -277,7 +277,8 @@ export function whenText(t: CardType, m?: Moment): string {
   if (t.source === 'external-feed') return 'When the feed has a current item';
   const r = timeRange(m ?? {}, d.timing);
   const days = m?.days_of_week ?? d.timing?.days_of_week ?? [];
-  return `${days.length === 7 || !days.length ? 'Daily' : days.map(x => DAYS[x]).join(', ')}, ${r.start} – ${r.end}`;
+  const only = m?.condition?.trim() ? ` · only when ${m.condition.trim()}` : '';
+  return `${days.length === 7 || !days.length ? 'Daily' : days.map(x => DAYS[x]).join(', ')}, ${r.start} – ${r.end}${only}`;
 }
 
 /** Sample live data for previews (a real screen gets this from the HIS). */
@@ -329,6 +330,6 @@ export function countdownText(minutesLeft: number, lang: Lang): string {
 export const ALADHAN_API: DataApi = {
   id: 'api-aladhan', name: 'Prayer times (Aladhan)',
   url: 'https://api.aladhan.com/v1/timings/{date}?latitude={site.lat}&longitude={site.lng}&method=4',
-  days: 7, variables: ['data.timings.Fajr', 'data.timings.Dhuhr', 'data.timings.Asr', 'data.timings.Maghrib', 'data.timings.Isha'],
+  days: 7, variables: ['data.timings.Fajr', 'data.timings.Sunrise', 'data.timings.Dhuhr', 'data.timings.Asr', 'data.timings.Maghrib', 'data.timings.Isha'],
   updated_at: '2026-12-11T00:00:00.000Z',
 };

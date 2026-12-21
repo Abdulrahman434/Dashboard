@@ -208,6 +208,8 @@ export interface Moment {
   show_for_min?: number;
   /** One soft chime on the bedside screen when the moment starts. */
   ring?: boolean;
+  /** Only when: shows only while this is true, inside its time, days and dates. Same rules as card conditions, e.g. {gender} = M. */
+  condition?: string;
   created_by: string;
   updated_at: string;
 }
@@ -227,6 +229,8 @@ export interface MomentSettings {
   lat: number;
   lng: number;
   adhan_method: string;
+  /** Quiet hours: no moments and no chime on screens between start and end. Missing = on. */
+  quiet_hours_on?: boolean;
   quiet_hours_start: string;
   quiet_hours_end: string;
   default_show_for_min: number;

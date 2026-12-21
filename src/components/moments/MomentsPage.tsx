@@ -14,7 +14,8 @@ import { getDb as getAdminDb } from '../../admin/store/adminStore';
 import { CARD_H, CARD_W, Fit, MomentCard, Scaled } from '../../moments/MomentCard';
 import { ScreenPreview } from '../../moments/ScreenPreview';
 import { DAYS, DEFAULT_ROTATION, LAYOUTS, TIMED_NAME, isTimed, pickImage, PLATFORMS, PRAYERS, PRIORITIES, WARDS, platformLabel, sampleContext, setTimeRange, sourceLabel, timeRange, timeRangeError, tri, whenText } from '../../moments/catalog';
-import { Chips, Field, ImageField, ImagesField, PreviewPanel, Section, Segmented, Select, Tokens, TriInput, cx, inputCls, momentColor, CardColorPicker, CtaEditor, TimeRange, VideoField } from '../../moments/fields';
+import { Chips, Field, ImageField, ImagesField, PreviewPanel, Section, Segmented, Select, Tokens, TriInput, cx, inputCls, momentColor, CardColorPicker, CtaEditor, TimeRange, VideoField, BoxCheck, ParamInput } from '../../moments/fields';
+import { conditionError } from '../../moments/condition';
 import { TimedImagesField, TimedImagesPreview, newSlot, slotsError } from '../../moments/TimedImages';
 import { simContext, simulate, slotMinutes, type SimState } from '../../moments/resolve';
 import { availableTypes, currentHospitalId, currentUser, newMoment, settingsFor, uid, updateMoments, useMomentsDb } from '../../moments/store';
@@ -190,7 +191,14 @@ export default function MomentsPage() {
 /** How long each priority's card stays on screen before the next. Saving updates the terminals right away. */
 function RotationPopup({ hospital, onClose }: { hospital: string; onClose: () => void }) {
   const db = useMomentsDb();
-  const rotation = { ...DEFAULT_ROTATION, ...settingsFor(db, hospital).rotation };
+  const current = settingsFor(db, hospital);
+  const rotation = { ...DEFAULT_ROTATION, ...current.rotation };
+  const quietOn = current.quiet_hours_on !== false;
+  const setQuiet = (fn: (s: MomentSettings) => void) => updateMoments(d => {
+    let s = d.settings.find(x => x.hospital_id === hospital);
+    if (!s) { s = settingsFor(d, hospital); d.settings.push(s); }
+    fn(s);
+  });
   const options = [{ value: 'always', label: 'Always on' }, ...[1, 2, 3, 5, 10].map(n => ({ value: String(n), label: `${n} min` }))];
   const set = (p: Priority, v: string) => updateMoments(d => {
     let s = d.settings.find(x => x.hospital_id === hospital);
@@ -198,7 +206,7 @@ function RotationPopup({ hospital, onClose }: { hospital: string; onClose: () =>
     s.rotation = { ...DEFAULT_ROTATION, ...s.rotation, [p]: v === 'always' ? 'always' : Number(v) };
   });
   return (
-    <Popup title="Rotation" sub="How long a moment of each priority stays on screen before the next one" onClose={onClose} width="max-w-[520px]"
+    <Popup title="Rotation" sub="How long a moment of each priority stays on screen, and the quiet hours when none show" onClose={onClose} width="max-w-[520px]"
       footer={<Btn variant="primary" onClick={onClose}>Done</Btn>}>
       <div className="flex flex-col gap-3">
         {PRIORITIES.map(p => (
@@ -207,7 +215,18 @@ function RotationPopup({ hospital, onClose }: { hospital: string; onClose: () =>
             <div className="w-[180px]"><Select value={String(rotation[p.value])} onChange={v => set(p.value, v)} options={options} /></div>
           </div>
         ))}
-        <p className="text-[12.5px] text-[#6B7280]">Always on keeps that moment on screen while it is due; other moments wait until it ends.</p>
+        <p className="text-[12.5px] text-[#6B7280]">Always on keeps that moment on screen while it is due; other moments wait until it ends. A moment that has just started always shows first, for its own time.</p>
+        <div className={cx('mt-2 space-y-3', quietOn && 'rounded-lg border-2 border-[#4EBEE3]/40 p-3')}>
+          <label className="flex items-center gap-3 text-[14px] font-medium text-[#19233a]">
+            <Toggle on={quietOn} onClick={() => setQuiet(s => { s.quiet_hours_on = !quietOn; })} />
+            Quiet hours {quietOn ? '' : <span className="text-[12.5px] font-normal text-[#6B7280]">· off, moments show all night</span>}
+          </label>
+          {quietOn && (
+            <TimeRange value={{ start: current.quiet_hours_start, end: current.quiet_hours_end }}
+              onChange={(start, end) => setQuiet(s => { s.quiet_hours_start = start; s.quiet_hours_end = end; })} />
+          )}
+          {quietOn && <p className="text-[12.5px] text-[#6B7280]">No moments and no chime on screens from {current.quiet_hours_start} to {current.quiet_hours_end}.</p>}
+        </div>
       </div>
     </Popup>
   );
@@ -527,6 +546,8 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
       if (rangeErr) return toast.error(rangeErr);
       if (!(m.days_of_week ?? []).length) return toast.error('Choose at least one day.');
       if (m.start_date && m.end_date && m.start_date > m.end_date) return toast.error('The end date is before the start date.');
+      const condErr = m.condition !== undefined ? conditionError(m.condition) : null;
+      if (condErr) return toast.error(condErr);
     }
     const clean = (x: Partial<Tri>) => Object.fromEntries(Object.entries(x).filter(([, v]) => String(v ?? '').trim())) as Partial<Tri>;
     const next: Moment = { ...m, title: clean(m.title), subtitle: clean(m.subtitle), updated_at: nowIso() };
@@ -599,6 +620,18 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Start date"><input type="date" className={inputCls} value={m.start_date ?? ''} onChange={e => set(d => { d.start_date = e.target.value || null; })} /></Field>
                 <Field label="End date"><input type="date" className={inputCls} value={m.end_date ?? ''} onChange={e => set(d => { d.end_date = e.target.value || null; })} /></Field>
+              </div>
+              <div className={cx('space-y-2', m.condition !== undefined && 'rounded-lg border-2 border-[#4EBEE3]/40 p-3')}>
+                <label className="inline-flex items-center gap-2 cursor-pointer text-[13px] text-[#16274D]">
+                  <BoxCheck checked={m.condition !== undefined} onChange={on => set(d => { if (on) d.condition = ''; else delete d.condition; })} />
+                  Only when
+                </label>
+                {m.condition !== undefined && (
+                  <Field label="Condition">
+                    <ParamInput mono value={m.condition} placeholder="{gender} = M & {age} >= 40" onChange={v => set(d => { d.condition = v; })} />
+                    <span className="block mt-1 text-[11.5px] text-[#6B7280]">Shows only while this is true, inside the time, days and dates above · Type {'{'} for a value · & and · | or · = != &gt; &lt; · ( ) to group</span>
+                  </Field>
+                )}
               </div>
             </Section>
           )}
@@ -729,7 +762,7 @@ function Calendar({ hospital, view, onView, onOpen, onAdd, onlyScheduled }: {
   const hours = [0, 3, 6, 9, 12, 15, 18, 21];
   const label = (h: number) => `${h % 12 || 12}${h < 12 ? 'a' : 'p'}`;
   const qs = toMin(s.quiet_hours_start);
-  const quiet = spans(qs, qs + (((toMin(s.quiet_hours_end) - qs) + 1440) % 1440 || 1440));
+  const quiet = s.quiet_hours_on === false ? [] : spans(qs, qs + (((toMin(s.quiet_hours_end) - qs) + 1440) % 1440 || 1440));
   const allNames = Array.from(new Set(types.map(t => t.name.en)));
   const navBtn = 'h-[36px] w-[36px] inline-flex items-center justify-center rounded-lg border border-gray-300 hover:bg-[#F8FAFC] text-[#16274D]';
   const chip = (r: TRow, d: string, extra = '') => (
@@ -1006,7 +1039,7 @@ function PreviewTab({ hospital }: { hospital: string }) {
   const now = new Date();
   const [s, setS] = useState<SimState>({
     platform: 'tv', lang: 'ar', time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`, day: now.getDay(),
-    ward: WARDS[0], patientClass: 'IP', events: ['A01', 'A16'], journeyStep: null, dismissed: [],
+    ward: WARDS[0], patientClass: 'IP', events: ['A01', 'A16'], journeyStep: null, dismissed: [], gender: 'M', age: 52,
   });
   const [index, setIndex] = useState(0);
   const outcomes = simulate(db, hospital, s);
@@ -1043,6 +1076,10 @@ function PreviewTab({ hospital }: { hospital: string }) {
         </Section>
         <Section title="Patient">
           <Field label="Situation"><Chips options={SITUATIONS.map(x => ({ value: x.code, label: x.label }))} value={s.events} onChange={v => setS({ ...s, events: v })} /></Field>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Gender"><Segmented value={s.gender ?? 'M'} onChange={v => setS({ ...s, gender: v })} options={[{ value: 'M', label: 'M' }, { value: 'F', label: 'F' }]} /></Field>
+            <Field label="Age"><input type="number" min={0} max={120} className={inputCls} value={s.age ?? ''} onChange={e => setS({ ...s, age: e.target.value === '' ? undefined : +e.target.value })} /></Field>
+          </div>
           {journey && (
             <Field label="Surgery journey">
               <Select value={s.journeyStep ?? ''} onChange={v => setS({ ...s, journeyStep: v || null })}
