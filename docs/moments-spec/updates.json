@@ -4,19 +4,287 @@
   "title": "CareInn Moments — Developer Guideline",
   "releases": [
     {
+      "version": "1.6.0",
+      "date": "2026-12-20",
+      "summary": "The server checks a moment's condition per device and leaves it out of that bedside's plan when false; quiet hours are edited and switched off in Rotation.",
+      "items": [
+        {
+          "tag": "new",
+          "section": "6",
+          "text": "A moment with a condition on patient values is checked for each device against the patient in that device's location. False: the server leaves it out of that device's plan, so it is never sent to that bedside."
+        },
+        {
+          "tag": "new",
+          "section": "15",
+          "text": "When the server re-checks: on admission (A01, A02), on any other o-sense trigger for the visit, nightly in Tomorrow's plans, and on a manual sync from the hospital after adding or changing a moment."
+        },
+        {
+          "tag": "new",
+          "section": "9",
+          "text": "The bedside checks the same condition again with its own patient ({gender}, {age}, {dischargeInDays}…) before showing a card or ringing its chime."
+        },
+        {
+          "tag": "new",
+          "section": "8",
+          "text": "Dashboard: Rotation shows Quiet hours with an on/off switch and start and end times. Switched off, moments show all night; the Preview tab and the plan view follow it."
+        },
+        {
+          "tag": "changed",
+          "section": "4",
+          "text": "Schema: quiet_hours may be null (off)."
+        }
+      ]
+    },
+    {
+      "version": "1.5.0",
+      "date": "2026-12-20",
+      "summary": "Every moment has a time; Only when adds a condition on top. Built in the dashboard and written the same way as card conditions.",
+      "items": [
+        {
+          "tag": "new",
+          "section": "8",
+          "text": "Dashboard: the moment editor's Schedule has Only when. Ticked, it opens a Condition line typed like the card conditions in Moments Creator, e.g. {gender} = M & {age} >= 40. A broken condition can't be saved."
+        },
+        {
+          "tag": "new",
+          "section": "8",
+          "text": "Dashboard: the Preview tab has a sample Gender and Age, checks each moment's condition and its start and end dates, and says why a moment is not shown."
+        },
+        {
+          "tag": "changed",
+          "section": "6",
+          "text": "Every moment has its time, days and dates; the condition only decides, inside that time, whether it shows. The 'no time set' case is gone. Example: Discharge tomorrow, daily 00:00–11:59, 1 Jan – 31 Dec 2027, only when {dischargeInDays} = 1."
+        },
+        {
+          "tag": "changed",
+          "section": "4",
+          "text": "Schema: Condition is one line of text (the app's form), not a list of rules; Moment.condition, MomentVariant.condition; ConditionRule and when_missing removed. Tables: condition VARCHAR(500)."
+        },
+        {
+          "tag": "open",
+          "section": "6",
+          "text": "The bedside screen checks card conditions today, but not yet a scheduled moment's Only when, and it doesn't yet have {gender} or {age}."
+        }
+      ]
+    },
+    {
+      "version": "1.4.0",
+      "date": "2026-12-20",
+      "summary": "Conditions are rules on values written in the moment, such as {gender} = M: the moment shows only while they are true and its time is open.",
+      "items": [
+        {
+          "tag": "changed",
+          "section": "6",
+          "text": "A condition is a rule on any value from the editor's values list ({gender}, {age}, {dischargeInDays}, Data API values…), not a bed or patient target. The moment shows while its conditions are true and its time is open; with no time set, the whole time they are true."
+        },
+        {
+          "tag": "changed",
+          "section": "6",
+          "text": "The server re-checks a condition whenever a value changes and updates the screen at once. A missing value counts as false unless the moment says to show."
+        },
+        {
+          "tag": "changed",
+          "section": "6",
+          "text": "The bed picture is replaced by a conditions example drawn with the real cards: a men's health check ({gender} = M, 09:00–20:00) and Discharge tomorrow ({dischargeInDays} = 1, no time set)."
+        },
+        {
+          "tag": "changed",
+          "section": "8",
+          "text": "The editor's Only when box sits in Schedule: a value picked with {, a test, a value, All / Any, and When a value is missing."
+        },
+        {
+          "tag": "changed",
+          "section": "4",
+          "text": "Schema: Condition (match, rules, when_missing) replaces PatientCondition; ConditionRule.field takes any value key; new tests is_set and not_set."
+        }
+      ]
+    },
+    {
+      "version": "1.3.0",
+      "date": "2026-12-20",
+      "summary": "A Backend section: MySQL 8 tables, who reads and writes each table, the nightly jobs, and a setup assisted by Claude that loads the default card types and prayer moments.",
+      "items": [
+        {
+          "tag": "new",
+          "section": "15",
+          "text": "tables.mysql.sql: the same 23 tables for MySQL 8, the backend database. The guide lists what differs from PostgreSQL (JSON, UTC times, one open visit per bed, no row-level security)."
+        },
+        {
+          "tag": "new",
+          "section": "15",
+          "text": "Who reads and writes each table, enforced by the API for every query."
+        },
+        {
+          "tag": "new",
+          "section": "15",
+          "text": "Scheduled jobs: Data API fetch 00:05, tomorrow's plans 22:30, retention 03:00, with what happens when one fails."
+        },
+        {
+          "tag": "new",
+          "section": "15",
+          "text": "Setup with the moments-backend-setup skill in Claude Code: creates the tables, loads seed.json (11 built-in card types and the Aladhan API with Sunrise), and turns the five prayer moments on by default for every hospital."
+        },
+        {
+          "tag": "new",
+          "section": "15",
+          "text": "seed.json is generated from the dashboard's own card types each time the guide is built."
+        },
+        {
+          "tag": "changed",
+          "section": "4",
+          "text": "Card action, badge and patient class use the dashboard's values (screen / service / stream; Card name, Today, Event date, Time; IP / OP / ER). A hospital may make card types when central allows it (can_create_card_types)."
+        },
+        {
+          "tag": "issue",
+          "section": "15",
+          "text": "tables.mysql.sql has been checked by a SQL parser, not yet run on a MySQL server."
+        }
+      ]
+    },
+    {
+      "version": "1.2.0",
+      "date": "2026-12-20",
+      "summary": "The guide now matches the real app: its pictures are drawn by the dashboard's own code, and the open questions are decided.",
+      "items": [
+        {
+          "tag": "changed",
+          "section": "3",
+          "text": "Every card and screen picture is drawn by the dashboard's own components and card types, so the guide looks exactly like the app. Screens are Bedside, TV and Signage; the 3:1 home card is marked Planned."
+        },
+        {
+          "tag": "changed",
+          "section": "6",
+          "text": "Prayer times use the app's one route: the Aladhan Data API (admin → Third-Party Services → APIs) per site city, 7 days ahead, one card type per prayer with offset −10 and 20 minutes. Calculated, timetable and minute adjustments are removed."
+        },
+        {
+          "tag": "new",
+          "section": "6",
+          "text": "Sunrise is kept with the prayer times, and any Data API value that is a time can start a card."
+        },
+        {
+          "tag": "changed",
+          "section": "6",
+          "text": "No athan from Moments on any screen; the screens' notification code plays it. A card may only have the soft chime."
+        },
+        {
+          "tag": "changed",
+          "section": "8",
+          "text": "The Moments list, editor and Preview tab follow the real pages: Automatic / Schedule / Preview tabs, the real columns, sections and Card colour picker. Conditions, versions and the Device Manager bulk action are marked Planned."
+        },
+        {
+          "tag": "changed",
+          "section": "8",
+          "text": "Device Manager targets devices by default (a device keeps its location). No approval step: the audit log is enough. Hospitals may create card types only when their agreement allows."
+        },
+        {
+          "tag": "changed",
+          "section": "7",
+          "text": "A16, A09 and A10 are not sent by any hospital yet; they stay in the code and tests."
+        },
+        {
+          "tag": "changed",
+          "section": "14",
+          "text": "All seven open questions are decided."
+        }
+      ]
+    },
+    {
+      "version": "1.1.0",
+      "date": "2026-12-20",
+      "summary": "Prayer times end to end, and moments for some patients only, with versions and card colours.",
+      "items": [
+        {
+          "tag": "new",
+          "section": "6",
+          "text": "Prayer times: the server gets them every night (calculated, Aladhan or the hospital's timetable), stores 30 days in integration_values, and one Prayer moment gives five windows a day with a countdown."
+        },
+        {
+          "tag": "new",
+          "section": "6",
+          "text": "Optional athan: the plan item carries the sound and the time; the screen plays it once by itself, never in quiet hours."
+        },
+        {
+          "tag": "new",
+          "section": "6",
+          "text": "Patient conditions (sex, age, language, patient class, days admitted) checked by the server against the patient in that bed; empty beds are left out unless the moment says otherwise."
+        },
+        {
+          "tag": "new",
+          "section": "6",
+          "text": "Versions of a moment for some patients (e.g. the feminine Arabic welcome) and card colours from the hospital: brand, accent or a custom colour."
+        },
+        {
+          "tag": "new",
+          "section": "8",
+          "text": "Dashboard: Settings → Prayer times, Only for some patients in the Audience step, version tabs in the Content step, and a sample patient in the previews."
+        },
+        {
+          "tag": "changed",
+          "section": "4",
+          "text": "New schema shapes PrayerSettings, IntegrationValues, PatientCondition, MomentVariant and CardStyle; Moment gains conditions, variants and style; PlanItem gains style and sound; visits store sex and birth date."
+        },
+        {
+          "tag": "changed",
+          "section": "10",
+          "text": "Sex and birth date are read by the server only; they never reach a screen, the dashboard, a preview or a log."
+        },
+        {
+          "tag": "open",
+          "section": "14",
+          "text": "Athan on TV, and which prayer-times source each hospital uses."
+        }
+      ]
+    },
+    {
       "version": "1.0.0",
       "date": "2026-12-20",
       "summary": "First release of the target design: data model, API, messages, tables and dashboard screens.",
       "items": [
-        { "tag": "new", "section": "3", "text": "Card formats per screen: CareInn15 shows 3:1 (home banner) and 16:9 (screen-saver card); TV shows 16:9 only." },
-        { "tag": "new", "section": "4", "text": "One moment record with placements per screen and audiences (all, group, device, bed) instead of copies." },
-        { "tag": "new", "section": "6", "text": "The server builds each device's day plan with one resolver; screens only rotate by a fixed rule." },
-        { "tag": "new", "section": "6", "text": "Patient name allowed on that patient's own screen only, behind the hospital's consent switch." },
-        { "tag": "new", "section": "7", "text": "HIS events are pushed by the HL7 middleware to POST /his/events; visits drive HIS moments per bed." },
-        { "tag": "new", "section": "8", "text": "Dashboard: Moments section with CareInn15 and TV tabs, live 3:1 + 16:9 previews, fast full-day preview." },
-        { "tag": "new", "section": "8", "text": "Device Manager bulk action: Add moments / New moment for the selected devices." },
-        { "tag": "open", "section": "14", "text": "TV moment placement (corner card or full-screen slot) still to decide." },
-        { "tag": "open", "section": "14", "text": "Bed vs device as the default target in Device Manager." }
+        {
+          "tag": "new",
+          "section": "3",
+          "text": "Card formats per screen: CareInn15 shows 3:1 (home banner) and 16:9 (screen-saver card); TV shows 16:9 only."
+        },
+        {
+          "tag": "new",
+          "section": "4",
+          "text": "One moment record with placements per screen and audiences (all, group, device, bed) instead of copies."
+        },
+        {
+          "tag": "new",
+          "section": "6",
+          "text": "The server builds each device's day plan with one resolver; screens only rotate by a fixed rule."
+        },
+        {
+          "tag": "new",
+          "section": "6",
+          "text": "Patient name allowed on that patient's own screen only, behind the hospital's consent switch."
+        },
+        {
+          "tag": "new",
+          "section": "7",
+          "text": "HIS events are pushed by the HL7 middleware to POST /his/events; visits drive HIS moments per bed."
+        },
+        {
+          "tag": "new",
+          "section": "8",
+          "text": "Dashboard: Moments section with CareInn15 and TV tabs, live 3:1 + 16:9 previews, fast full-day preview."
+        },
+        {
+          "tag": "new",
+          "section": "8",
+          "text": "Device Manager bulk action: Add moments / New moment for the selected devices."
+        },
+        {
+          "tag": "open",
+          "section": "14",
+          "text": "TV moment placement (corner card or full-screen slot) still to decide."
+        },
+        {
+          "tag": "open",
+          "section": "14",
+          "text": "Bed vs device as the default target in Device Manager."
+        }
       ]
     }
   ]

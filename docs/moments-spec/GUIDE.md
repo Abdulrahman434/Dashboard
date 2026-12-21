@@ -1,4 +1,4 @@
-# CareInn Moments — Developer Guideline v1
+# CareInn Moments — Developer Guideline v1.6
 
 Moments are short cards shown on patient screens at the right time: a welcome with the
 care team after admission, the next prayer, lunch, a visiting-hours change, "discharge
@@ -8,6 +8,11 @@ dashboard, the Central Administration portal, the backend and the screen apps.
 > The current dashboard and bedside apps are a **proof of concept** running on demo tablets.
 > Do not build on their code or copy their data shapes. Build to this guide.
 > Nothing here may change or break the running demo.
+>
+> **The pictures in this guide are drawn by the dashboard's own code** (its card and screen
+> components and its card types), so they look exactly like the app. Names follow the app:
+> Bedside, TV, Signage; Automatic and Schedule moments; Card colour. Anything the app does
+> not have yet is marked **Planned**.
 
 ## 0. Files in this folder
 
@@ -17,7 +22,9 @@ dashboard, the Central Administration portal, the backend and the screen apps.
 | `moments.schema.json` | Machines | JSON Schema 2020-12. **The single source of every data shape.** Generate types from it |
 | `openapi.yaml` | Machines | OpenAPI 3.1: every HTTP endpoint (central, hospital, device, HIS) |
 | `asyncapi.yaml` | Machines | AsyncAPI 3.1: messages pushed to screens and dashboards |
-| `tables.sql` | Machines | PostgreSQL tables, constraints and access rules |
+| `tables.mysql.sql` | Machines | MySQL 8 tables and constraints: **the backend database** (section 15) |
+| `tables.sql` | Machines | The same tables for PostgreSQL, with row-level security |
+| `seed.json` | Machines | Built-in card layouts, card types and the prayer-times Data API, loaded at setup (generated from the dashboard) |
 | `api.html` | People | The API rendered as a browsable page (generated from `openapi.yaml`) |
 | `guide.html` | People | This guide as one page with drawn screens and diagrams (generated; shown in admin → Documentation) |
 | `updates.json` | Both | What changed in each version of this guide, newest first |
@@ -34,16 +41,20 @@ with `node scripts/build-moments-guide.mjs`.
 | Word | Meaning |
 |---|---|
 | **Organization** | A hospital. Every hospital-owned record has `organization_id`. |
-| **Screen type** | `careinn15` (bedside tablet) or `tv` (patient-room TV). |
+| **Screen type** | `bedside` (CareInn15 bedside tablet), `tv` (patient-room TV) or `signage` (corridor and lobby screens). |
 | **Format** | The card's shape: `card_16x9` or `banner_3x1`. |
 | **Card layout** | How a card looks (photo, people, countdown, journey, designed). Made by CareInn central. |
-| **Card type** | A kind of moment: behaviour + defaults (Care team, Discharge tomorrow, Prayer, Announcement). Made by CareInn central. |
+| **Card type** | A kind of moment: behaviour + defaults (Care team, Discharge tomorrow, Dhuhr prayer, Announcement). Made in admin → Moments Creator. |
 | **Moment** | One card a hospital runs: its text, schedule, priority. Based on one card type. |
 | **Placement** | Where a moment shows: one row per (screen type, format), each with its own image and on/off switch. |
 | **Audience** | Who sees it: everyone, device groups, single devices or bed locations; include or exclude. |
 | **Day plan** | Everything one device shows on one day, built by the server. The device only plays it. |
 | **HIS event** | One HL7 ADT event (admit, transfer, discharge…) pushed by the HL7 middleware. |
 | **Visit** | One patient stay in one bed, built from HIS events. |
+| **Data API** | An outside API CareInn calls once a night per site, e.g. prayer times (admin → Third-Party Services → APIs). Its kept values are stored per day; screens never call it. |
+| **Condition** | *Only when* in a moment's Schedule: a rule on values, e.g. `{gender} = M`. The moment shows only while it is true, inside its own time, days and dates. |
+| **Version** | Planned. Another wording, colour or picture of the same moment for some patients (e.g. the feminine Arabic welcome). |
+| **Card colour** | Brand or Accent from the hospital's Identity settings, one of the preset colours, or Custom. |
 
 ---
 
@@ -56,10 +67,10 @@ flowchart TB
     T --> E[Enable per hospital]
   end
   subgraph Hospital["Hospital dashboard"]
-    M[Moments<br/>CareInn15 tab · TV tab] --> P[Placements]
+    M[Moments<br/>Automatic · Schedule · Preview] --> P[Placements]
     M --> A[Audiences]
     DM[Device Manager<br/>bulk: Add moments] --> A
-    PV[Full-day preview]
+    PV[Preview tab]
   end
   subgraph Server["Moments backend"]
     R[Resolver<br/>builds day plans]
@@ -69,18 +80,20 @@ flowchart TB
   E --> M
   P & A --> R
   V --> R
-  R -- plan.updated --> D[CareInn15 / TV]
+  R -- plan.updated --> D[Bedside / TV / Signage]
   D -- GET plan --> R
   D -- ack + log --> Server
   PV -- POST /preview/day-plan --> R
 ```
 
 - **Central** owns layouts and card types and decides which hospitals get which card types.
+  A hospital may create its own card types only when its agreement allows it; central turns
+  that on per hospital (section 8.6).
 - **Hospitals** create moments from the card types they have, choose screens, formats,
   images, schedule and audience. They never edit layouts or card behaviour beyond the
   card type's `editable_fields`.
 - **The server** owns every rule. It builds each device's day plan with **one resolver**.
-  The full-day preview calls the same resolver, so the preview and the screen never disagree.
+  The Preview tab calls the same resolver, so the preview and the screen never disagree.
 - **Screens** play their plan, rotate cards by a fixed rule (section 6.5), confirm what they
   applied and report what they showed. They do not decide which moments apply.
 
@@ -90,11 +103,13 @@ flowchart TB
 
 | Screen type | Formats | Where it shows |
 |---|---|---|
-| `careinn15` | `banner_3x1` | Home screen banner |
-| `careinn15` | `card_16x9` | Screen-saver card (next to the clock) |
-| `tv` | `card_16x9` | TV moment card / full-screen slot |
+| `bedside` | `card_16x9` | Screen saver: the card next to the clock |
+| `bedside` | `banner_3x1` | Home screen card (Layout 5). **Planned**: the editor accepts 3:1 images, the screens do not show them yet |
+| `tv` | `card_16x9` | Home screen card slot, as on tv.careinn.com |
+| `signage` | `card_16x9` | Home screen card slot; no patient, so no patient moments |
 
-Both screens are 1920 × 1080. The ratio is the **card's** shape, not the screen's.
+Every screen is 1920 × 1080 and every card is drawn at 675 × 380 (16:9). The ratio is the
+**card's** shape, not the screen's.
 
 <!-- specimen:formats -->
 
@@ -156,9 +171,9 @@ Rules that matter:
 1. **Ids are server-owned numbers.** Clients never invent ids.
 2. **One name per thing.** The hospital is always `organization_id`, a device is always
    `serial` (to the outside) / `id` (inside), a group is always `device_groups.id`.
-3. **One moment, many placements.** The same moment on CareInn15 and TV is *one* record.
-   It shows in both dashboard tabs with an "Also on TV" / "Also on CareInn15" tag. Never copy
-   a moment to put it on another screen.
+3. **One moment, many placements.** The same moment on Bedside, TV and Signage is *one*
+   record: one row in the Moments list, its Screens column lists them. Never copy a moment to
+   put it on another screen.
 4. **Audiences, not copies.** "Special moment for these 12 devices" is a moment with 12
    `device` audience rows, not 12 moments.
 5. **Card type versions.** A moment stores the `card_type_version` it was saved with.
@@ -215,13 +230,15 @@ A moment with no audience rows is visible nowhere (the dashboard will not activa
 
 | Source | Window on the day |
 |---|---|
-| `manual` | All day (or `schedule.time_windows`) |
-| `schedule` | Each `schedule.time_windows` entry; a window whose end is before its start runs past midnight |
-| `integration` | Each value of the integration for that day, from `before_min` before to `after_min` after (e.g. Dhuhr 12:06 → 12:06–12:26) |
+| `manual_schedule` | One date, from start to end time |
+| `recurrence` | Each `schedule.time_windows` entry on the chosen days; a window whose end is before its start runs past midnight |
+| `third_party` | The card type's `api_trigger`: the time in `time_var` for that site and day, moved by `offset_min`, for `show_for_min` (Dhuhr 11:37, −10, 20 → 11:27–11:47). Values come from the Data API (6.7) |
+| `external_feed` | While the item is in the feed the external API pushes |
 | `his` | From `event + start_offset_min` for `duration_min`, ended early by any `end_events`; only for visits whose `patient_class` is allowed and, if set, events at `location_codes`. `repeat.time_windows` repeat it daily while the visit is open |
 
 All windows are then clipped to the schedule's dates/days, and **quiet hours remove every
-window except `critical` ones**.
+window except `critical` ones**. Quiet hours are edited in Moments → **Rotation** (start, end,
+and an on/off switch); switched off (`quiet_hours: null`), moments show all night.
 
 ### 6.4 Building a day plan (server)
 
@@ -231,18 +248,23 @@ build_plan(device, date):
   visit      = open visit at device.location_id (if any)
   items      = []
   for moment in candidates(device, date):
+      values  = values_for(device, visit, api_values)                      # {gender}, {age}, {dischargeInDays}, API times…
+      if not condition_true(moment.condition, values): continue            # 6.8
+      version = first v in moment.variants where condition_true(v.condition, values)
       for placement in moment.placements where screen_type = device.screen_type and enabled:
-          for window in windows(moment, date, visit, settings):
-              content = fill_tokens(merge(moment.content, placement.content_override), device, visit, settings)
+          for window in windows(moment, date, visit, settings):           # prayer times: 6.7
+              content = merge(moment.content, placement.content_override, version.content_override)
+              content = fill_tokens(content, device, visit, settings, window)
               if content has an unfilled token: skip          # never show {raw_tokens}
-              items.append(PlanItem(moment, placement, window, content))
+              color   = resolve(version.color or moment.color, hospital identity)   # brand / accent / #hex
+              items.append(PlanItem(moment, placement, window, content, color, version.key, moment.chime))
   plan_version = previous + 1 if items differ from the stored plan, else unchanged
   return DayPlan(items sorted by start_at, rotation = settings.rotation, quiet_hours)
 ```
 
 Rebuild a device's plan when any of these change: a moment it could see, its placements or
-audiences, a card type version, the device's location or groups, the hospital's settings,
-the visit at its bed, the day (at local midnight). After a rebuild with a new
+audiences, a card type version, the device's location or groups, the hospital's settings or
+identity colours, the Data API values it uses, the visit at its bed, the day (at local midnight). After a rebuild with a new
 `plan_version`, send `plan.updated` on the device channel.
 
 ### 6.5 Rotation on the screen (the only rule screens apply)
@@ -256,19 +278,152 @@ At any moment the screen shows, per format, the items whose window contains *now
 4. A tap pauses rotation while the user is on the card; rotation resumes 30 s after the last touch.
 5. A `chime` item plays the chime once, when its window starts, not on every rotation.
 
-The dashboard's full-day preview runs this same rule (it is ~40 lines; ship it in the shared
+The dashboard's Preview tab runs this same rule (it is ~40 lines; ship it in the shared
 package, section 13) so preview and screen match second for second.
 
 ### 6.6 Tokens and the patient's name
 
-- Text may contain tokens such as `{patient.first_name}` (full list: `TokenKey` in the schema).
-- The **server** fills them when it builds a plan. Screens never see raw tokens.
+- Text may contain tokens such as `{patientName}`: the same list the editor offers when you
+  type `{` (`TokenKey` in the schema).
+- The **server** fills them when it builds a plan. The one exception is `{countdown}` ("in 8
+  minutes", then "now"), which the screen fills each minute from the item's `countdown_to`.
 - Patient tokens are filled only for the device at that patient's bed, only while the visit
   is open, and only when `moment_settings.patient_name_on_screen = true`. The hospital has
   accepted showing the name; it still reaches that one screen and nowhere else.
 - If a token cannot be filled (no patient in the bed, no nurse assigned), the moment is left
   out of that device's plan. Card types that use patient tokens should also offer a variant
   without them if they must show on empty beds.
+- Prayer cards need no prayer token: each prayer is its own card type, so "Dhuhr prayer" is
+  in its text and `{countdown}` counts down to that card's time.
+
+### 6.7 Prayer times (how the data arrives)
+
+The **server** gets the times through a Data API. Screens and the dashboard never call it.
+
+```mermaid
+sequenceDiagram
+  participant A as api.aladhan.com
+  participant J as Server, nightly 00:05
+  participant DB as api_values
+  participant R as Resolver
+  participant S as Screens
+  J->>A: per site: its city's coordinates, 7 days ahead
+  A-->>J: Fajr 05:10, Sunrise 06:31, Dhuhr 11:37, Asr 14:43 …
+  J->>DB: one row per site and day, only the API's variables
+  J->>R: values changed? rebuild the plans that use them
+  R->>DB: read today's row
+  R->>S: plan.updated
+  S->>R: GET plan: Dhuhr prayer item with countdown_to 11:37
+```
+
+1. **Where the place comes from.** Each site has its default city and country (set when the
+   site is made). The city gives `{site.lat}`, `{site.lng}` and `{site.tz}`, so two sites in
+   different cities get different times from the same API.
+2. **The Data API** (admin → Third-Party Services → APIs, shape `DataApi`): *Prayer times
+   (Aladhan)*, `https://api.aladhan.com/v1/timings/{date}?latitude={site.lat}&longitude={site.lng}&method=4`
+   (method 4 = Umm al-Qura), 7 days ahead, variables `data.timings.Fajr`, `.Sunrise`, `.Dhuhr`,
+   `.Asr`, `.Maghrib`, `.Isha`. **Test** shows the real answer for a chosen site.
+3. **Storage.** Every night at 00:05 the server calls each API once per site and keeps only its
+   variables (`api_values`, one row per site and day). If the API fails, the stored days keep
+   working and the API's *Last fetched* shows the failure; the server never guesses a time.
+4. **Card types.** Each prayer is one card type (Fajr prayer … Isha prayer; source *Third party*,
+   layout *Full image*, badge *Time*) with `api_trigger` {`api_id` api-aladhan, `time_var`
+   `data.timings.Dhuhr`, `offset_min` −10, `show_for_min` 20}. Title "Dhuhr prayer {countdown}".
+5. **Any API with a time.** A card type can use any Data API variable whose value is a time
+   (`HH:mm`): Sunrise from the same API, or a time from another API. Nothing in the resolver is
+   special to prayers.
+6. **No athan from Moments.** The athan is played by the screens' own notification code, not by
+   a moment. A card may only have the soft chime ("Play a soft chime once when it starts").
+7. **Quiet hours** still apply: Fajr at 05:10 inside quiet hours 22:00–06:00 is hidden unless the
+   moment is `critical` or the hospital shortens its quiet hours. The Preview tab shows it.
+
+<!-- specimen:data_api -->
+
+**Worked example: one day at the demo hospital (Riyadh).** The stored row and the Dhuhr item
+the server puts in each screen's plan (plan times are UTC; Riyadh is UTC+3):
+
+```json
+{ "api_id": "api-aladhan", "organization_id": 4, "date": "2027-01-03",
+  "values": { "data.timings.Fajr": "05:10", "data.timings.Sunrise": "06:31",
+              "data.timings.Dhuhr": "11:37", "data.timings.Asr": "14:43",
+              "data.timings.Maghrib": "17:05", "data.timings.Isha": "18:35" } }
+
+{ "moment_id": 8, "format": "card_16x9", "priority": "high",
+  "start_at": "2027-01-03T08:27:00Z", "end_at": "2027-01-03T08:47:00Z",
+  "countdown_to": "2027-01-03T08:37:00Z", "layout_key": "image_full_dark",
+  "color": "#16274D", "chime": true,
+  "content": { "title": { "en": "Dhuhr prayer {countdown}", "ar": "صلاة الظهر {countdown}" },
+               "subtitle": { "en": "Pray as you are able", "ar": "صلِّ على قدر استطاعتك" } } }
+```
+
+<!-- specimen:prayer_day -->
+
+### 6.8 Conditions, versions and colours
+
+**In the dashboard today:** *Only when* on the hospital's scheduled moments, and Card colour.
+The bedside screen checks it too. **Planned:** versions, and the server leaving a moment out of a device's plan when its condition is false (points 4–5).
+
+**Every moment has a time.** Start and end time, days, and start and end dates are always set.
+A **condition** is added on top, under *Only when* in Schedule, for example `{gender} = M`. It
+is not a target: the moment still goes to the screens in Where; the condition decides whether it
+shows on each of them **during its time**.
+
+1. **Time and condition, both.** A moment shows only inside its time, days and dates **and**
+   while its condition is true. To cover a whole year, set the dates (e.g. 1 Jan – 31 Dec 2027),
+   the days (all) and the hours you want (e.g. 00:00 – 11:59); the condition does the rest.
+2. **One line, the same everywhere.** Written exactly like the card conditions in
+   admin → Moments Creator, and checked by the same rules:
+   - values `{name}`: type `{` to pick one (hospital values `{gender}` M / F, `{age}`,
+     `{language}`, `{patientClass}`, `{admittedDays}`, `{dischargeInDays}`, `{surgeryToday}`,
+     `{room}`…, or a Data API value such as `{data.timings.Dhuhr}`);
+   - compare `=` `!=` `>` `<` `>=` `<=`, join `&` (and) `|` (or), group with `( )`;
+   - e.g. `{gender} = F & {age} >= 40`, `({dischargeInDays} = 1 | {surgeryToday} = yes) & {language} = ar`.
+3. **Missing value = false.** A value the screen doesn't have (no patient, not sent) is empty, so
+   a rule on it is false and the moment does not show. A condition that can't be read is false
+   too: a broken rule never shows a card by mistake. The editor refuses to save one.
+4. **The server decides per device.** A moment with a condition on patient values (`{gender}`,
+   `{age}`, `{dischargeInDays}`…) is checked **for each device** against the patient in that
+   device's location (its room and bed). If the condition is false, the server **leaves the
+   moment out of that device's plan**: it is never sent to that bedside. Moments without a
+   condition, or with one that needs no patient value, go to every device in Where as usual.
+5. **When the server checks again.** Each time, it re-checks every moment with a condition for
+   every device in the patient's location, rebuilds those plans and pushes `plan.updated`:
+   - **on admission** (A01, and A02 transfer to the new bed): the patient's values are known;
+   - **on any other trigger from o-sense** (A08 update, A03 discharge, A13 cancel, A16, A25…):
+     a value may have changed;
+   - **nightly** in Tomorrow's plans (15.3), which also turns a new day's `{dischargeInDays}`;
+   - **on a manual sync** from the hospital, sent from the dashboard after adding or changing a
+     moment.
+   Example: Pink October has `{gender} = F`. A male patient is admitted to 301-B: the server
+   re-checks and 301-B's plan has no Pink October. He is discharged and a female patient is
+   admitted: on her A01 the plan for 301-B gets it.
+6. **The bedside checks too.** The screen runs the same condition again with its own patient
+   (`{gender}`, `{age}`, `{dischargeInDays}`…) before showing a card or ringing its chime, so a
+   moment that reached it before an update never shows to the wrong patient. Values never leave
+   the server in logs or the dashboard; religion, nationality and diagnosis are not values, so
+   they can never be conditions.
+7. **Versions** (planned) use the same one-line condition: the **first** version whose condition
+   is true is used, otherwise the moment's own content. A version holds only what differs
+   (title, subtitle, button, colour, picture). At most 5 per moment.
+8. **Card colour** (`color`): `brand` or `accent` take the hospital's colours from its Identity
+   settings; a preset or Custom colour is a fixed `#RRGGBB`. The plan item carries the final
+   colour, so screens never look up identity themselves. Changing identity rebuilds plans.
+
+```mermaid
+flowchart TB
+  A[Moment goes to this screen: Where] --> T{Inside its time,<br/>days and dates?}
+  T -- no --> X[Not shown now]
+  T -- yes --> B{Only when set?}
+  B -- no --> E
+  B -- yes --> C{Condition true?<br/>missing value = false}
+  C -- no --> X
+  C -- yes --> E[First version whose condition is true, else the moment's own content]
+  E --> G[Fill values, set colour]
+  G --> H[Shown on this screen]
+  V[Admission · o-sense trigger · nightly · manual sync] -. re-check per device .-> C
+```
+
+<!-- specimen:cond_example -->
 
 ---
 
@@ -309,12 +464,15 @@ sequenceDiagram
 |---|---|---|
 | A01 admit / A04 register | Opens a visit at the location | Welcome, Care team (start +2 h) |
 | A02 transfer | Moves the visit to the new location (old bed is freed) | Moments follow the patient's new screen; old screen loses patient moments |
-| A08 update | Updates names, care team, expected discharge | Re-fills tokens |
-| A16 pending discharge | `pending_discharge`, sets expected discharge | Discharge tomorrow / today |
+| A08 update | Updates names, sex, birth date, care team, expected discharge | Re-fills tokens; re-checks conditions and versions |
+| A16 pending discharge * | `pending_discharge`, sets expected discharge | Discharge tomorrow / today |
 | A25 cancel pending discharge | Back to `admitted` | Ends discharge moments |
 | A03 discharge | Closes the visit; bed free | Ends all patient moments on that screen |
 | A11 / A12 / A13 cancel admit / transfer / discharge | Reverts the matching change | Undoes the effect above |
-| A09 / A10 departing / arriving (with location code, e.g. OR, PACU) | Adds a milestone | Surgery journey steps |
+| A09 / A10 departing / arriving * (with location code, e.g. OR, PACU) | Adds a milestone | Surgery journey steps |
+
+\* No hospital sends A16, A09 or A10 today. Build and test them anyway; they stay in the
+code for when a hospital does. OR and PACU codes are set per hospital in its location mapping.
 
 Orders and results (ORM / ORU) are out of v1; they will add milestones the same way.
 
@@ -337,133 +495,115 @@ pattern; **edits happen inline or in centred pop-ups, never side drawers**; no n
 ### 8.1 Navigation
 
 ```
-Sidebar
-└─ Moments                         ← its own section
-   ├─ CareInn15                    ← tab: moments with a careinn15 placement
-   ├─ TV                           ← tab: moments with a tv placement
-   └─ Settings                     ← rotation, quiet hours, patient name consent
+Content Manager
+└─ Moments                         ← its own page
+   ├─ Automatic moments            ← tab: HIS, Data API and feed moments
+   ├─ Schedule moments             ← tab: recurring and one-time moments
+   ├─ Preview                      ← tab: the real screen at any time, with why each moment shows
+   └─ Rotation                     ← button: rotation, quiet hours, patient name consent
 ```
 
-A moment placed on both screens appears in both tabs, tagged "Also on TV" / "Also on
-CareInn15". Turning a screen off for a moment (its placement switch) removes it from that tab.
+One moment on several screens is **one row**; its Screens column lists them and the Screen
+filter narrows the list.
 
 ### 8.2 Moments list (each tab)
 
-Shared table pattern: search, column filters, bulk-select checkbox column, row actions.
+Shared table pattern: search, filters (Source, Screen, Status), bulk-select checkbox column.
+
+<!-- specimen:list -->
 
 | Column | Content |
 |---|---|
 | ☐ | Bulk select |
-| Moment | Internal name + card type icon |
-| Shows | Schedule in words: "Every day 09:00–21:00", "2 h after admission, 48 h", "At each prayer" |
-| Audience | "All screens", "Ward 3A", "12 devices", "Ward 3A except 2 devices" |
-| Formats | CareInn15 tab: `3:1` `16:9` chips (filled = on). TV tab: `16:9` |
-| Priority | Critical / High / Normal / Low |
-| Status | Active switch; Draft / Paused / Archived as a label |
-| Delivered | "118 of 120 screens" from `/moments/{id}/delivery`; never "Delivered" before devices confirm |
-| ⋯ | Edit, Duplicate, Preview day, Pause, Archive |
+| Preview | The real card, small |
+| Moment | Name in English and Arabic |
+| When it shows | In words: "Every day 10:00–22:00", "The day before a planned discharge, for 24 h", "10 min before Dhuhr, for 20 min" |
+| Groups | "All screens", "Ward 4A" |
+| Screens | Bedside, TV, Signage |
+| Priority | Low / Medium / High / Critical, changed in the row |
+| On | Switch |
 
-Bulk actions: Activate, Pause, Archive, Set priority.
+When it shows ends with the condition, e.g. "Daily, 09:00 – 20:00 · only when {gender} = M".
+Planned: a Delivered column ("118 of 120 screens", from device acks only).
 
 ### 8.3 Moment editor (centred pop-up)
 
 <!-- specimen:editor -->
-```
-┌──────────────────────────── New moment · Announcement ─────────────────────────────┐
-│  Content     Schedule     Audience     Screens & images                            │
-│ ─────────────────────────────────────────────────────────────────────────────────  │
-│  [form for the selected step]            │  Live preview                            │
-│                                          │  CareInn15:  ┌───── 3:1 ─────┐          │
-│                                          │              └───────────────┘          │
-│                                          │              ┌── 16:9 ──┐               │
-│                                          │              └──────────┘               │
-│                                          │  TV:         ┌── 16:9 ──┐               │
-│                                          │              └──────────┘               │
-│                                          │  [EN | AR | UR]   [Preview day ▸]       │
-│                                  [Cancel]  [Save as draft]  [Save and activate]     │
-└────────────────────────────────────────────────────────────────────────────────────┘
-```
 
-- **Content:** title, subtitle, button, people: only fields in the card type's
-  `editable_fields` are editable; the rest show the card type's value, read-only.
-- **Schedule:** dates, days, time windows (or the card type's HIS / integration timing,
-  editable only if `trigger_timing` is in `editable_fields`).
-- **Audience:** All screens · Device groups · Devices · Beds, each with include / exclude.
-- **Screens & images:** a switch per placement. Opened from the CareInn15 tab, the 3:1 and
-  16:9 placements are on by default and the TV one off; opened from the TV tab, the reverse.
-  Each placement gets its upload + crop at the exact ratio.
-- **Live preview:** CareInn15 shows **both 3:1 and 16:9**, TV shows **16:9 only**, rendered
-  with the real layout, the hospital's fonts and colours, in the chosen language. Tokens show
-  sample values ("Sara").
+The real editor: left, the **On** switch and four sections that open and close; right, the
+**Card colour** picker and the live preview.
 
-### 8.4 Full-day preview
+- **Content:** Title and Subtitle in English and Arabic (type `{` to add a value), Badge (None,
+  Card name, Today, Event date, Time) and Action. Only fields in the card type's
+  `editable_fields` can be changed.
+- **Images:** one image per ratio (16:9 now, 3:1 planned).
+- **Schedule:** time range, "Play a soft chime once when it starts", days, start and end date,
+  and **Only when** (a checkbox; ticked, an outlined box opens with the Condition line, typed like
+  the card conditions in Moments Creator). For automatic moments the card type's timing shows
+  instead.
+- **Where:** Screens (Bedside, TV, Signage), Groups (none selected = all screens), Priority.
+- **Rotation** (button on the page): how long each priority stays on screen, and **Quiet hours**
+  (on/off switch, start and end time). While on, no moments and no chime from start to end.
+- **Card colour:** Brand · Accent · four preset colours · Custom.
+- **Preview:** EN / AR, Bedside / TV / Signage, Screen / Card, drawn with the real layout and the
+  hospital's colours.
 
-Opened from the list (row action), the editor, or a device. A full-width centred pop-up.
+<!-- specimen:conditions -->
+
+**Planned addition to the same editor**
+
+- **Versions** (in Content): tabs **Everyone · Female patients · + Add version**. A version
+  starts with *Applies when* (a condition line), then only the fields that differ; empty fields
+  show the Everyone text in grey. Each version can have its own Card colour.
+
+<!-- specimen:variants -->
+
+### 8.4 Preview tab
 
 <!-- specimen:preview -->
-```
-┌──────────────────────────────── Preview a day ────────────────────────────────────┐
-│ For: (•) Device [R58N12…  ▾]  ( ) Group [Ward 3A ▾]  ( ) All CareInn15            │
-│ Date: [Thu 1 Jan 2027 ▾]   Sample patient: [on] admitted yesterday 10:00          │
-│                                                                                    │
-│   ┌──────── 3:1 ────────┐   ┌──── 16:9 ────┐        (TV: one 16:9 frame)          │
-│   │  card at 12:06      │   │              │                                      │
-│   └─────────────────────┘   └──────────────┘                                      │
-│                                                                                    │
-│ ▶ ❚❚   Speed [1 h = 1 s ▾]            12:06                                         │
-│ 00 ──── 06 ──── 09 ────── 12 ─|──── 15 ──── 18 ──── 21 ──── 24   ← scrubber        │
-│ Care team     ███████████████████████████████████████████                         │
-│ Prayer            █      █          █        █      █                              │
-│ Visiting hrs            ██████████████████████████                                 │
-│ Quiet hours ░░░░░                                               ░░░░░              │
-│                                                                                    │
-│ ⚠ 15:30–16:00 nothing to show   ⚠ 18:00–18:20 five moments at once                 │
-└────────────────────────────────────────────────────────────────────────────────────┘
-```
 
-- Calls `POST /preview/day-plan` (same resolver as devices) and runs the rotation rule
-  (6.5) on the client to animate.
-- Play the whole day fast: speeds 1 h = 1 s (whole day in 24 s), 1 h = 5 s, real time.
-  Drag the scrubber to jump. The frames show exactly what the screen would show then.
-- One timeline row per moment; quiet hours shaded; the current preview time is a line.
-- Warnings from the API: empty periods, crowded periods, quiet-hour overlaps, missing
-  media, unfilled tokens.
-- Unsaved edits in the editor are previewed through `draft_moments`.
-- HIS moments use the **sample patient**, never a real one.
+- **Screen:** Bedside / TV / Signage, English / Arabic, time, day and ward.
+- **Patient:** a sample situation (Admitted, Discharge planned, Discharge cancelled,
+  Discharged), sample **Gender** (M / F) and **Age**, and surgery journey; never a real patient.
+  A moment whose condition is false says so in Why ("Only when {gender} = M: not true for this
+  patient"); one outside its dates says "Outside its dates".
+- The real screen at that time, and a table of every moment: **On screen** (Showing, Queued,
+  Not shown) and **Why**.
+- Target design: the server's `POST /preview/day-plan` gives this answer (same resolver as the
+  devices), and a timeline plays the whole day fast (1 h = 1 s) with a scrubber.
 
-### 8.5 Device Manager: moments per device
+### 8.5 Device Manager: moments per device (planned)
 
 <!-- specimen:bulk -->
-```
-☑ 12 selected   [Add moments ▾]  [Remove moments]  [Move to group]  …
-```
 
-- The bulk bar appears as soon as one device is selected (tablets and TVs alike).
+- The bulk bar appears as soon as one device is selected (tablets, TVs and signage alike).
 - **Add moments** opens a centred pop-up with two choices:
-  1. *Add existing moments* — pick from the hospital's active moments (filtered to the
-     selected devices' screen types) → `POST /moments/bulk-audience`.
-  2. *New moment for these devices* — opens the moment editor with the audience already
-     set to the selected devices → `POST /moments`.
-- **Remove moments** lists only moments that target those devices individually (device
-  audience rows). Moments that reach them through a group or "All screens" are shown
-  greyed with "Reaches these devices through Ward 3A"; change those in the moment itself.
-- Each device row shows "Moments: 14" (from its current plan) and opens the full-day
-  preview for that device.
-- Prefer **beds** over devices for patient-room content: a swapped tablet keeps the bed's
-  moments. The pop-up offers "Target their beds instead" when all selected devices have a bed.
+  1. *Add existing moments* — pick from the hospital's moments for the selected screens
+     → `POST /moments/bulk-audience`.
+  2. *New moment for these devices* — opens the moment editor with Where already set to the
+     selected devices → `POST /moments`.
+- **Remove moments** lists only moments that target those devices individually. Moments that
+  reach them through a group or "All screens" show greyed with "Reaches these devices through
+  Ward 4A"; change those in the moment itself.
+- **Devices are the default target.** A device keeps its location, so targeting the device is
+  enough; there is no separate bed targeting in this pop-up.
 
 ### 8.6 Central Administration (CareInn Super Admin)
 
 - **Card layouts:** list + editor, formats supported, design tokens, preview in each format.
 - **Card types:** list + editor: source and trigger, tokens, editable fields, defaults,
   screens allowed; Draft → Publish (new version) → Retire.
-- **Hospitals:** per hospital, a switch per card type (`organization_card_types`).
+- **Hospitals:** per hospital, a switch per card type (`organization_card_types`), and a switch
+  that lets the hospital create its own card types when its agreement allows it (off by default).
+- **APIs** (Third-Party Services → APIs): the Data APIs, their variables and *Last fetched*.
 - **Integration log:** HIS events received per hospital, status (applied / ignored / failed)
   and unknown location codes to fix.
+- **No approval step.** A moment goes live when it is saved and switched on; the audit log
+  (who changed what, when) is enough.
 
 ---
 
-## 9. Screen apps (CareInn15 and TV)
+## 9. Screen apps (Bedside, TV and Signage)
 
 1. On start: register/handshake with the device token, subscribe to `devices/{serial}`,
    `GET /devices/{serial}/plan`.
@@ -472,7 +612,8 @@ Opened from the list (row action), the editor, or a device. A full-width centred
 4. Keep the last plan on disk. Offline, keep playing it; never invent content.
 5. Pre-load the media of items starting in the next 30 minutes.
 6. Batch `moment_log` entries; send every 5 minutes or 50 entries.
-7. Render only `layout_key`s the app knows; an unknown layout falls back to `photo` and logs it.
+7. Render only `layout_key`s the app knows; an unknown layout falls back to `image_full_dark` and logs it.
+8. Play no athan for a moment. The athan belongs to the screen's notification code.
 
 ---
 
@@ -485,6 +626,9 @@ Opened from the list (row action), the editor, or a device. A full-width centred
   its plan.
 - Patient fields: only first name / display name, language, care-team names, admission and
   discharge dates. No MRN on screens (stored hashed), no diagnosis, no results.
+- `{gender}` and `{age}` (from sex and birth date) are read by the server for conditions and
+  versions only. They never reach a screen, the dashboard, a preview or a log; screens do not
+  log which version they showed.
 - Retention: patient fields cleared 24 h after discharge; HIS payload patient data after
   7 days; logs 13 months.
 - Every change in the dashboard is audited (`created_by`, `updated_by`, revision).
@@ -497,12 +641,14 @@ Opened from the list (row action), the editor, or a device. A full-width centred
 |---|---|---|
 | 1 | **Backend core**: tables, central + hospital endpoints, media upload, settings | Every `openapi.yaml` hospital/central operation passes contract tests generated from the spec |
 | 2 | **Resolver + day plans**: candidates, audiences, windows, tokens, rotation package, device endpoints, `plan.updated` | Same input → same plan in tests; preview and device plans byte-identical for one device |
-| 3 | **Dashboard Moments section**: CareInn15 / TV tabs, editor, live 3:1 + 16:9 previews | A moment on both screens is one record shown in both tabs; TV never offers 3:1 |
-| 4 | **Full-day preview** | Whole day plays in 24 s; scrubbing shows the same card the device shows at that time |
+| 3 | **Dashboard Moments page**: Automatic / Schedule / Preview tabs, editor, live preview | A moment on two screens is one row; TV and Signage never offer 3:1 |
+| 4 | **Preview tab on the server's resolver** | Whole day plays in 24 s; scrubbing shows the same card the device shows at that time |
 | 5 | **Device Manager bulk action** | 12 selected devices → one call → their plans change, delivery count reaches 12 of 12 |
 | 6 | **HIS**: `/his/events`, visits, milestones, urgent push | A01 for bed 301-B: within 10 s only that screen shows "Welcome, Sara" two hours later; A03 removes it |
 | 7 | **Screen apps** play plans, ack, log, offline | Pull the network: the screen keeps playing; reconnect: it catches up without restart |
 | 8 | **Central admin + integration log** | A new card type goes Draft → Published → visible to enabled hospitals only |
+| 9 | **Data APIs and prayer times** | Two sites in different cities get their own times; changing an API's URL refetches its 7 days and moves the windows on every screen; a card type on Sunrise works like one on Dhuhr |
+| 10 | **Conditions and versions** | A moment with `{gender} = M` shows only where the value is M and only inside its time, days and dates; an A08 changing the value shows or hides it within 10 s; a missing value or a broken condition never shows it |
 
 ---
 
@@ -539,11 +685,120 @@ Opened from the list (row action), the editor, or a device. A full-width centred
 
 ---
 
-## 14. Open questions
+## 14. Decisions (were open questions)
 
-1. TV moment placement on the TV screen: a corner card over live TV, or a full-screen slot
-   between channels? (Affects the TV layout only; the data model is the same.)
-2. Bed vs device targeting as the default in Device Manager (section 8.5 recommends beds).
-3. Which hospitals send A16 / A09 / A10, and their location codes for OR and PACU.
-4. Should hospitals be allowed to create their own card types, or only central? (v1: central only.)
-5. Approval step before a moment goes live (editor → approver) — needed in v1?
+| # | Question | Decision |
+|---|---|---|
+| 1 | TV moment placement | Follow tv.careinn.com: the home screen card slot (section 3). |
+| 2 | Bed or device targeting by default | Devices. A device keeps its location (8.5). |
+| 3 | Which hospitals send A16 / A09 / A10 | None yet. Keep them in the code and tests (7.2). |
+| 4 | Hospital-made card types | Central makes them; a hospital may when its agreement allows (8.6). |
+| 5 | Approval step before going live | Not needed; the audit log is enough (8.6). |
+| 6 | Athan on TV or Bedside | No athan from Moments on any screen; the notification code plays it (6.7). |
+| 7 | Prayer times source | Each site's city and country, through the Aladhan Data API; Sunrise added; any API time can drive a card (6.7). |
+
+---
+
+## 15. Backend
+
+What the backend team builds, in order. The database is **MySQL 8**; the same tables exist for
+PostgreSQL. Setup is assisted by Claude through the `moments-backend-setup` skill (15.4).
+
+### 15.1 Database
+
+Use `tables.mysql.sql` (MySQL 8.0.16 or later, InnoDB, utf8mb4). `tables.sql` holds the same 23
+tables for PostgreSQL. Table and column names are the same in both and match `moments.schema.json`.
+
+| Topic | MySQL 8 (`tables.mysql.sql`) | PostgreSQL (`tables.sql`) |
+|---|---|---|
+| Fixed lists (screen type, priority…) | `ENUM(...)` on the column | Shared `create type` enums |
+| Texts, schedules, triggers, lists | `JSON`, checked with `JSON_TYPE` / `JSON_LENGTH` | `jsonb`, arrays |
+| Times | `DATETIME(3)`, always UTC; the API converts to the hospital's timezone | `timestamptz` |
+| One open visit per bed | Generated column `open_location_id` + `UNIQUE` | Partial unique index |
+| Who can see which rows | **The API only** (15.2); MySQL has no row-level security | Row-level security as well as the API |
+| Words to quote | `` `key` ``, `` `values` ``, `` `date` ``, `` `at` `` | none |
+
+If the backend uses an ORM, generate its models and first migration from `tables.mysql.sql`
+with the same names; do not hand-design new ones.
+
+### 15.2 Who reads and writes each table
+
+Every query a hospital user makes is filtered by the `organization_id` in their token. No
+dashboard, screen or middleware connects to the database directly; only the API does, with its
+own database user.
+
+| Tables | Hospital users | CareInn central | Devices | HL7 middleware | Server jobs |
+|---|---|---|---|---|---|
+| `card_layouts`, `card_types`, `card_type_versions` | Read (published, enabled) | Read and write | — | — | Read |
+| `organization_card_types` | Read own | Read and write | — | — | Read |
+| `data_apis` | — | Read and write | — | — | Read |
+| `api_values` | Read own | Read | — | — | Write |
+| `moment_settings` | Read and write own (not `can_create_card_types`) | Read and write | — | — | Read |
+| `moments`, `moment_placements`, `moment_audiences` | Read and write own (`moments.edit`) | Read | — | — | Read |
+| `locations`, `devices`, `device_groups`, `device_group_members` | Read and write own | Read | Own row: `last_seen_at`, acks | — | Read |
+| `media_assets` | Read and write own; read central | Read and write | — | — | Read |
+| `his_events` | — | Read (integration log) | — | Insert only, through `POST /his/events` | Read and write |
+| `patient_visits`, `visit_milestones` | — | — | — | — | Read and write |
+| `device_plans`, `device_plan_moments` | Read counts only (delivery) | Read counts | Own plan only, through `GET plan` | — | Write |
+| `moment_log` | Read own (reports) | Read | Insert own, through `POST log` | — | Delete old rows |
+| `alerts`, `alert_audiences` | Read and write own | Read | Through their plan channel | — | Read |
+
+Patient tables are server-only: no hospital user, preview or report reads `patient_visits`.
+
+### 15.3 Scheduled jobs
+
+All times are the site's local time. Each job logs its run; a failed run shows in admin.
+
+| Job | When | What it does | If it fails |
+|---|---|---|---|
+| Data API fetch | 00:05 | For each Data API and each site: fill the URL from the site (`{site.lat}`, `{site.lng}`, `{date}`…), call it for the API's `days` ahead, keep only its variables, upsert `api_values`; rebuild plans that use a changed value | Stored days keep working; *Last fetched* shows the error; retry at 01:05 and 02:05 |
+| Tomorrow's plans | 22:30 | Build every device's plan for tomorrow (6.4), so screens can fetch it at 23:00 (section 9). Re-checks every moment's condition per device against the patient in that location (6.8) | Screens keep today's plan and fetch again after midnight |
+| Retention | 03:00 | Clear `patient_*` fields 24 h after discharge; strip patient data from `his_events.payload` after 7 days; delete `moment_log` rows older than 13 months | Runs again next night; nothing is shown on screens meanwhile |
+
+Everything else is event-driven, not a job: a saved moment, a changed setting or an HIS event
+rebuilds the affected plans at once and sends `plan.updated`. For conditions (6.8):
+
+| Trigger | Devices re-checked |
+|---|---|
+| Admission (A01) or transfer (A02) from o-sense | Every device in the patient's new location |
+| Any other o-sense message for an open visit (A08, A03, A13, A16, A25…) | Every device in that patient's location |
+| Tomorrow's plans, 22:30 | Every device |
+| Manual sync from the hospital (dashboard, after adding or changing a moment) | Every device the moment's Where reaches |
+
+### 15.4 Setup, assisted by Claude
+
+Do the first setup with Claude Code, from the dashboard repository:
+
+```
+claude
+/moments-backend-setup
+```
+
+The skill asks which database and environment, then walks through each step, shows every
+command before it runs and checks the result:
+
+1. Creates the 23 tables (`tables.mysql.sql`, or a migration generated from it).
+2. Loads `seed.json`: the card layouts and the 11 built-in card types (Care team, Discharge
+   tomorrow, Surgery journey, Meal, Announcement, City events, and the five prayer cards), and
+   the **Prayer times (Aladhan)** Data API with Fajr, Sunrise, Dhuhr, Asr, Maghrib and Isha.
+3. Enables the card types for each hospital and sets each site's city and country.
+4. Creates the **prayer moments, on by default**: five active moments per hospital, on Bedside,
+   TV and Signage, for all screens. Other card types are enabled but have no moment until the
+   hospital switches them on.
+5. Runs the first prayer-times fetch for one site and shows the times to compare.
+
+The skill never asks for a password in the chat and asks before every write.
+`seed.json` is rebuilt from the dashboard's card types each time the guide is built, so the
+backend starts with exactly what the dashboard shows.
+
+### 15.5 Build order
+
+| # | Build | Done when |
+|---|---|---|
+| 1 | Tables and seed (15.4) | The skill's checks all pass |
+| 2 | Central and hospital endpoints (`openapi.yaml`), with the access rules in 15.2 | Contract tests pass; a hospital token never sees another hospital's rows |
+| 3 | Data API job (15.3) | Two sites in different cities have different times for 7 days |
+| 4 | Resolver and day plans (6.1–6.6), shared rotation package (13) | Same input → same plan; preview and device plan identical |
+| 5 | Device endpoints and `plan.updated` (`asyncapi.yaml`) | A saved moment reaches its screens within 60 s, urgent ones within 10 s |
+| 6 | HIS intake (section 7), visits and milestones | A01 at bed 301-B gives that screen the Care team card 2 h later; A03 removes it |
+| 7 | Retention job and logs | Rows past their age are gone the next morning |

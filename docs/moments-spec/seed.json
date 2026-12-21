@@ -1,0 +1,646 @@
+{
+  "$comment": "Built from the dashboard's card types by scripts/build-moments-guide.mjs. Load with the moments-backend-setup skill. Ids are for a new, empty database.",
+  "card_layouts": [
+    {
+      "id": 1,
+      "key": "people",
+      "name": {
+        "en": "People",
+        "ar": "أشخاص"
+      },
+      "formats": [
+        "card_16x9"
+      ],
+      "design": {},
+      "status": "published",
+      "version": 1
+    },
+    {
+      "id": 2,
+      "key": "image_full_dark",
+      "name": {
+        "en": "Full image",
+        "ar": "صورة كاملة"
+      },
+      "formats": [
+        "card_16x9"
+      ],
+      "design": {},
+      "status": "published",
+      "version": 1
+    },
+    {
+      "id": 3,
+      "key": "journey_stepper",
+      "name": {
+        "en": "Journey",
+        "ar": "الرحلة"
+      },
+      "formats": [
+        "card_16x9"
+      ],
+      "design": {},
+      "status": "published",
+      "version": 1
+    },
+    {
+      "id": 4,
+      "key": "image_left_gradient",
+      "name": {
+        "en": "Image left",
+        "ar": "صورة يسار"
+      },
+      "formats": [
+        "card_16x9"
+      ],
+      "design": {},
+      "status": "published",
+      "version": 1
+    }
+  ],
+  "card_types": [
+    {
+      "id": 1,
+      "key": "care_team",
+      "name": {
+        "en": "Care team",
+        "ar": "فريق الرعاية",
+        "ur": "نگہداشت ٹیم"
+      },
+      "category": "automatic",
+      "source": "his",
+      "layout_id": 1,
+      "screen_types": [
+        "bedside",
+        "tv"
+      ],
+      "his_trigger": {
+        "start_events": [
+          "A01"
+        ],
+        "start_offset_min": 120,
+        "duration_min": 2880,
+        "end_events": [
+          "A11"
+        ],
+        "patient_classes": [
+          "IP"
+        ]
+      },
+      "tokens": [
+        "doctorName",
+        "nurseName",
+        "nurseImage",
+        "doctorImage"
+      ],
+      "editable_fields": [
+        "priority",
+        "audience",
+        "title",
+        "subtitle",
+        "cta",
+        "media"
+      ],
+      "defaults": {
+        "title": {
+          "en": "Meet your care team",
+          "ar": "تعرّف على فريق رعايتك",
+          "ur": "اپنی نگہداشت ٹیم سے ملیں"
+        },
+        "subtitle": {
+          "en": "With you step by step on your way to recovery",
+          "ar": "يرافقانك خطوة بخطوة في رحلة تعافيك",
+          "ur": "صحت یابی کے سفر میں قدم بہ قدم آپ کے ساتھ"
+        },
+        "badge": "none",
+        "cta": {
+          "type": "screen",
+          "target": "careme",
+          "label": {
+            "en": "CareMe",
+            "ar": "كير مي",
+            "ur": "کیئر می"
+          }
+        },
+        "people": [
+          {
+            "name": {
+              "en": "{nurseName}",
+              "ar": "{nurseName}"
+            },
+            "role": {
+              "en": "Your nurse",
+              "ar": "ممرضتك"
+            },
+            "photo": "{nurseImage}"
+          },
+          {
+            "name": {
+              "en": "{doctorName}",
+              "ar": "{doctorName}"
+            },
+            "role": {
+              "en": "Your doctor",
+              "ar": "طبيبك"
+            },
+            "photo": "{doctorImage}"
+          }
+        ]
+      },
+      "default_priority": "normal",
+      "status": "published",
+      "version": 2
+    },
+    {
+      "id": 2,
+      "key": "discharge_tomorrow",
+      "name": {
+        "en": "Discharge tomorrow",
+        "ar": "الخروج غدًا",
+        "ur": "کل ڈسچارج"
+      },
+      "category": "automatic",
+      "source": "his",
+      "layout_id": 2,
+      "screen_types": [
+        "bedside",
+        "tv"
+      ],
+      "his_trigger": {
+        "start_events": [
+          "A16"
+        ],
+        "end_events": [
+          "A13",
+          "A03"
+        ],
+        "patient_classes": [
+          "IP"
+        ]
+      },
+      "tokens": [],
+      "editable_fields": [
+        "priority",
+        "audience",
+        "title",
+        "subtitle",
+        "media",
+        "cta"
+      ],
+      "defaults": {
+        "title": {
+          "en": "Your discharge is tomorrow",
+          "ar": "موعد خروجك غدًا بإذن الله",
+          "ur": "آپ کا ڈسچارج کل ہے"
+        },
+        "subtitle": {
+          "en": "Before you leave: your medicines, nurse instructions and follow-up",
+          "ar": "قبل خروجك: أدويتك، وتعليمات الممرضة، وموعد المتابعة",
+          "ur": "جانے سے پہلے: دوائیں، نرس کی ہدایات اور فالو اپ"
+        },
+        "badge": "event_date",
+        "cta": {
+          "type": "screen",
+          "target": "careme",
+          "label": {
+            "en": "CareMe",
+            "ar": "كير مي",
+            "ur": "کیئر می"
+          }
+        }
+      },
+      "default_priority": "normal",
+      "status": "published",
+      "version": 3
+    },
+    {
+      "id": 3,
+      "key": "patient_journey",
+      "name": {
+        "en": "Surgery journey",
+        "ar": "رحلة العملية",
+        "ur": "آپریشن کا سفر"
+      },
+      "category": "automatic",
+      "source": "his",
+      "layout_id": 3,
+      "screen_types": [
+        "bedside",
+        "tv"
+      ],
+      "his_trigger": {
+        "start_events": [
+          "A09",
+          "A10"
+        ],
+        "location_codes": [
+          "OR",
+          "PACU"
+        ],
+        "end_events": [
+          "A03"
+        ]
+      },
+      "tokens": [],
+      "editable_fields": [
+        "audience",
+        "title",
+        "subtitle",
+        "media"
+      ],
+      "defaults": {
+        "title": {
+          "en": "Surgery journey",
+          "ar": "رحلة العملية الجراحية",
+          "ur": "آپریشن کا سفر"
+        },
+        "subtitle": {
+          "en": "This screen updates at every step",
+          "ar": "تتحدّث هذه الشاشة مع كل خطوة",
+          "ur": "یہ اسکرین ہر قدم پر اپ ڈیٹ ہوتی ہے"
+        },
+        "badge": "none"
+      },
+      "default_priority": "normal",
+      "status": "published",
+      "version": 1
+    },
+    {
+      "id": 4,
+      "key": "meal",
+      "name": {
+        "en": "Meal",
+        "ar": "وجبة",
+        "ur": "کھانا"
+      },
+      "category": "scheduled",
+      "source": "recurrence",
+      "layout_id": 2,
+      "screen_types": [
+        "bedside",
+        "tv"
+      ],
+      "default_schedule": {
+        "time_windows": [
+          {
+            "start": "12:20",
+            "end": "12:40"
+          }
+        ]
+      },
+      "tokens": [],
+      "editable_fields": [
+        "priority",
+        "audience",
+        "title",
+        "subtitle",
+        "media",
+        "cta",
+        "schedule"
+      ],
+      "defaults": {
+        "title": {
+          "en": "Your meal is on its way",
+          "ar": "وجبتك في الطريق إليك",
+          "ur": "آپ کا کھانا آ رہا ہے"
+        },
+        "subtitle": {
+          "en": "Lunch will be served in your room shortly",
+          "ar": "سيُقدَّم الغداء في غرفتك بعد قليل",
+          "ur": "دوپہر کا کھانا جلد آپ کے کمرے میں پیش کیا جائے گا"
+        },
+        "badge": "time",
+        "cta": {
+          "type": "screen",
+          "target": "meal-ordering",
+          "label": {
+            "en": "Food menu",
+            "ar": "قائمة الطعام",
+            "ur": "کھانے کا مینو"
+          }
+        }
+      },
+      "default_priority": "normal",
+      "status": "published",
+      "version": 2
+    },
+    {
+      "id": 5,
+      "key": "announcement",
+      "name": {
+        "en": "Announcement",
+        "ar": "إعلان",
+        "ur": "اعلان"
+      },
+      "category": "scheduled",
+      "source": "manual_schedule",
+      "layout_id": 2,
+      "screen_types": [
+        "bedside",
+        "tv",
+        "signage"
+      ],
+      "tokens": [],
+      "editable_fields": [
+        "priority",
+        "audience",
+        "title",
+        "subtitle",
+        "media",
+        "cta",
+        "schedule"
+      ],
+      "defaults": {
+        "title": {
+          "en": "Announcement",
+          "ar": "إعلان",
+          "ur": "اعلان"
+        },
+        "badge": "today"
+      },
+      "default_priority": "normal",
+      "status": "published",
+      "version": 1
+    },
+    {
+      "id": 6,
+      "key": "city_events",
+      "name": {
+        "en": "City events",
+        "ar": "فعاليات المدينة",
+        "ur": "شہر کی تقریبات"
+      },
+      "category": "automatic",
+      "source": "external_feed",
+      "layout_id": 4,
+      "screen_types": [
+        "bedside",
+        "tv",
+        "signage"
+      ],
+      "tokens": [],
+      "editable_fields": [
+        "priority",
+        "audience",
+        "media"
+      ],
+      "defaults": {
+        "title": {
+          "en": "Happening in the city",
+          "ar": "فعاليات في المدينة",
+          "ur": "شہر میں کیا ہو رہا ہے"
+        },
+        "badge": "none"
+      },
+      "default_priority": "normal",
+      "status": "published",
+      "version": 1
+    },
+    {
+      "id": 7,
+      "key": "prayer_fajr",
+      "name": {
+        "en": "Fajr prayer",
+        "ar": "صلاة الفجر",
+        "ur": "فجر کی نماز"
+      },
+      "category": "automatic",
+      "source": "third_party",
+      "layout_id": 2,
+      "screen_types": [
+        "bedside",
+        "tv",
+        "signage"
+      ],
+      "api_trigger": {
+        "api_id": "api-aladhan",
+        "time_var": "data.timings.Fajr",
+        "offset_min": -10,
+        "show_for_min": 20
+      },
+      "tokens": [
+        "countdown"
+      ],
+      "editable_fields": [
+        "audience",
+        "media"
+      ],
+      "defaults": {
+        "title": {
+          "en": "Fajr prayer {countdown}",
+          "ar": "صلاة الفجر {countdown}",
+          "ur": "فجر کی نماز {countdown}"
+        },
+        "subtitle": {
+          "en": "Pray as you are able",
+          "ar": "صلِّ على قدر استطاعتك",
+          "ur": "اپنی استطاعت کے مطابق نماز ادا کریں"
+        },
+        "badge": "time"
+      },
+      "default_priority": "high",
+      "status": "published",
+      "version": 1
+    },
+    {
+      "id": 8,
+      "key": "prayer_dhuhr",
+      "name": {
+        "en": "Dhuhr prayer",
+        "ar": "صلاة الظهر",
+        "ur": "ظہر کی نماز"
+      },
+      "category": "automatic",
+      "source": "third_party",
+      "layout_id": 2,
+      "screen_types": [
+        "bedside",
+        "tv",
+        "signage"
+      ],
+      "api_trigger": {
+        "api_id": "api-aladhan",
+        "time_var": "data.timings.Dhuhr",
+        "offset_min": -10,
+        "show_for_min": 20
+      },
+      "tokens": [
+        "countdown"
+      ],
+      "editable_fields": [
+        "audience",
+        "media"
+      ],
+      "defaults": {
+        "title": {
+          "en": "Dhuhr prayer {countdown}",
+          "ar": "صلاة الظهر {countdown}",
+          "ur": "ظہر کی نماز {countdown}"
+        },
+        "subtitle": {
+          "en": "Pray as you are able",
+          "ar": "صلِّ على قدر استطاعتك",
+          "ur": "اپنی استطاعت کے مطابق نماز ادا کریں"
+        },
+        "badge": "time"
+      },
+      "default_priority": "high",
+      "status": "published",
+      "version": 1
+    },
+    {
+      "id": 9,
+      "key": "prayer_asr",
+      "name": {
+        "en": "Asr prayer",
+        "ar": "صلاة العصر",
+        "ur": "عصر کی نماز"
+      },
+      "category": "automatic",
+      "source": "third_party",
+      "layout_id": 2,
+      "screen_types": [
+        "bedside",
+        "tv",
+        "signage"
+      ],
+      "api_trigger": {
+        "api_id": "api-aladhan",
+        "time_var": "data.timings.Asr",
+        "offset_min": -10,
+        "show_for_min": 20
+      },
+      "tokens": [
+        "countdown"
+      ],
+      "editable_fields": [
+        "audience",
+        "media"
+      ],
+      "defaults": {
+        "title": {
+          "en": "Asr prayer {countdown}",
+          "ar": "صلاة العصر {countdown}",
+          "ur": "عصر کی نماز {countdown}"
+        },
+        "subtitle": {
+          "en": "Pray as you are able",
+          "ar": "صلِّ على قدر استطاعتك",
+          "ur": "اپنی استطاعت کے مطابق نماز ادا کریں"
+        },
+        "badge": "time"
+      },
+      "default_priority": "high",
+      "status": "published",
+      "version": 1
+    },
+    {
+      "id": 10,
+      "key": "prayer_maghrib",
+      "name": {
+        "en": "Maghrib prayer",
+        "ar": "صلاة المغرب",
+        "ur": "مغرب کی نماز"
+      },
+      "category": "automatic",
+      "source": "third_party",
+      "layout_id": 2,
+      "screen_types": [
+        "bedside",
+        "tv",
+        "signage"
+      ],
+      "api_trigger": {
+        "api_id": "api-aladhan",
+        "time_var": "data.timings.Maghrib",
+        "offset_min": -10,
+        "show_for_min": 20
+      },
+      "tokens": [
+        "countdown"
+      ],
+      "editable_fields": [
+        "audience",
+        "media"
+      ],
+      "defaults": {
+        "title": {
+          "en": "Maghrib prayer {countdown}",
+          "ar": "صلاة المغرب {countdown}",
+          "ur": "مغرب کی نماز {countdown}"
+        },
+        "subtitle": {
+          "en": "Pray as you are able",
+          "ar": "صلِّ على قدر استطاعتك",
+          "ur": "اپنی استطاعت کے مطابق نماز ادا کریں"
+        },
+        "badge": "time"
+      },
+      "default_priority": "high",
+      "status": "published",
+      "version": 1
+    },
+    {
+      "id": 11,
+      "key": "prayer_isha",
+      "name": {
+        "en": "Isha prayer",
+        "ar": "صلاة العشاء",
+        "ur": "عشاء کی نماز"
+      },
+      "category": "automatic",
+      "source": "third_party",
+      "layout_id": 2,
+      "screen_types": [
+        "bedside",
+        "tv",
+        "signage"
+      ],
+      "api_trigger": {
+        "api_id": "api-aladhan",
+        "time_var": "data.timings.Isha",
+        "offset_min": -10,
+        "show_for_min": 20
+      },
+      "tokens": [
+        "countdown"
+      ],
+      "editable_fields": [
+        "audience",
+        "media"
+      ],
+      "defaults": {
+        "title": {
+          "en": "Isha prayer {countdown}",
+          "ar": "صلاة العشاء {countdown}",
+          "ur": "عشاء کی نماز {countdown}"
+        },
+        "subtitle": {
+          "en": "Pray as you are able",
+          "ar": "صلِّ على قدر استطاعتك",
+          "ur": "اپنی استطاعت کے مطابق نماز ادا کریں"
+        },
+        "badge": "time"
+      },
+      "default_priority": "high",
+      "status": "published",
+      "version": 1
+    }
+  ],
+  "data_apis": [
+    {
+      "id": "api-aladhan",
+      "name": "Prayer times (Aladhan)",
+      "url": "https://api.aladhan.com/v1/timings/{date}?latitude={site.lat}&longitude={site.lng}&method=4",
+      "days": 7,
+      "variables": [
+        "data.timings.Fajr",
+        "data.timings.Sunrise",
+        "data.timings.Dhuhr",
+        "data.timings.Asr",
+        "data.timings.Maghrib",
+        "data.timings.Isha"
+      ]
+    }
+  ]
+}

@@ -19,6 +19,8 @@ const LOAD: Record<string, () => Promise<{ default: string }>> = {
   'openapi.yaml': () => import('../../../docs/moments-spec/openapi.yaml?raw'),
   'asyncapi.yaml': () => import('../../../docs/moments-spec/asyncapi.yaml?raw'),
   'tables.sql': () => import('../../../docs/moments-spec/tables.sql?raw'),
+  'tables.mysql.sql': () => import('../../../docs/moments-spec/tables.mysql.sql?raw'),
+  'seed.json': () => import('../../../docs/moments-spec/seed.json?raw'),
   'updates.json': () => import('../../../docs/moments-spec/updates.json?raw'),
 };
 
@@ -30,7 +32,9 @@ const FILES: SpecFile[] = [
   { name: 'moments.schema.json', reader: 'Machines', what: 'JSON Schema 2020-12: every data shape; generate types from it', type: 'application/json' },
   { name: 'openapi.yaml', reader: 'Machines', what: 'OpenAPI 3.1: every HTTP endpoint (central, hospital, device, HIS)', type: 'application/yaml' },
   { name: 'asyncapi.yaml', reader: 'Machines', what: 'AsyncAPI 3.1: messages pushed to screens and dashboards', type: 'application/yaml' },
-  { name: 'tables.sql', reader: 'Machines', what: 'PostgreSQL tables, constraints and access rules', type: 'application/sql' },
+  { name: 'tables.mysql.sql', reader: 'Machines', what: 'MySQL 8 tables and constraints (the backend database)', type: 'application/sql' },
+  { name: 'tables.sql', reader: 'Machines', what: 'The same tables for PostgreSQL, with access rules', type: 'application/sql' },
+  { name: 'seed.json', reader: 'Machines', what: 'Built-in card layouts, card types and the prayer-times API, loaded at setup', type: 'application/json' },
   { name: 'updates.json', reader: 'Both', what: 'What changed in each version of the guide', type: 'application/json' },
 ];
 

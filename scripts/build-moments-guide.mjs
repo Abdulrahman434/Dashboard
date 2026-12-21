@@ -17,13 +17,15 @@ import { execSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
+import { createRequire } from 'node:module';
+import { bundle } from './guide-bundle.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIR = join(ROOT, 'docs', 'moments-spec');
 const DIAGRAMS = join(DIR, 'diagrams');
 const md = readFileSync(join(DIR, 'GUIDE.md'), 'utf8').replace(/\r\n/g, '\n');
 const updates = JSON.parse(readFileSync(join(DIR, 'updates.json'), 'utf8'));
-const FILES = ['GUIDE.md', 'moments.schema.json', 'openapi.yaml', 'asyncapi.yaml', 'tables.sql', 'api.html', 'updates.json', 'guide.html'];
+const FILES = ['GUIDE.md', 'moments.schema.json', 'openapi.yaml', 'asyncapi.yaml', 'tables.sql', 'tables.mysql.sql', 'seed.json', 'api.html', 'updates.json', 'guide.html'];
 const TAGS = { new: 'New', changed: 'Changed', open: 'Still open', issue: 'Issue' };
 const TAG_RANK = { issue: 0, changed: 1, new: 2, open: 3 };
 
@@ -90,81 +92,181 @@ function diagram(src) {
   return `<figure class="diagram">${svg}</figure>`;
 }
 
-// ── specimens: drawn mock-ups that replace the ASCII sketches in GUIDE.md ─────
-const card = (fmt, { badge = 'Care team', title = 'Welcome, Sara', sub = 'Your care team today: Dr. Ahmed · Nurse Huda', btn = 'Meet your team' } = {}) =>
-  `<div class="mc ${fmt === '3:1' ? 'r31' : 'r169'}"><span class="fmt">${fmt}</span><div class="mc-in">` +
-  `<span class="mc-b">${badge}</span><b class="mc-t">${title}</b>${fmt === '3:1' ? '' : `<span class="mc-s">${sub}</span>`}<span class="mc-btn">${btn}</span></div></div>`;
+// ── specimens: cards and screens drawn by the dashboard's own components ─────
+// scripts/guide-cards.tsx runs MomentCard and ScreenPreview with the dashboard's card types, so every card
+// and screen below is exactly what the dashboard shows. Only the dashboard chrome around them is drawn here,
+// following the real pages (Moments, Moments Creator, Third-Party Services → APIs). "Planned" marks what the
+// app does not have yet.
+const CARDS_CJS = join(ROOT, 'node_modules', '.cache', 'guide', 'cards.cjs');
+await bundle(join(ROOT, 'scripts', 'guide-cards.tsx'), CARDS_CJS);
+const R = createRequire(import.meta.url)(CARDS_CJS);
+writeFileSync(join(DIR, 'seed.json'), JSON.stringify(R.seed(), null, 2) + '\n');
+const ROSE = '#B83B6E';
+const PLANNED = '<span class="tagp">Planned</span>';
+const fig = (inner, title, cap) => `<figure class="dev">${inner}<figcaption><b>${title}</b>${cap}</figcaption></figure>`;
+const popup = (title, sub, body, wide = false) => `<div class="mdl${wide ? ' wide' : ''}"><div class="m-head"><div><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</div><i class="x">×</i></div>${body}
+  <div class="m-foot"><span class="btn ghost">Cancel</span><span class="btn pri">Save</span></div></div>`;
+const sec = (title, open, body = '', right = '') => `<div class="sec"><div class="sec-h"><i>${open ? '▾' : '▸'}</i>${title}${right ? `<small>${right}</small>` : ''}</div>${open ? `<div class="sec-b">${body}</div>` : ''}</div>`;
+const fld = (label, inner) => `<div class="fld"><label>${label}</label>${inner}</div>`;
+const seg = (opts, on) => `<span class="segm">${opts.map(o => `<i${o === on ? ' class="on"' : ''}>${o}</i>`).join('')}</span>`;
+const chips = (opts, on = []) => `<span class="chp">${opts.map(o => `<i${on.includes(o) ? ' class="on"' : ''}>${o}</i>`).join('')}</span>`;
+const tog = on => `<span class="tog${on ? ' on' : ''}"></span>`;
+const tri = (en, ar) => `<div class="tri"><span><em>EN</em>${en}</span><span dir="rtl"><em>AR</em>${ar}</span></div>`;
+const sel = t => `<b class="sel">${t} ▾</b>`;
+const colours = on => `<span class="cpk">${[['brand', R.BRAND, 'Brand'], ['accent', R.ACCENT, 'Accent']].map(([k, c, l]) => `<i class="${on === k ? 'on' : ''}"><s style="background:${c}"></s>${l}</i>`).join('')}${['#E21F26', '#0E7C66', '#8A5CF6', '#F59E0B'].map(c => `<i class="dot${on === c ? ' on' : ''}"><s style="background:${c}"></s></i>`).join('')}<i class="${on.startsWith('#') && on !== '#E21F26' ? 'on' : ''}"><s style="background:${on.startsWith('#') ? on : '#16274D'}"></s>Custom</i></span>`;
+const previewBar = (lang, platform, platforms = ['Bedside', 'TV']) => `<div class="pbar">${seg(['EN', 'AR'], lang)}${seg(platforms, platform)}${seg(['Screen', 'Card'], 'Screen')}</div>`;
+const ANN = { title: { en: 'Visiting hours change today', ar: 'تغيير مواعيد الزيارة اليوم' }, subtitle: { en: 'Visitors are welcome from 4 pm to 8 pm', ar: 'الزيارة من ٤ عصرًا حتى ٨ مساءً' } };
+const PINK = { title: { en: 'Free breast screening', ar: 'فحص الثدي المجاني' }, subtitle: { en: 'All of October. Ask your nurse to book.', ar: 'طوال أكتوبر. اطلبي من ممرضتك الحجز.' }, brand: ROSE };
+const FEMALE = { title: { en: 'Meet your care team', ar: 'تعرّفي على فريق رعايتكِ' }, subtitle: { en: 'With you step by step on your way to recovery', ar: 'يرافقانكِ خطوة بخطوة في رحلة تعافيكِ' }, brand: ROSE };
+const mins = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const pct = n => (Math.max(0, Math.min(1440, n)) / 1440 * 100).toFixed(2);
+const ticks = [0, 3, 6, 9, 12, 15, 18, 21, 24].map(h => `<span style="left:${(h / 24 * 100).toFixed(2)}%">${String(h).padStart(2, '0')}</span>`).join('');
+const quiet = `<div class="tl-quiet"><i style="left:0;width:${pct(360)}%"></i><i style="left:${pct(1320)}%;width:${(100 - pct(1320)).toFixed(2)}%"></i></div>`;
 
 const SPECIMENS = {
   formats: () => `<div class="specimens">
-  <figure class="dev"><div class="scr home"><i class="bar"></i><div class="slot-31">${card('3:1')}</div><i class="wdg"></i><div class="tiles"><i></i><i></i><i></i><i></i></div></div>
-    <figcaption><b>CareInn15 · home screen</b>3:1 banner · upload 1800 × 600</figcaption></figure>
-  <figure class="dev"><div class="scr saver"><div class="clock"><b>12:06</b><span>Thursday 1 January</span></div><div class="slot-169">${card('16:9')}</div></div>
-    <figcaption><b>CareInn15 · screen saver</b>16:9 card next to the clock · upload 1920 × 1080</figcaption></figure>
-  <figure class="dev"><div class="scr tv"><span class="live">LIVE</span><div class="slot-tv">${card('16:9')}</div></div>
-    <figcaption><b>TV</b>16:9 only · corner card or full-screen slot (open question 1)</figcaption></figure>
+  ${fig(R.screen('bedside', 'ct-care-team'), 'Bedside · screen saver', 'The 675 × 380 card (16:9) next to the clock. Upload 1920 × 1080.')}
+  ${fig(R.screen('tv', 'ct-discharge', { lang: 'ar' }), 'TV · home screen', '16:9 only. The TV layout follows tv.careinn.com.')}
+  ${fig(R.screen('signage', 'ct-prayer-dhuhr', { at: '11:37', countdown: 0 }), 'Signage · home screen', '16:9 only; no patient, so no patient moments.')}
+  ${fig(`<div class="ns r31">3:1 home card (Layout 5)<br>upload 1800 × 600</div>`, `Bedside · home ${PLANNED}`, 'The 3:1 image shape is in the editor already; the screens do not show it yet.')}
 </div>`,
 
-  editor: () => `<div class="mock"><div class="mdl">
-  <div class="m-head"><div><b>New moment</b><span>Announcement</span></div><i class="x">×</i></div>
-  <div class="m-tabs"><span class="on">Content</span><span>Schedule</span><span>Audience</span><span>Screens &amp; images</span></div>
-  <div class="m-body">
-    <div class="m-form">
-      <label>Title <small>EN</small></label><div class="inp">Visiting hours change today</div>
-      <label>Title <small>AR</small></label><div class="inp rtl" dir="rtl">تغيير مواعيد الزيارة اليوم</div>
-      <label>Subtitle <small>EN</small></label><div class="inp">Visitors are welcome from 4 pm to 8 pm</div>
-      <label>Button <small>EN</small></label><div class="inp">See details</div>
-      <label>Badge <small>from the card type · read-only</small></label><div class="inp ro">Announcement</div>
-    </div>
-    <div class="m-prev">
-      <div class="pv-h">Live preview</div>
-      <div class="pv-row"><span>CareInn15</span><div class="pv-cards"><div class="w31">${card('3:1', { badge: 'Announcement', title: 'Visiting hours change today', btn: 'See details' })}</div><div class="w169">${card('16:9', { badge: 'Announcement', title: 'Visiting hours change today', sub: 'Visitors are welcome from 4 pm to 8 pm', btn: 'See details' })}</div></div></div>
-      <div class="pv-row"><span>TV</span><div class="pv-cards"><div class="w169">${card('16:9', { badge: 'Announcement', title: 'Visiting hours change today', sub: 'Visitors are welcome from 4 pm to 8 pm', btn: 'See details' })}</div></div></div>
-      <div class="pv-foot"><span class="seg"><b>EN</b><i>AR</i><i>UR</i></span><span class="lnk">Preview day ▸</span></div>
-    </div>
-  </div>
-  <div class="m-foot"><span class="btn ghost">Cancel</span><span class="btn out">Save as draft</span><span class="btn pri">Save and activate</span></div>
-</div></div>`,
+  data_api: () => `<div class="mock"><div class="mdl wide list">
+  <div class="pg-h"><div><b>Third-Party Services</b><span>APIs</span></div><span class="btn pri">+ Add API</span></div>
+  <div class="dt-h api"><span>Name</span><span>Variables</span><span>Cards</span><span>Last fetched</span><span></span></div>
+  <div class="dt-r api"><span><b>Prayer times (Aladhan)</b></span><span class="mono">{data.timings.Fajr} {data.timings.Sunrise} {data.timings.Dhuhr} {data.timings.Asr} {data.timings.Maghrib} {data.timings.Isha}</span><span>5</span><span><i class="okb">2 h ago</i></span><span class="ico">✎ 🗑</span></div>
+</div>
+${popup('Prayer times (Aladhan)', '', `<div class="m-pad">
+  ${fld('Name', '<div class="inp">Prayer times (Aladhan)</div>')}
+  ${fld('Endpoint (GET)', '<div class="inp mono">https://api.aladhan.com/v1/timings/{date}?latitude={site.lat}&amp;longitude={site.lng}&amp;method=4</div>' + chips(['{site.city}', '{site.country}', '{site.lat}', '{site.lng}', '{site.tz}', '{date}', '{year}', '{month}']))}
+  <div class="row3">${fld('Test with site', sel('CareInn Demo · Riyadh'))}${fld('Days ahead', '<div class="inp num">7</div>')}<span class="btn out">▸ Test</span></div>
+  <div class="hint">Riyadh, Saudi Arabia · 24.71, 46.68 · Asia/Riyadh</div>
+  ${fld('Variables', `<span class="vars">${['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'].map(v => `<i>{data.timings.${v}} ×</i>`).join('')}</span>`)}
+</div>`, true)}</div>`,
 
-  preview: () => {
-    const pct = t => { const [h, m] = t.split(':').map(Number); return ((h * 60 + m) / 1440 * 100).toFixed(2); };
-    const bar = (a, b, cls = '') => `<i class="${cls}" style="left:${pct(a)}%;width:${(pct(b) - pct(a)).toFixed(2)}%"></i>`;
-    const rows = [
-      ['Care team', bar('09:00', '15:30')],
-      ['Lunch', bar('12:30', '13:30')],
-      ['Prayer', ['05:10', '12:06', '15:20', '17:45', '19:05'].map(t => { const [h, m] = t.split(':').map(Number); const e = `${String(h).padStart(2, '0')}:${String(m + 20).padStart(2, '0')}`; return bar(t, e, t === '05:10' ? 'hid' : ''); }).join('')],
-      ['Visiting hours', bar('16:00', '20:00')],
-    ];
-    const ticks = [0, 3, 6, 9, 12, 15, 18, 21, 24].map(h => `<span style="left:${(h / 24 * 100).toFixed(2)}%">${String(h).padStart(2, '0')}</span>`).join('');
+  prayer_day: () => {
+    const rows = [['Fajr prayer', '05:10', true], ['Dhuhr prayer', '11:37'], ['Asr prayer', '14:43'], ['Maghrib prayer', '17:05'], ['Isha prayer', '18:35']]
+      .map(([n, t, hid]) => `<div class="tl-row"><span>${n}</span><div class="trk"><i class="${hid ? 'hid' : ''}" style="left:${pct(mins(t) - 10)}%;width:${(pct(mins(t) + 20) - pct(mins(t) - 10)).toFixed(2)}%"></i><b class="tt" style="left:${pct(mins(t))}%">${t}</b></div></div>`).join('\n    ');
     return `<div class="mock"><div class="mdl wide">
-  <div class="m-head"><div><b>Preview a day</b></div><i class="x">×</i></div>
-  <div class="pd-opts"><span><em>For</em> <b class="sel">Device R58N12… ▾</b></span><span><em>Date</em> <b class="sel">Thu 1 Jan 2027 ▾</b></span><span><em>Sample patient</em> <b class="tog on"></b> admitted yesterday 10:00</span></div>
-  <div class="pd-frames"><div class="w31">${card('3:1', { badge: 'Prayer', title: 'Dhuhr · 12:06', btn: 'Qibla' })}</div><div class="w169">${card('16:9', { badge: 'Prayer', title: 'Dhuhr · 12:06', sub: 'Time for prayer. Qibla is to your right.', btn: 'Qibla' })}</div></div>
-  <div class="pd-ctl"><span class="play">▶</span><span class="play">❚❚</span><span><em>Speed</em> <b class="sel">1 h = 1 s ▾</b></span><b class="now-t">12:06</b></div>
-  <div class="tl">
+  <div class="m-head"><div><b>Five prayer cards, one day</b><span>CareInn Demo · Riyadh · Sun 3 Jan 2027 · Sunrise 06:31 is kept too, for any card that needs it</span></div></div>
+  <div class="tl pr">
     <div class="tl-row axis"><span></span><div class="trk">${ticks}</div></div>
-    ${rows.map(([n, b]) => `<div class="tl-row"><span>${n}</span><div class="trk">${b}</div></div>`).join('\n    ')}
-    <div class="tl-quiet"><i style="left:0;width:${pct('06:00')}%"></i><i style="left:${pct('22:00')}%;width:${(100 - pct('22:00')).toFixed(2)}%"></i></div>
-    <div class="tl-now" style="--x:${(pct('12:06') / 100).toFixed(4)}"></div>
+    ${rows}
+    ${quiet}
   </div>
-  <div class="pd-warn"><span>⚠ 15:30–16:00 nothing to show</span><span>⚠ 05:10 Fajr falls in quiet hours and is not critical, so it is hidden</span></div>
+  <div class="pkey"><span><i class="k1"></i>10 min before to 20 min after (offset −10, shows for 20)</span><span><i class="k2"></i>hidden: Fajr is in quiet hours</span></div>
+  <div class="specimens in">
+    ${fig(R.screen('bedside', 'ct-prayer-dhuhr', { at: '11:29', countdown: 8 }), '11:29 · Bedside', 'The Dhuhr card counts down: the screen fills {countdown} from the item\'s countdown_to.')}
+    ${fig(R.screen('tv', 'ct-prayer-dhuhr', { at: '11:37', countdown: 0, lang: 'ar' }), '11:37 · TV in Arabic', 'Same card at the prayer time. No athan from Moments on any screen.')}
+  </div>
 </div></div>`;
   },
+
+  cond_example: () => {
+    const ns = txt => `<div class="ns r169">${txt}</div>`;
+    const MEN = { title: { en: 'Free men\'s health check', ar: 'فحص صحة الرجل المجاني' }, subtitle: { en: 'Today until 8 pm. Ask your nurse to book.', ar: 'اليوم حتى ٨ مساءً. اطلب من ممرضك الحجز.' } };
+    const row = (where, vals, out) => `<span class="bd"><b>${where}</b><small>${vals}</small></span><div>${out}</div>`;
+    const tok = s => `<code class="tk">${s}</code>`;
+    return `<div class="mock"><div class="mdl wide cgrid">
+  <div class="cg-h"><b>Free men's health check</b><span>Daily 09:00–20:00 · 1–31 Oct 2027 · Only when ${tok('{gender} = M')} · Where: all bedside screens</span></div>
+  <span class="h">Screen · its values (server only)</span><span class="h">What it shows</span>
+  ${row('Screen A · 10:00', `${tok('{gender}')} = M`, R.card('ct-announcement', { ...MEN }))}
+  ${row('Screen B · 10:00', `${tok('{gender}')} = F`, ns(`Not shown: ${tok('{gender} = M')} is false`))}
+  ${row('Screen A · 21:00', `${tok('{gender}')} = M`, ns('Not shown: outside its time, 09:00–20:00'))}
+  ${row('Screen A · 3 Nov, 10:00', `${tok('{gender}')} = M`, ns('Not shown: outside its dates, 1–31 Oct'))}
+  ${row('Screen C · 10:00', `${tok('{gender}')} missing (no patient)`, ns('Not shown: a missing value counts as false'))}
+  <div class="cg-h sep"><b>Discharge tomorrow</b><span>Daily 00:00–11:59 · 1 Jan – 31 Dec 2027 · Only when ${tok('{dischargeInDays} = 1')}</span></div>
+  ${row('Screen A · 09:00', `${tok('{dischargeInDays}')} = 1`, R.card('ct-discharge', {}))}
+  ${row('Screen A · 14:00', `${tok('{dischargeInDays}')} = 1`, ns('Not shown: outside its time, 00:00–11:59'))}
+  ${row('Screen A · 10:00, after A13', `discharge cancelled, ${tok('{dischargeInDays}')} empty`, ns('Gone at once: the condition turned false'))}
+</div></div>`;
+  },
+
+  list: () => {
+    const r = (id, en, ar, when, groups, screens, pr, on, o = {}) => `<div class="dt-r ml"><span class="ck"></span><span class="thumb">${R.card(id, o)}</span><span><b>${en}</b><small>${ar}</small></span><span>${when}</span><span>${groups}</span><span>${screens}</span><span>${pr === '—' ? 'Medium' : sel(pr)}</span><span>${tog(on)}</span></div>`;
+    return `<div class="mock"><div class="mdl wide list">
+  <div class="pg-h"><div><b>Moments</b><span>7 of 8 automatic on · 4 scheduled · Screens updated 19:37</span></div><span class="btn out">Rotation</span></div>
+  <div class="ptabs"><i class="on">Automatic moments</i><i>Schedule moments</i><i>Preview</i></div>
+  <div class="tbar"><span class="inp srch">🔍 Search moments by name…</span>${sel('Source')}${sel('Screen')}${sel('Status')}</div>
+  <div class="dt-h ml"><span></span><span>Preview</span><span>Moment</span><span>When it shows</span><span>Groups</span><span>Screens</span><span>Priority</span><span>On</span></div>
+  ${r('ct-care-team', 'Care team', 'فريق الرعاية', 'Every day 10:00–22:00; hidden discharge', 'All screens', 'Bedside, TV', 'Medium', true, { lang: 'ar' })}
+  ${r('ct-discharge', 'Discharge tomorrow', 'الخروج غدًا', 'The day before a planned discharge, for 24 h', 'All screens', 'Bedside, TV', 'High', true, { lang: 'ar' })}
+  ${r('ct-prayer-dhuhr', 'Dhuhr prayer', 'صلاة الظهر', '10 min before Dhuhr, for 20 min', 'All screens', 'Bedside, TV, Signage', 'High', true, { lang: 'ar' })}
+</div></div>`;
+  },
+
+  editor: () => `<div class="mock">${popup('Announcement', 'Daily, 10:00 – 11:00', `<div class="ed">
+  <div class="ed-l">
+    <div class="onrow">${tog(true)}On — shows on screens</div>
+    ${sec('Content', true, fld('Title', tri(ANN.title.en, ANN.title.ar)) + fld('Subtitle', tri(ANN.subtitle.en, ANN.subtitle.ar)) + fld('Badge', seg(['None', 'Card name', 'Today', 'Event date', 'Time'], 'Today')) + fld('Action', sel('None')), 'Type { to add a value')}
+    ${sec('Images', false)}${sec('Schedule', false)}${sec('Where', false)}
+  </div>
+  <div class="ed-r">
+    ${fld('Card colour', colours('brand'))}
+    ${previewBar('AR', 'TV', ['Bedside', 'TV', 'Signage'])}
+    ${R.screen('tv', 'ct-announcement', { lang: 'ar', ...ANN })}
+  </div>
+</div>`, true)}</div>`,
+
+  conditions: () => `<div class="mock">${popup('Pink October — free screening', '1–31 Oct, 09:00 – 20:00', `<div class="ed">
+  <div class="ed-l">
+    <div class="onrow">${tog(true)}On — shows on screens</div>
+    ${sec('Content', false)}${sec('Images', false)}
+    ${sec('Schedule', true, fld('Time', '<div class="frow"><span class="inp">09:00</span>–<span class="inp">20:00</span></div>') + fld('Start / End date', '<div class="frow"><span class="inp">1 Oct</span>–<span class="inp">31 Oct</span></div>')
+      + `<div class="ckrow"><span class="ck on"></span>Only when</div><div class="boxck">
+        ${fld('Condition', '<span class="inp mono">{gender} = F &amp; {age} &gt;= 40</span>')}
+        <small class="hint">Shows only while this is true, inside the time, days and dates above · Type { for a value · &amp; and · | or · = != &gt; &lt; · ( ) to group</small></div>`)}
+    ${sec('Where', false)}
+  </div>
+  <div class="ed-r">
+    ${fld('Card colour', colours(ROSE))}
+    ${previewBar('AR', 'Bedside', ['Bedside'])}
+    ${R.screen('bedside', 'ct-announcement', { lang: 'ar', ...PINK })}
+  </div>
+</div>`, true)}</div>`,
+
+  variants: () => `<div class="mock">${popup('Care team', 'Every day 10:00–22:00', `<div class="ed">
+  <div class="ed-l">
+    <div class="onrow">${tog(true)}On — shows on screens</div>
+    ${sec('Content', true, `<div class="vtabs"><span>Everyone</span><span class="on">Female patients</span><span class="lnk">+ Add version</span>${PLANNED}</div>`
+      + fld('Applies when', '<span class="inp mono">{gender} = F</span>')
+      + fld('Title', tri('<em class="ph">Meet your care team</em>', FEMALE.title.ar)) + fld('Subtitle', tri('<em class="ph">With you step by step…</em>', FEMALE.subtitle.ar)), 'Type { to add a value')}
+    ${sec('Where', false)}
+  </div>
+  <div class="ed-r">
+    ${fld('Card colour', colours(ROSE))}
+    ${previewBar('AR', 'Bedside')}
+    <div class="two"><div><small>Everyone</small>${R.card('ct-care-team', { lang: 'ar' })}</div><div><small>Female patients</small>${R.card('ct-care-team', { lang: 'ar', ...FEMALE })}</div></div>
+  </div>
+</div>`, true)}</div>`,
+
+  preview: () => `<div class="mock"><div class="mdl wide list">
+  <div class="pg-h"><div><b>Moments</b><span>7 of 8 automatic on · 4 scheduled</span></div><span class="btn out">Rotation</span></div>
+  <div class="ptabs"><i>Automatic moments</i><i>Schedule moments</i><i class="on">Preview</i></div>
+  <div class="m-pad">
+    ${sec('Screen', true, `<div class="frow">${seg(['Bedside', 'TV', 'Signage'], 'TV')}${seg(['English', 'Arabic'], 'Arabic')}</div><div class="row3">${fld('Time', '<div class="inp">07:38 PM</div>')}${fld('Day', sel('Sun'))}${fld('Ward', sel('Ward 4A'))}</div>`)}
+    ${sec('Patient', true, fld('Situation', chips(['Admitted', 'Discharge planned', 'Discharge cancelled', 'Discharged'], ['Admitted', 'Discharge planned'])) + `<div class="frow pl">${fld('Gender', seg(['M', 'F'], 'M'))}${fld('Age', '<span class="inp num">52</span>')}</div>` + fld('Surgery journey', sel('Not on a journey')))}
+    ${R.screen('tv', 'ct-discharge', { lang: 'ar', at: '19:38' })}
+    <div class="dt-h out"><span>Moment</span><span>On screen</span><span>Why</span></div>
+    <div class="dt-r out"><span><b>Discharge tomorrow</b><small>HIS event</small></span><span><i class="okb">Showing</i></span><span>Hospital system event received</span></div>
+    <div class="dt-r out"><span><b>Care team</b><small>HIS event</small></span><span><i class="okb">Queued</i></span><span>Hospital system event received</span></div>
+    <div class="dt-r out"><span><b>Pink October</b><small>One-time schedule</small></span><span><i class="nob">Not shown</i></span><span>Only when {gender} = F &amp; {age} &gt;= 40</span></div>
+  </div>
+</div></div>`,
 
   bulk: () => `<div class="mock duo"><div class="mdl">
   <div class="bb"><span class="ck on"></span><b>12 selected</b><span class="btn pri">Add moments ▾</span><span class="btn out">Remove moments</span><span class="btn out">Move to group</span></div>
   <div class="dt">
-    <div class="dt-h"><span></span><span>Device</span><span>Bed</span><span>Group</span><span>Moments</span></div>
-    <div class="dt-r"><span class="ck on"></span><span>R58N12A7 · CareInn15</span><span>301-B</span><span>Ward 3A</span><span class="lnk">14 · Preview day</span></div>
-    <div class="dt-r"><span class="ck on"></span><span>R58N12B2 · CareInn15</span><span>302-A</span><span>Ward 3A</span><span class="lnk">14 · Preview day</span></div>
-    <div class="dt-r"><span class="ck on"></span><span>TV-3A-302 · TV</span><span>302-A</span><span>Ward 3A</span><span class="lnk">9 · Preview day</span></div>
+    <div class="dt-h"><span></span><span>Device</span><span>Location</span><span>Group</span><span>Moments</span></div>
+    <div class="dt-r"><span class="ck on"></span><span>R58N12A7 · Bedside</span><span>Room 301-B</span><span>Ward 4A</span><span class="lnk">14 · Preview</span></div>
+    <div class="dt-r"><span class="ck on"></span><span>R58N12B2 · Bedside</span><span>Room 302-A</span><span>Ward 4A</span><span class="lnk">14 · Preview</span></div>
+    <div class="dt-r"><span class="ck on"></span><span>TV-4A-302 · TV</span><span>Room 302-A</span><span>Ward 4A</span><span class="lnk">9 · Preview</span></div>
   </div>
   </div>
   <div class="pop">
-    <div class="m-head"><div><b>Add moments</b><span>12 devices</span></div><i class="x">×</i></div>
-    <div class="ch"><label class="on"><i class="rd on"></i><b>Add existing moments</b><span>Pick from the hospital's active moments for CareInn15 and TV.</span></label>
-      <label><i class="rd"></i><b>New moment for these devices</b><span>Opens the moment editor with these 12 devices as its audience.</span></label></div>
-    <div class="beds"><span class="ck on"></span>Target their beds instead <small>(all 12 have a bed)</small></div>
+    <div class="m-head"><div><b>Add moments ${PLANNED}</b><span>12 devices</span></div><i class="x">×</i></div>
+    <div class="ch"><label class="on"><i class="rd on"></i><b>Add existing moments</b><span>Pick from the hospital's moments for these screens.</span></label>
+      <label><i class="rd"></i><b>New moment for these devices</b><span>Opens the moment editor with these 12 devices in Where.</span></label></div>
   </div>
 </div>`,
 };
@@ -265,7 +367,7 @@ const groups = [
   ['Basics', ['0', '1', '2', '3']],
   ['Data and rules', ['4', '5', '6', '7']],
   ['Screens', ['8', '9']],
-  ['Delivery', ['10', '11', '12', '13', '14']],
+  ['Delivery', ['10', '11', '12', '13', '14', '15']],
 ];
 const toc = `<nav class="toc" aria-label="Contents">
   <h2>Contents</h2>
@@ -425,6 +527,16 @@ footer { color:var(--ink-3); font-size:13.5px; text-align:center; }
 .mock { padding:22px; background:#E9EDF1; border-radius:14px; margin:12px 0 18px; overflow-x:auto; }
 .mdl { background:#fff; color:#16274D; border-radius:16px; box-shadow:0 12px 32px rgba(22,39,77,.16); max-width:940px; min-width:640px; margin:0 auto; font:14px/1.45 "Poppins","Segoe UI",Arial,sans-serif; position:relative; }
 .mdl.wide { max-width:1000px; }
+.inp.mono { font-family:var(--f-mono); font-size:12.5px; display:block; } .boxck .hint { display:block; font-size:11px; color:#6B7280; margin-top:4px; }
+.cgrid { display:grid; grid-template-columns:minmax(150px,.8fr) minmax(0,1.4fr); gap:14px 22px; padding:20px 24px; align-items:center; }
+.cgrid .h { font:700 11px/1.3 var(--f-body); letter-spacing:.06em; text-transform:uppercase; color:#6B7280; }
+.cg-h { grid-column:1/-1; } .cg-h b { font-size:15px; } .cg-h span:not(.tagp) { display:block; font-size:12.5px; color:#6B7280; margin-top:2px; } .cg-h.sep { border-top:1px solid #E5E7EB; padding-top:14px; margin-top:4px; }
+.cgrid .bd b { display:block; font-size:13.5px; } .cgrid .bd small { font-size:12px; color:#6B7280; }
+code.tk { font:12px var(--f-mono); background:#E6F6FB; color:#16274D; padding:1px 5px; border-radius:5px; }
+.cgrid > div { max-width:420px; }
+.mdl:not(.list) { min-width:0; }
+@media (max-width:1100px) { .ed { grid-template-columns:minmax(0,1fr); } .mock.duo.duo { grid-template-columns:minmax(0,1fr); } .mock.duo .bb { flex-wrap:wrap; } .mock.duo .dt { overflow-x:auto; } .tl-row { grid-template-columns:110px 1fr; } }
+@media (max-width:1400px) { .mock.duo.duo { grid-template-columns:minmax(0,1fr); } .mock.duo .bb { flex-wrap:wrap; } }
 .m-head { display:flex; align-items:center; justify-content:space-between; padding:16px 22px; border-bottom:1px solid #EEF1F4; }
 .m-head b { font-size:17px; } .m-head span { margin-inline-start:10px; color:#6B7280; font-size:13px; }
 .x { font-style:normal; font-size:22px; color:#9CA3AF; }
@@ -447,7 +559,7 @@ footer { color:var(--ink-3); font-size:13.5px; text-align:center; }
 .btn.pri { background:#4EBEE3; color:#fff; } .btn.out { border:2px solid #4EBEE3; color:#16274D; } .btn.ghost { color:#6B7280; }
 .pd-opts { display:flex; flex-wrap:wrap; gap:10px 26px; padding:14px 22px 6px; align-items:center; font-size:13px; }
 .pd-opts em, .pd-ctl em { font-style:normal; color:#6B7280; margin-inline-end:6px; }
-.sel { font-weight:600; border:2px solid #E5E7EB; border-radius:8px; padding:4px 10px; }
+.sel { font-weight:600; border:2px solid #E5E7EB; border-radius:8px; padding:4px 10px; white-space:nowrap; display:inline-block; }
 .tog { display:inline-block; width:34px; height:20px; border-radius:99px; background:#D1D5DB; vertical-align:-5px; position:relative; margin:0 6px; }
 .tog.on { background:#4EBEE3; } .tog.on::after { content:""; position:absolute; right:3px; top:3px; width:14px; height:14px; border-radius:50%; background:#fff; }
 .pd-frames { display:flex; gap:16px; padding:12px 22px; align-items:center; background:#0E1A2B; margin:8px 22px; border-radius:12px; padding:18px; }
@@ -480,6 +592,75 @@ footer { color:var(--ink-3); font-size:13.5px; text-align:center; }
 .ch label.on { border-color:#4EBEE3; background:#F3FBFE; } .ch label span { grid-column:2; font-size:12.5px; color:#6B7280; }
 .rd { width:16px; height:16px; border-radius:50%; border:2px solid #9CA3AF; margin-top:3px; } .rd.on { border:5px solid #4EBEE3; }
 .beds { display:flex; align-items:center; gap:8px; padding:4px 16px 16px; font-size:13px; } .beds small { color:#6B7280; }
+/* custom card colour, Arabic cards, conditions, versions, prayer times */
+.mc.cust { background:radial-gradient(60% 90% at 85% 20%, rgba(255,255,255,.26) 0%, rgba(255,255,255,0) 70%), linear-gradient(135deg, var(--cbg) 0%, color-mix(in srgb, var(--cbg) 72%, #000) 100%); }
+.mc.cust .mc-btn { color:var(--cbg); }
+.mc[dir=rtl] .mc-in { right:6%; left:30%; } .mc.r31[dir=rtl] .mc-in { left:38%; }
+.mc[dir=rtl] .mc-t, .mc[dir=rtl] .mc-s, .mc[dir=rtl] .mc-b, .mc[dir=rtl] .mc-btn { font-family:"Segoe UI",Tahoma,Arial,sans-serif; }
+.ns { display:flex; align-items:center; justify-content:center; text-align:center; padding:6px 10px; border:2px dashed #C9D2DC; border-radius:8px; color:#6B7280; font-size:12px; line-height:1.35; background:#FAFBFC; }
+.ns.r31 { aspect-ratio:3/1; } .ns.r169 { aspect-ratio:16/9; }
+.frow { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:13px; } .frow em { font-style:normal; color:#6B7280; min-width:118px; }
+.sel.blk { display:block; } .m-form .sel { font-size:13px; }
+.ckrow { display:flex; align-items:center; gap:8px; font-weight:600; font-size:13px; margin-top:12px; }
+.boxck { border:2px solid rgba(78,190,227,.4); border-radius:8px; padding:12px; display:grid; gap:8px; margin-top:4px; }
+.x.sm { font-size:16px; margin-inline-start:2px; }
+.inp.num { height:30px; width:46px; justify-content:center; padding:0 6px; } .inp.num.w { width:auto; font:12.5px var(--f-mono); }
+.inp.ph { color:#9CA3AF; }
+.sw { width:24px; height:24px; border-radius:6px; display:inline-block; }
+.lnk.add { font-size:12.5px; }
+.vtabs { display:flex; gap:6px; align-items:center; margin-bottom:6px; } .vtabs span:not(.lnk) { padding:6px 14px; border-radius:99px; background:#F1F4F7; font-size:12.5px; font-weight:600; } .vtabs .on { background:#4EBEE3 !important; color:#fff; }
+.pv-row small { font-weight:500; color:#6B7280; }
+.adj { display:flex; gap:6px; } .adj span { display:grid; justify-items:center; gap:2px; } .adj em { font-style:normal; font-size:11px; color:#6B7280; } .adj i { font-style:normal; width:44px; height:30px; display:flex; align-items:center; justify-content:center; border:2px solid #E5E7EB; border-radius:8px; font-size:13px; }
+.play.sm { width:26px; height:26px; font-size:10px; }
+.ptab { display:grid; grid-template-columns:1.3fr repeat(5,1fr); background:#fff; border-radius:10px; overflow:hidden; border:1px solid #E5E7EB; } .ptab span { padding:7px 8px; font:12.5px var(--f-mono); border-top:1px solid #F1F4F7; } .ptab .h { font:700 11px var(--f-body); text-transform:uppercase; letter-spacing:.05em; color:#6B7280; background:#F8FAFC; border-top:0; }
+.pmeta { font-size:12.5px; color:#4A5764; }
+.tl.pr { margin:16px 22px 6px; }
+.tl-row .trk b.ath { position:absolute; top:-15px; transform:translateX(-50%); font-size:12px; color:#16274D; }
+.tl-row.lbls { height:34px; } .tl-row.lbls .trk { background:none; } .tl-row.lbls .trk span { position:absolute; transform:translateX(-50%); font:10.5px/1.2 var(--f-mono); color:#4A5764; text-align:center; top:2px; }
+.pkey { display:flex; flex-wrap:wrap; gap:6px 18px; padding:4px 22px 8px; font-size:12.5px; color:#4A5764; } .pkey i { display:inline-block; width:16px; height:10px; border-radius:2px; margin-inline-end:6px; vertical-align:0; } .pkey .k1 { background:#4EBEE3; } .pkey .k2 { background:#C9D2DC; }
+.specimens.in { margin:8px 22px 22px; }
+.bedgrid { display:grid; grid-template-columns:150px 1fr 1.3fr; gap:14px 18px; padding:18px 22px; align-items:center; }
+.bedgrid .h { font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:#6B7280; } .bedgrid .h small { text-transform:none; letter-spacing:0; font-weight:500; }
+.bedgrid .bd { display:grid; } .bedgrid .bd small { color:#6B7280; font-size:12.5px; }
+.bedgrid > div:nth-child(3n+2) { max-width:300px; }
+.mdl.list { margin-top:16px; }
+.dt-h.l, .dt-r.l { grid-template-columns:36px 1.5fr 1.1fr 1.7fr .7fr .5fr; column-gap:12px; }
+.chip { font-style:normal; display:inline-block; font:600 11px var(--f-mono); padding:2px 7px; border-radius:6px; background:#4EBEE3; color:#fff; margin-inline-end:4px; } .chip.o { background:#EAF7FC; color:#16274D; font-family:var(--f-body); }
+/* real cards and screens (drawn by the dashboard's components at full size, scaled to their box) */
+.fx { position:relative; overflow:hidden; width:100%; } .fx-in { position:absolute; left:0; top:0; transform-origin:top left; }
+.fx[data-w="1920"] { border-radius:10px; box-shadow:0 6px 18px rgba(0,0,0,.18); }
+.fx[data-w="675"] { border-radius:12px; }
+.tagp { display:inline-block; font:700 10.5px/1 var(--f-body); letter-spacing:.04em; text-transform:uppercase; color:#7A4800; background:#FFF3DC; border:1px solid #F5D9A8; padding:3px 7px; border-radius:6px; margin-inline-start:6px; vertical-align:2px; }
+.specimens .dev .ns { margin:0; }
+.m-pad { padding:16px 22px; display:grid; gap:12px; }
+.pg-h { display:flex; justify-content:space-between; align-items:center; padding:16px 22px 10px; } .pg-h b { font-size:20px; } .pg-h span:not(.btn) { display:block; font-size:12.5px; color:#6B7280; }
+.ptabs { display:flex; gap:4px; padding:0 18px; border-bottom:2px solid #E5E7EB; } .ptabs i { font-style:normal; padding:9px 18px; border-radius:8px 8px 0 0; font-weight:500; font-size:13.5px; } .ptabs .on { background:#4EBEE3; color:#fff; }
+.tbar { display:flex; gap:8px; padding:12px 18px; align-items:center; } .tbar .srch { flex:1; color:#9CA3AF; height:36px; } .tbar .sel { font-weight:500; color:#6B7280; }
+.dt-h.ml, .dt-r.ml { grid-template-columns:28px 132px 1.1fr 1.3fr .8fr .8fr .8fr 48px; column-gap:10px; }
+.dt-r small, .dt-r.out small { display:block; color:#6B7280; font-size:12px; }
+.thumb .fx { border-radius:8px; border:2px solid #9DB3CF; }
+.dt-h.api, .dt-r.api { grid-template-columns:1.2fr 2.6fr .5fr .9fr 60px; column-gap:12px; } .mono { font:12px/1.5 var(--f-mono); color:#5d6678; }
+.okb, .nob { font-style:normal; display:inline-block; padding:2px 10px; border-radius:99px; font-size:12px; font-weight:600; background:#E7F8EE; color:#11733F; border:1px solid #BDE8CE; } .nob { background:#F1F4F7; color:#4A5764; border-color:#E0E5EA; }
+.ico { color:#6B7280; letter-spacing:6px; }
+.dt-h.out, .dt-r.out { grid-template-columns:1.3fr .7fr 2fr; column-gap:12px; padding-inline:4px; }
+.fld { display:grid; gap:5px; } .fld > label { font-size:12.5px; font-weight:600; }
+.row3 { display:flex; gap:12px; align-items:end; flex-wrap:wrap; } .row3 .fld { flex:1; min-width:120px; }
+.hint { font-size:12px; color:#6B7280; }
+.vars { display:flex; flex-wrap:wrap; gap:6px; } .vars i { font:12px var(--f-mono); font-style:normal; background:#E6F6FB; padding:4px 8px; border-radius:6px; }
+.chp { display:flex; flex-wrap:wrap; gap:6px; } .chp i { font-style:normal; font-size:12.5px; padding:4px 10px; border-radius:8px; border:2px solid #E5E7EB; color:#4A5764; } .chp .on { border-color:#4EBEE3; background:#EAF7FC; color:#16274D; font-weight:600; }
+.fld .chp i { font-family:var(--f-mono); font-size:11.5px; border-width:0; background:#F1F5F9; } .sec .chp i, .m-pad .sec .chp i { font-family:inherit; font-size:12.5px; border-width:2px; background:none; } .sec .chp .on { background:#EAF7FC; }
+.segm { display:inline-flex; background:#F1F4F7; border-radius:9px; padding:3px; gap:2px; } .segm i { font-style:normal; font-size:12.5px; padding:4px 11px; border-radius:7px; color:#4A5764; } .segm .on { background:#fff; color:#16274D; font-weight:600; box-shadow:0 1px 3px rgba(0,0,0,.12); }
+.tri { display:grid; gap:6px; } .tri span { display:flex; align-items:center; gap:8px; min-height:36px; padding:0 10px; border:2px solid #E5E7EB; border-radius:8px; font-size:13px; } .tri em { font:700 10.5px var(--f-mono); font-style:normal; color:#9CA3AF; } .tri .ph { color:#9CA3AF; font-style:normal; }
+.cpk { display:flex; flex-wrap:wrap; gap:6px; } .cpk i { font-style:normal; display:inline-flex; align-items:center; gap:6px; height:30px; padding:0 8px; border-radius:8px; border:2px solid #E5E7EB; font-size:12px; color:#6B7280; } .cpk i.dot { width:30px; padding:0; justify-content:center; } .cpk .on { border-color:#4EBEE3; color:#16274D; } .cpk s { width:16px; height:16px; border-radius:50%; box-shadow:0 0 0 1px rgba(0,0,0,.1); }
+.ed { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.1fr); gap:22px; padding:18px 22px; align-items:start; }
+.ed-l, .ed-r { display:grid; gap:12px; align-content:start; }
+.onrow { display:flex; align-items:center; gap:10px; font-size:13.5px; } .onrow .tog { margin:0; }
+.sec { border:1px solid #E5E7EB; border-radius:12px; background:#fff; } .sec-h { display:flex; align-items:center; gap:8px; padding:11px 14px; font-weight:600; font-size:14px; } .sec-h i { font-style:normal; color:#6B7280; width:12px; } .sec-h small { margin-inline-start:auto; font-weight:400; font-size:11.5px; color:#6B7280; }
+.sec-b { padding:2px 14px 14px; display:grid; gap:12px; }
+.pbar { display:flex; gap:8px; flex-wrap:wrap; }
+.two { display:grid; grid-template-columns:1fr 1fr; gap:10px; } .two small { display:block; font-size:12px; font-weight:600; color:#6B7280; margin-bottom:4px; }
+.frow.pl { align-items:end; gap:14px; }
+.tl-row .trk b.tt { position:absolute; top:-1px; transform:translateX(-50%); font:10px/16px var(--f-mono); color:#16274D; margin-left:28px; white-space:nowrap; }
 </style>
 </head>
 <body>
@@ -494,14 +675,14 @@ ${toc}
     <dl class="facts">
       <div><dt>Version</dt><dd>v${esc(latest.version)}</dd></div>
       <div><dt>Updated</dt><dd>${fmtDate(latest.date)}</dd></div>
-      <div><dt>Screens</dt><dd>CareInn15 · TV</dd></div>
-      <div><dt>Card formats</dt><dd>3:1 · 16:9</dd></div>
+      <div><dt>Screens</dt><dd>Bedside · TV · Signage</dd></div>
+      <div><dt>Card formats</dt><dd>16:9 (3:1 planned)</dd></div>
       <div><dt>API</dt><dd>OpenAPI 3.1 · AsyncAPI 3.1</dd></div>
       <div><dt>Data shapes</dt><dd>JSON Schema 2020-12</dd></div>
     </dl>
     <div class="files">
       <a class="main" href="api.html" data-file="api.html">API reference</a>
-      ${['moments.schema.json', 'openapi.yaml', 'asyncapi.yaml', 'tables.sql', 'GUIDE.md'].map(f => `<a href="${f}" data-file="${f}"><code>${f}</code></a>`).join('\n      ')}
+      ${['moments.schema.json', 'openapi.yaml', 'asyncapi.yaml', 'tables.mysql.sql', 'tables.sql', 'seed.json', 'GUIDE.md'].map(f => `<a href="${f}" data-file="${f}"><code>${f}</code></a>`).join('\n      ')}
     </div>
   </header>
 
@@ -513,6 +694,10 @@ ${body}
 </main>
 </div>
 <script>
+__GIMG__function fitAll() { document.querySelectorAll('.fx').forEach(function (el) { var s = el.clientWidth / +el.dataset.w; if (s > 0) el.firstElementChild.style.transform = 'scale(' + s + ')'; }); }
+document.querySelectorAll('img[data-gimg]').forEach(function (i) { i.src = GIMG[+i.dataset.gimg]; });
+fitAll(); window.addEventListener('resize', fitAll); window.addEventListener('load', fitAll);
+if (window.ResizeObserver) new ResizeObserver(fitAll).observe(document.body);
 (function () {
   var embedded = window.parent !== window;
   var links = [].slice.call(document.querySelectorAll('.toc a'));
@@ -558,6 +743,63 @@ document.querySelectorAll('[data-copy]').forEach(function (btn) {
 </html>
 `;
 
-writeFileSync(join(DIR, 'guide.html'), page);
+// Each photo once: the cards repeat the same pictures, so <img> tags point into one list.
+const gimg = [];
+const pageOut = page.replace(/src="(data:image\/[^"]+)"/g, (_, d) => { let k = gimg.indexOf(d); if (k < 0) k = gimg.push(d) - 1; return `data-gimg="${k}" alt=""`; })
+  .replace('__GIMG__', `var GIMG = ${JSON.stringify(gimg)};\n`);
+writeFileSync(join(DIR, 'guide.html'), pageOut);
+
+// ── Standalone copy: `node scripts/build-moments-guide.mjs --standalone <file.html>` ──────────────
+// One HTML file to share outside the dashboard. Every spec file is packed inside it: its file links
+// download the file, and "Download all" gives a .zip. Project skills are never packed.
+const sa = process.argv.indexOf('--standalone');
+if (sa > 0) {
+  const out = process.argv[sa + 1];
+  if (!out) throw new Error('--standalone needs an output file');
+  const names = ['GUIDE.md', 'moments.schema.json', 'openapi.yaml', 'asyncapi.yaml', 'tables.mysql.sql', 'tables.sql', 'seed.json', 'updates.json', 'api.html'];
+  const files = names.map(n => ({ name: n, data: n === 'guide.html' ? Buffer.from(pageOut) : readFileSync(join(DIR, n)) }));
+  // A plain (stored, not compressed) zip: enough for text files, no library needed.
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc32 = b => { let c = 0xFFFFFFFF; for (const x of b) c = crcTable[(c ^ x) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const parts = [], central = []; let offset = 0;
+  const d = new Date(), dosTime = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), dosDate = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  for (const f of files) {
+    const name = Buffer.from('careinn-moments-spec/' + f.name), crc = crc32(f.data), size = f.data.length;
+    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0x0800, 6); h.writeUInt16LE(0, 8);
+    h.writeUInt16LE(dosTime, 10); h.writeUInt16LE(dosDate, 12); h.writeUInt32LE(crc, 14); h.writeUInt32LE(size, 18); h.writeUInt32LE(size, 22); h.writeUInt16LE(name.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8);
+    c.writeUInt16LE(dosTime, 12); c.writeUInt16LE(dosDate, 14); c.writeUInt32LE(crc, 16); c.writeUInt32LE(size, 20); c.writeUInt32LE(size, 24); c.writeUInt16LE(name.length, 28); c.writeUInt32LE(offset, 42);
+    parts.push(h, name, f.data); central.push(c, name); offset += 30 + name.length + size;
+  }
+  const cd = Buffer.concat(central), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(offset, 16);
+  const zip = Buffer.concat([...parts, cd, end]);
+  const packed = Object.fromEntries(files.map(f => [f.name, f.data.toString('base64')]));
+  packed['careinn-moments-spec.zip'] = zip.toString('base64');
+  const TYPES = { md: 'text/markdown', json: 'application/json', yaml: 'application/yaml', sql: 'application/sql', html: 'text/html', zip: 'application/zip' };
+  const script = `<script>
+var PACKED = ${JSON.stringify(packed)};
+function saveFile(name) {
+  var b = atob(PACKED[name]), a = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+  var url = URL.createObjectURL(new Blob([a], { type: ${JSON.stringify(TYPES)}[name.split('.').pop()] || 'application/octet-stream' }));
+  var l = document.createElement('a'); l.href = url; l.download = name === 'guide.html' ? 'careinn-moments-guide.html' : name; document.body.appendChild(l); l.click(); l.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+}
+document.addEventListener('click', function (e) {
+  var a = e.target.closest && e.target.closest('a[data-file]'); if (!a || !PACKED[a.dataset.file]) return;
+  e.preventDefault(); e.stopPropagation(); saveFile(a.dataset.file);
+}, true);
+(function () {
+  var bar = document.querySelector('a.main[data-file="api.html"]'); if (!bar) return;
+  var all = document.createElement('a'); all.href = '#'; all.className = 'main'; all.dataset.file = 'careinn-moments-spec.zip';
+  all.textContent = 'Download all (.zip)'; bar.parentElement.insertBefore(all, bar);
+  bar.textContent = 'Download API reference';
+})();
+</script>`;
+  const standalone = pageOut.replace(/<\/body>\s*<\/html>\s*$/, script + '\n</body>\n</html>\n');
+  if (standalone === pageOut) throw new Error('guide.html has no closing </body></html>');
+  writeFileSync(out, standalone);
+  console.log(`standalone written: ${out} (${(standalone.length / 1048576).toFixed(1)} MB, ${files.length} files + zip)`);
+}
 if (existsSync(DIAGRAMS)) for (const f of readdirSync(DIAGRAMS)) if (f.endsWith('.svg') && !usedDiagrams.has(f)) unlinkSync(join(DIAGRAMS, f));
 console.log(`guide.html written: ${sections.length} sections, ${usedDiagrams.size} diagrams, v${latest.version}`);

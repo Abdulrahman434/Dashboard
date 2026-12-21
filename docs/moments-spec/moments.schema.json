@@ -58,10 +58,11 @@
     "ScreenType": {
       "type": "string",
       "enum": [
-        "careinn15",
-        "tv"
+        "bedside",
+        "tv",
+        "signage"
       ],
-      "description": "careinn15 = bedside tablet; tv = patient-room TV. New screen types are added here, never as free text."
+      "description": "bedside = CareInn15 bedside tablet (moments on its screen saver); tv = patient-room TV; signage = corridor and lobby screens (no patient). Same values and labels as the dashboard (Bedside, TV, Signage)."
     },
     "Format": {
       "type": "string",
@@ -69,7 +70,7 @@
         "card_16x9",
         "banner_3x1"
       ],
-      "description": "Shape of the card. careinn15 supports both (16:9 = screen-saver card, 3:1 = home banner). tv supports card_16x9 only."
+      "description": "card_16x9 = the 675 × 380 card on the 1920 × 1080 screen, used by every screen today. banner_3x1 = the bedside home card (Layout 5); planned, not in the screen apps yet."
     },
     "Priority": {
       "type": "string",
@@ -84,12 +85,13 @@
     "Source": {
       "type": "string",
       "enum": [
-        "manual",
-        "schedule",
         "his",
-        "integration"
+        "third_party",
+        "external_feed",
+        "recurrence",
+        "manual_schedule"
       ],
-      "description": "What starts the moment. manual = on while active; schedule = time windows; his = a hospital (HL7) event; integration = an external data source such as prayer times."
+      "description": "What starts the moment; the same five sources as admin → Moments Creator. his = a hospital (HL7) event; third_party = a time from a Data API, e.g. prayer times; external_feed = an item pushed by an external API; recurrence = every day or chosen days at a time; manual_schedule = one date and time."
     },
     "HisEventCode": {
       "type": "string",
@@ -112,16 +114,15 @@
     "PatientClass": {
       "type": "string",
       "enum": [
-        "I",
-        "O",
-        "E",
-        "D"
+        "IP",
+        "OP",
+        "ER"
       ],
-      "description": "PV1-2: inpatient, outpatient, emergency, day case."
+      "description": "As the dashboard's patient class choice: inpatient, outpatient, emergency. From PV1-2 (I, O, E)."
     },
     "Cta": {
       "type": "object",
-      "description": "Optional button on the card.",
+      "description": "Optional action on the card, as the editor's Action field. screen = open a CareInn screen (target = service key, e.g. careme); service = an app, web link, PDF or image (kind says which); stream = live UDP, live URL or an uploaded video.",
       "required": [
         "type"
       ],
@@ -130,18 +131,28 @@
           "type": "string",
           "enum": [
             "none",
-            "open_service",
-            "open_url",
-            "open_media",
-            "open_app"
+            "screen",
+            "service",
+            "stream"
           ]
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "apk",
+            "url",
+            "pdf",
+            "image",
+            "udp",
+            "live",
+            "video"
+          ]
+        },
+        "target": {
+          "type": "string"
         },
         "label": {
           "$ref": "#/$defs/LocalizedText"
-        },
-        "target": {
-          "type": "string",
-          "description": "Service key, https URL, media asset id or app package name, depending on type."
         }
       },
       "additionalProperties": false
@@ -160,6 +171,10 @@
         },
         "photo_asset_id": {
           "$ref": "#/$defs/Id"
+        },
+        "photo": {
+          "type": "string",
+          "description": "A token such as {nurseImage} or {doctorImage} (from Staff photos), or an https URL. Use photo_asset_id for an uploaded photo."
         }
       },
       "additionalProperties": false
@@ -183,7 +198,7 @@
     },
     "Schedule": {
       "type": "object",
-      "description": "When a moment may show. For his and integration moments it only limits dates and days; the trigger decides the exact times.",
+      "description": "When a moment may show. For his and third_party moments it only limits dates and days; the trigger decides the exact times.",
       "properties": {
         "start_date": {
           "$ref": "#/$defs/LocalDate"
@@ -277,37 +292,6 @@
       },
       "additionalProperties": false
     },
-    "IntegrationTrigger": {
-      "type": "object",
-      "description": "Timing for source = integration.",
-      "required": [
-        "integration_key"
-      ],
-      "properties": {
-        "integration_key": {
-          "type": "string",
-          "examples": [
-            "prayer_times"
-          ]
-        },
-        "event_key": {
-          "type": "string",
-          "description": "Which value of the integration, e.g. fajr, dhuhr.",
-          "examples": [
-            "dhuhr"
-          ]
-        },
-        "before_min": {
-          "type": "integer",
-          "default": 0
-        },
-        "after_min": {
-          "type": "integer",
-          "default": 20
-        }
-      },
-      "additionalProperties": false
-    },
     "CardLayout": {
       "type": "object",
       "description": "Visual layout owned by CareInn central. Hospitals cannot edit layouts.",
@@ -328,10 +312,11 @@
           "type": "string",
           "pattern": "^[a-z0-9_]+$",
           "examples": [
-            "photo",
             "people",
+            "image_full_dark",
+            "image_left_gradient",
             "countdown",
-            "journey",
+            "journey_stepper",
             "designed"
           ]
         },
@@ -395,8 +380,9 @@
           "pattern": "^[a-z0-9_]+$",
           "examples": [
             "care_team",
-            "discharge_tomorrow",
-            "prayer",
+            "discharge",
+            "prayer_dhuhr",
+            "meal",
             "announcement"
           ]
         },
@@ -406,16 +392,10 @@
         "category": {
           "type": "string",
           "enum": [
-            "welcome",
-            "care_team",
-            "discharge",
-            "journey",
-            "meal",
-            "prayer",
-            "education",
-            "announcement",
-            "custom"
-          ]
+            "automatic",
+            "scheduled"
+          ],
+          "description": "Automatic moments (HIS, API, feed) or scheduled moments (recurring, one-time); the two tabs of the dashboard's Moments page."
         },
         "source": {
           "$ref": "#/$defs/Source"
@@ -430,13 +410,10 @@
           },
           "minItems": 1,
           "uniqueItems": true,
-          "description": "Screens this card type may be placed on."
+          "description": "Screens this card type may be placed on (Bedside, TV, Signage)."
         },
         "his_trigger": {
           "$ref": "#/$defs/HisTrigger"
-        },
-        "integration_trigger": {
-          "$ref": "#/$defs/IntegrationTrigger"
         },
         "tokens": {
           "type": "array",
@@ -459,7 +436,10 @@
               "schedule",
               "audience",
               "priority",
-              "trigger_timing"
+              "trigger_timing",
+              "condition",
+              "variants",
+              "color"
             ]
           },
           "uniqueItems": true,
@@ -485,6 +465,20 @@
         },
         "updated_at": {
           "$ref": "#/$defs/Timestamp"
+        },
+        "default_variants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MomentVariant"
+          },
+          "description": "Copied into each new moment, e.g. the female wording of an Arabic welcome."
+        },
+        "api_trigger": {
+          "$ref": "#/$defs/ApiTrigger"
+        },
+        "default_schedule": {
+          "$ref": "#/$defs/Schedule",
+          "description": "For recurrence card types: the timing copied into new moments, e.g. lunch 12:20–12:50 every day."
         }
       },
       "allOf": [
@@ -506,13 +500,13 @@
           "if": {
             "properties": {
               "source": {
-                "const": "integration"
+                "const": "third_party"
               }
             }
           },
           "then": {
             "required": [
-              "integration_trigger"
+              "api_trigger"
             ]
           }
         }
@@ -546,22 +540,25 @@
     "TokenKey": {
       "type": "string",
       "enum": [
-        "patient.first_name",
-        "patient.display_name",
-        "location.ward",
-        "location.room",
-        "location.bed",
-        "care_team.nurse_name",
-        "care_team.doctor_name",
-        "visit.admitted_date",
-        "visit.discharge_date",
-        "visit.days_admitted",
-        "prayer.next_name",
-        "prayer.next_time",
-        "moment.minutes_left",
-        "organization.name"
+        "patientName",
+        "doctorName",
+        "nurseName",
+        "doctorId",
+        "nurseId",
+        "room",
+        "dischargeDate",
+        "prayer",
+        "minutes",
+        "countdown",
+        "nurseImage",
+        "doctorImage",
+        "firstName",
+        "admitDate",
+        "admittedDays",
+        "dischargeInDays",
+        "bed"
       ],
-      "description": "Written in text as {patient.first_name}. The server fills tokens when it builds a device's plan. If a token cannot be filled, the moment is left out for that device; a raw {token} never reaches a screen."
+      "description": "Written in text as {patientName}; the same list the dashboard offers when you type {. The server fills every token when it builds a device's plan, except {countdown}, which the screen fills from the item's countdown_to (\"in 8 minutes\", \"now\") because it changes each minute. If a token cannot be filled, the moment is left out for that device; no other raw {token} reaches a screen."
     },
     "MomentContent": {
       "type": "object",
@@ -583,23 +580,23 @@
           "maxItems": 3
         },
         "badge": {
-          "type": "object",
-          "properties": {
-            "icon": {
-              "type": "string"
-            },
-            "text": {
-              "$ref": "#/$defs/LocalizedText"
-            }
-          },
-          "additionalProperties": false
+          "type": "string",
+          "enum": [
+            "none",
+            "card_name",
+            "today",
+            "event_date",
+            "time"
+          ],
+          "default": "none",
+          "description": "The small label on the card, as the editor's Badge choice: the card's name, today's date, the event's date, or the card's time (e.g. the prayer time)."
         }
       },
       "additionalProperties": false
     },
     "Moment": {
       "type": "object",
-      "description": "One moment a hospital runs. The same record can be placed on CareInn15 and on TV; it appears in both lists.",
+      "description": "One moment a hospital runs. The same record can be placed on Bedside, TV and Signage; one row in the dashboard list, its Screens column lists them.",
       "required": [
         "id",
         "organization_id",
@@ -698,6 +695,21 @@
           "minimum": 1,
           "readOnly": true,
           "description": "Increases on every save. Send it back as If-Match to avoid overwriting someone else's change."
+        },
+        "variants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MomentVariant"
+          },
+          "maxItems": 5,
+          "description": "Versions for some patients, checked in order."
+        },
+        "color": {
+          "$ref": "#/$defs/CardColor"
+        },
+        "condition": {
+          "$ref": "#/$defs/Condition",
+          "description": "Only when (see Condition). Missing = no condition."
         }
       },
       "additionalProperties": false
@@ -769,13 +781,28 @@
           "items": {
             "$ref": "#/$defs/MomentAudience"
           }
+        },
+        "variants": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MomentVariant"
+          },
+          "maxItems": 5,
+          "description": "Versions for some patients, checked in order."
+        },
+        "color": {
+          "$ref": "#/$defs/CardColor"
+        },
+        "condition": {
+          "$ref": "#/$defs/Condition",
+          "description": "Only when (see Condition). Missing = no condition."
         }
       },
       "additionalProperties": false
     },
     "MomentPlacement": {
       "type": "object",
-      "description": "How a moment shows on one screen type in one format. careinn15 may have card_16x9 and banner_3x1; tv only card_16x9.",
+      "description": "How a moment shows on one screen type in one format. Every screen shows card_16x9; bedside may also have banner_3x1 (planned).",
       "required": [
         "screen_type",
         "format",
@@ -814,12 +841,12 @@
       },
       "allOf": [
         {
-          "description": "TV placements are 16:9 only.",
+          "description": "TV and signage placements are 16:9 only.",
           "anyOf": [
             {
               "properties": {
                 "screen_type": {
-                  "const": "careinn15"
+                  "const": "bedside"
                 }
               }
             },
@@ -833,7 +860,7 @@
           ]
         },
         {
-          "description": "No video in a 3:1 banner.",
+          "description": "Video only in 16:9.",
           "anyOf": [
             {
               "properties": {
@@ -915,6 +942,59 @@
           }
         }
       ],
+      "additionalProperties": false
+    },
+    "MomentVariant": {
+      "type": "object",
+      "description": "Planned (not in the app yet). A version of a moment for some patients: other text, colours or picture. The server uses the first version whose condition is true for that screen; none = the moment's own content.",
+      "required": [
+        "key",
+        "name",
+        "condition"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$",
+          "examples": [
+            "female"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Staff label, e.g. Female patients. Never shown on screens."
+        },
+        "content_override": {
+          "$ref": "#/$defs/MomentContent",
+          "description": "Only the fields that differ."
+        },
+        "media": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "format",
+              "image_asset_id"
+            ],
+            "properties": {
+              "format": {
+                "$ref": "#/$defs/Format"
+              },
+              "image_asset_id": {
+                "$ref": "#/$defs/Id"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "color": {
+          "$ref": "#/$defs/CardColor"
+        },
+        "condition": {
+          "$ref": "#/$defs/Condition"
+        }
+      },
       "additionalProperties": false
     },
     "Location": {
@@ -1123,8 +1203,15 @@
           ]
         },
         "quiet_hours": {
-          "$ref": "#/$defs/TimeWindow",
-          "description": "No moments start in this window except critical ones."
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimeWindow"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "No moments start in this window except critical ones. Edited in Moments → Rotation, where it can be switched off: null = off, moments show all night."
         },
         "rotation": {
           "$ref": "#/$defs/RotationPolicy"
@@ -1139,26 +1226,14 @@
           "default": true,
           "description": "Hospital consent to show the patient's name on that patient's own screen."
         },
-        "prayer": {
-          "type": "object",
-          "properties": {
-            "method": {
-              "type": "string",
-              "examples": [
-                "umm_al_qura"
-              ]
-            },
-            "latitude": {
-              "type": "number"
-            },
-            "longitude": {
-              "type": "number"
-            }
-          },
-          "additionalProperties": false
-        },
         "updated_at": {
           "$ref": "#/$defs/Timestamp"
+        },
+        "can_create_card_types": {
+          "type": "boolean",
+          "default": false,
+          "readOnly": true,
+          "description": "Set by CareInn central when the hospital's agreement allows it to make its own card types."
         }
       },
       "additionalProperties": false
@@ -1233,7 +1308,14 @@
               "description": "PV1-19."
             },
             "patient_class": {
-              "$ref": "#/$defs/PatientClass"
+              "type": "string",
+              "enum": [
+                "I",
+                "O",
+                "E",
+                "D"
+              ],
+              "description": "PV1-2 as the HIS sends it. The server maps I → IP, O → OP, E → ER for triggers and conditions."
             },
             "admitted_at": {
               "$ref": "#/$defs/Timestamp",
@@ -1377,7 +1459,15 @@
           "$ref": "#/$defs/RotationPolicy"
         },
         "quiet_hours": {
-          "$ref": "#/$defs/TimeWindow"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimeWindow"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Edited in Moments → Rotation, where it can be switched off: null = off, moments show all night."
         },
         "items": {
           "type": "array",
@@ -1501,6 +1591,15 @@
         "countdown_to": {
           "$ref": "#/$defs/Timestamp",
           "description": "For countdown layouts: the screen shows the time left live."
+        },
+        "variant_key": {
+          "type": "string",
+          "description": "Which version was used; missing = the moment's own content. For that screen only: screens never log it (it would reveal the patient's sex or age)."
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "description": "The card colour already resolved from the hospital's identity."
         }
       },
       "additionalProperties": false
@@ -1741,6 +1840,169 @@
         }
       },
       "additionalProperties": false
+    },
+    "ApiTrigger": {
+      "type": "object",
+      "description": "Timing for source = third_party: a time read from a Data API for that site and day. Each prayer is its own card type (Fajr prayer … Isha prayer), each with its own time variable.",
+      "required": [
+        "api_id",
+        "time_var"
+      ],
+      "properties": {
+        "api_id": {
+          "type": "string",
+          "examples": [
+            "api-aladhan"
+          ]
+        },
+        "time_var": {
+          "type": "string",
+          "description": "The API variable holding the time (HH:mm, local).",
+          "examples": [
+            "data.timings.Dhuhr"
+          ]
+        },
+        "offset_min": {
+          "type": "integer",
+          "default": -10,
+          "description": "Minutes from that time to the start of the window; negative = before (the card counts down)."
+        },
+        "show_for_min": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 20,
+          "description": "How long the card shows from the start of the window."
+        }
+      },
+      "additionalProperties": false
+    },
+    "DataApi": {
+      "type": "object",
+      "description": "An API CareInn calls once per site per day ahead (admin → Third-Party Services → APIs). Placeholders in the URL are filled from the site: {site.lat}, {site.lng}, {site.city}, {site.country}, {site.tz}, and {date} (DD-MM-YYYY), {year}, {month}.",
+      "required": [
+        "id",
+        "name",
+        "url",
+        "days",
+        "variables"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "examples": [
+            "api-aladhan"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "examples": [
+            "Prayer times (Aladhan)"
+          ]
+        },
+        "url": {
+          "type": "string",
+          "examples": [
+            "https://api.aladhan.com/v1/timings/{date}?latitude={site.lat}&longitude={site.lng}&method=4"
+          ]
+        },
+        "days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 31,
+          "default": 7,
+          "description": "Days ahead fetched on each run."
+        },
+        "variables": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Only these values are kept.",
+          "examples": [
+            [
+              "data.timings.Fajr",
+              "data.timings.Dhuhr",
+              "data.timings.Asr",
+              "data.timings.Maghrib",
+              "data.timings.Isha"
+            ]
+          ]
+        },
+        "updated_at": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ApiValues": {
+      "type": "object",
+      "description": "One day of a Data API's kept variables for one site. The server writes them each night (00:05) for the next `days` days; the resolver reads them; screens never call the API.",
+      "required": [
+        "api_id",
+        "organization_id",
+        "date",
+        "values",
+        "fetched_at"
+      ],
+      "properties": {
+        "api_id": {
+          "type": "string"
+        },
+        "organization_id": {
+          "$ref": "#/$defs/OrganizationId"
+        },
+        "date": {
+          "$ref": "#/$defs/LocalDate"
+        },
+        "values": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "examples": [
+            {
+              "data.timings.Fajr": "05:10",
+              "data.timings.Dhuhr": "11:37",
+              "data.timings.Asr": "14:43",
+              "data.timings.Maghrib": "17:05",
+              "data.timings.Isha": "18:35"
+            }
+          ]
+        },
+        "fetched_at": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "additionalProperties": false
+    },
+    "CardColor": {
+      "description": "The card's colour, as the dashboard's Card colour picker: brand (default) or accent from the hospital's Identity settings, or a set colour.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "brand",
+            "accent"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        }
+      ],
+      "default": "brand"
+    },
+    "Condition": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "Only when: one line, written like the card conditions in admin → Moments Creator. Values are {name} from the editor's values list (type { to pick): hospital values such as {gender} (M / F), {age}, {language}, {patientClass}, {admittedDays}, {dischargeInDays}, {surgeryToday}, {room}, or a Data API variable such as {data.timings.Dhuhr}. Compare with = != > < >= <=, join with & (and) and | (or), group with ( ). A value the screen does not have is empty, so a rule on it is false; a condition that cannot be read is false, so a broken rule never shows a card. The moment shows only while the condition is true AND it is inside its time, days and dates; every moment has a time. The server (today the bedside screen) re-checks when a value changes. Religion, nationality and diagnosis are not values, so they can never be conditions.",
+      "examples": [
+        "{gender} = M",
+        "{dischargeInDays} = 1",
+        "{gender} = F & {age} >= 40"
+      ]
     }
   }
 }

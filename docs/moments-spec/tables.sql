@@ -1,14 +1,14 @@
--- CareInn Moments — tables v1 (PostgreSQL 15+)
+-- CareInn Moments — tables v1.3 (PostgreSQL 15+). MySQL 8: tables.mysql.sql (same tables).
 -- Target design. Field names and shapes match moments.schema.json one to one.
 -- Every hospital-owned table carries organization_id; access is limited by it (see the end).
 -- JSONB holds only nested values that are always read with their row (texts, schedule, design).
 
 -- ── Shared types ───────────────────────────────────────────
 
-create type screen_type      as enum ('careinn15', 'tv');
+create type screen_type      as enum ('bedside', 'tv', 'signage');
 create type card_format      as enum ('card_16x9', 'banner_3x1');
 create type moment_priority  as enum ('critical', 'high', 'normal', 'low');
-create type moment_source    as enum ('manual', 'schedule', 'his', 'integration');
+create type moment_source    as enum ('his', 'third_party', 'external_feed', 'recurrence', 'manual_schedule');
 create type catalog_status   as enum ('draft', 'published', 'retired');
 create type moment_status    as enum ('draft', 'active', 'paused', 'archived');
 create type audience_target  as enum ('all', 'device_group', 'device', 'location');
@@ -36,16 +36,17 @@ create table card_types (
   layout_id            bigint not null references card_layouts(id),
   screen_types         screen_type[] not null check (cardinality(screen_types) > 0),
   his_trigger          jsonb,                      -- HisTrigger
-  integration_trigger  jsonb,                      -- IntegrationTrigger
+  api_trigger          jsonb,                      -- ApiTrigger {api_id, time_var, offset_min, show_for_min}
   tokens               text[] not null default '{}',
   editable_fields      text[] not null default '{}',
   defaults             jsonb not null default '{}', -- MomentContent
+  default_variants     jsonb not null default '[]', -- MomentVariant[] copied into new moments
   default_priority     moment_priority not null default 'normal',
   status               catalog_status not null default 'draft',
   version              int not null default 1,
   updated_at           timestamptz not null default now(),
   check (source <> 'his' or his_trigger is not null),
-  check (source <> 'integration' or integration_trigger is not null)
+  check (source <> 'third_party' or api_trigger is not null)
 );
 
 -- Published versions are kept, so a moment always renders against the version it was saved with.
@@ -125,12 +126,32 @@ create table media_assets (
 create table moment_settings (
   organization_id         bigint primary key,
   timezone                text not null default 'Asia/Riyadh',
-  quiet_hours             jsonb,                    -- TimeWindow
+  quiet_hours             jsonb,                    -- TimeWindow; null = off (Rotation)
   rotation                jsonb not null default '{"critical":60,"high":120,"normal":60,"low":45}',
   default_duration_min    int not null default 20,
   patient_name_on_screen  boolean not null default true,
-  prayer                  jsonb,
+  can_create_card_types   boolean not null default false, -- set by central when the agreement allows
   updated_at              timestamptz not null default now()
+);
+
+-- Data APIs (admin → Third-Party Services → APIs), e.g. prayer times from Aladhan. Central.
+create table data_apis (
+  id          text primary key,                     -- 'api-aladhan'
+  name        text not null,
+  url         text not null,                        -- with {site.lat} {site.lng} {date} … placeholders
+  days        int not null default 7 check (days between 1 and 31),
+  variables   text[] not null check (cardinality(variables) > 0),
+  updated_at  timestamptz not null default now()
+);
+
+-- One day of a Data API's kept variables per site. Written by the nightly job (00:05); read by the resolver.
+create table api_values (
+  api_id           text not null references data_apis(id),
+  organization_id  bigint not null,
+  date             date not null,                   -- site local date
+  values           jsonb not null,                  -- {"data.timings.Dhuhr": "11:37", …}
+  fetched_at       timestamptz not null default now(),
+  primary key (api_id, organization_id, date)
 );
 
 -- ── Hospital: moments ──────────────────────────────────────
@@ -146,6 +167,9 @@ create table moments (
   content               jsonb not null,             -- MomentContent
   schedule              jsonb not null default '{}',-- Schedule
   his_trigger_override  jsonb,
+  color                 text not null default 'brand', -- 'brand' | 'accent' | '#RRGGBB'
+  condition             varchar(500),               -- Only when, e.g. '{gender} = M & {age} >= 40'; null = always
+  variants              jsonb not null default '[]',-- MomentVariant[], checked in order (planned)
   revision              int not null default 1,
   created_by            bigint not null,
   created_at            timestamptz not null default now(),
@@ -164,7 +188,7 @@ create table moment_placements (
   video_asset_id    bigint references media_assets(id),
   content_override  jsonb,
   unique (moment_id, screen_type, format),
-  check (screen_type <> 'tv' or format = 'card_16x9'),        -- TV: 16:9 only
+  check (screen_type = 'bedside' or format = 'card_16x9'),    -- TV and signage: 16:9 only
   check (format <> 'banner_3x1' or video_asset_id is null)    -- no video in 3:1
 );
 
@@ -207,6 +231,8 @@ create table patient_visits (
   patient_class          text,
   patient_first_name     text,                       -- shown on that bed's screen only
   patient_display_name   text,
+  patient_sex            text check (patient_sex in ('M', 'F', 'O', 'U')), -- PID-8; the {gender} value
+  patient_birth_date     date,                       -- PID-7; gives the {age} value
   patient_mrn_hash       text,                       -- sha256 + per-hospital salt; never sent to screens
   preferred_language     text,
   admitted_at            timestamptz,
@@ -298,6 +324,7 @@ alter table devices            enable row level security;
 alter table patient_visits     enable row level security;
 alter table his_events         enable row level security;
 alter table device_plans       enable row level security;
+alter table api_values         enable row level security;
 
 -- Example for one table; repeat the pattern for every hospital-owned table.
 create policy hospital_reads_own_moments on moments
@@ -308,6 +335,7 @@ create policy hospital_edits_own_moments on moments
   with check (organization_id = (auth.jwt() ->> 'organization_id')::bigint);
 
 -- patient_visits and his_events: no policy for hospital users at all; only the server reads them.
+-- api_values: hospital users read their own rows (select only); the server writes. data_apis: central only.
 
 -- ── Retention ──────────────────────────────────────────────
 -- patient_visits: clear patient_* fields 24 h after discharged_at.

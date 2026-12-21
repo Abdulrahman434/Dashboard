@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: CareInn Moments API
-  version: 1.0.0
-  summary: Moments for CareInn15 bedside tablets and patient TVs.
+  version: 1.1.0
+  summary: Moments for bedside tablets (CareInn15), patient TVs and signage.
   description: |
     Target API for Moments. Data definitions live in `moments.schema.json`
     (JSON Schema 2020-12); this file references them and must not redefine them.
@@ -12,7 +12,7 @@ info:
     - **central** — CareInn Super Admin: card layouts and card types for all hospitals.
     - **hospital** — dashboard users of one hospital. The organization comes from the token;
       hospital endpoints never take an organization id.
-    - **device** — one CareInn15 tablet or TV, identified by its serial.
+    - **device** — one bedside tablet, TV or signage screen, identified by its serial.
     - **his** — the HL7 middleware pushing hospital events.
 
     Conventions: snake_case fields, server-owned numeric ids, UTC timestamps ending in Z,
@@ -42,7 +42,7 @@ tags:
   - name: Hospital · Alerts
     description: Hospital broadcasts to screens.
   - name: Device
-    description: Called by CareInn15 tablets and TVs.
+    description: Called by bedside tablets, TVs and signage screens.
   - name: HIS
     description: Called by the HL7 middleware.
 security:
@@ -250,7 +250,7 @@ paths:
       tags: [Hospital · Moments]
       operationId: listMoments
       summary: List moments
-      description: The CareInn15 and TV tabs call this with screen_type; a moment placed on both screens appears in both lists.
+      description: The Moments page's Automatic and Schedule tabs call this (category); the Screen filter adds screen_type. A moment on several screens is one row.
       parameters:
         - name: screen_type
           in: query
@@ -303,6 +303,12 @@ paths:
             examples:
               announcement:
                 $ref: '#/components/examples/AnnouncementMoment'
+              prayer:
+                $ref: '#/components/examples/PrayerMoment'
+              female_only:
+                $ref: '#/components/examples/FemaleOnlyMoment'
+              welcome_with_versions:
+                $ref: '#/components/examples/WelcomeWithVersions'
       responses:
         '201': {$ref: '#/components/responses/Moment'}
         '422': {$ref: '#/components/responses/ValidationFailed'}
@@ -508,9 +514,12 @@ paths:
                 date: {$ref: './moments.schema.json#/$defs/LocalDate'}
                 sample_patient:
                   type: object
-                  description: Pretend events for HIS moments, e.g. admitted yesterday 10:00, discharge tomorrow.
+                  description: A pretend patient for HIS moments and conditions, e.g. a woman of 46 admitted yesterday 10:00. Never a real patient.
                   properties:
                     first_name: {type: string, default: Sara}
+                    sex: {type: string, enum: [M, F], default: F, description: 'The {gender} value, for conditions and versions.'}
+                    age_years: {type: integer, minimum: 0, default: 46}
+                    preferred_language: {type: string, enum: [en, ar, ur]}
                     admitted_at: {$ref: './moments.schema.json#/$defs/Timestamp'}
                     expected_discharge_at: {$ref: './moments.schema.json#/$defs/Timestamp'}
                     events:
@@ -581,6 +590,44 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /data-apis/{api_id}/values:
+    get:
+      tags: [Hospital · Settings & media]
+      operationId: listApiValues
+      summary: List Data API values
+      description: |
+        The values kept for this hospital, one row per day, e.g. today's prayer times from
+        `api-aladhan`. The server calls each Data API once per site every night at 00:05 for the
+        API's `days` ahead, keeps only its variables, then rebuilds the plans that use them.
+        Screens never call this or the API itself; the values reach them inside their plans.
+      parameters:
+        - name: api_id
+          in: path
+          required: true
+          schema: {type: string, examples: [api-aladhan]}
+        - name: from
+          in: query
+          schema: {$ref: './moments.schema.json#/$defs/LocalDate'}
+        - name: to
+          in: query
+          schema: {$ref: './moments.schema.json#/$defs/LocalDate'}
+      responses:
+        '200':
+          description: One row per day.
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: './moments.schema.json#/$defs/ApiValues'}}
+              examples:
+                riyadh:
+                  summary: Prayer times for one site (the dashboard's sample times).
+                  value:
+                    - api_id: api-aladhan
+                      organization_id: 4
+                      date: '2027-01-03'
+                      values: {data.timings.Fajr: '05:10', data.timings.Dhuhr: '11:37', data.timings.Asr: '14:43', data.timings.Maghrib: '17:05', data.timings.Isha: '18:35'}
+                      fetched_at: '2027-01-02T21:05:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /media:
     post:
       tags: [Hospital · Settings & media]
@@ -666,8 +713,8 @@ paths:
             application/json:
               schema: {$ref: './moments.schema.json#/$defs/DayPlan'}
               examples:
-                careinn15:
-                  $ref: '#/components/examples/DayPlanCareInn15'
+                bedside:
+                  $ref: '#/components/examples/DayPlanBedside'
         '304': {description: Not modified.}
         '404': {$ref: '#/components/responses/NotFound'}
 
@@ -882,7 +929,7 @@ components:
 
   examples:
     AnnouncementMoment:
-      summary: Visiting hours change, on CareInn15 (both formats) and TV, Ward 3A only.
+      summary: Visiting hours change, on Bedside (16:9 and the planned 3:1) and TV, Ward 3A only.
       value:
         card_type_id: 12
         name: Visiting hours — Ramadan
@@ -897,11 +944,74 @@ components:
           end_date: '2027-03-18'
           time_windows: [{start: '09:00', end: '21:00'}]
         placements:
-          - {screen_type: careinn15, format: card_16x9, enabled: true, image_asset_id: 501}
-          - {screen_type: careinn15, format: banner_3x1, enabled: true, image_asset_id: 502}
+          - {screen_type: bedside, format: card_16x9, enabled: true, image_asset_id: 501}
+          - {screen_type: bedside, format: banner_3x1, enabled: true, image_asset_id: 502}
           - {screen_type: tv, format: card_16x9, enabled: true, image_asset_id: 501}
         audiences:
           - {target_type: device_group, target_id: 7, mode: include}
+    PrayerMoment:
+      summary: The hospital's Dhuhr prayer moment. The card type "Dhuhr prayer" reads data.timings.Dhuhr from api-aladhan and shows from 10 minutes before for 20 minutes; Fajr, Asr, Maghrib and Isha are four more card types made the same way.
+      value:
+        card_type_id: 8
+        name: Dhuhr prayer
+        status: active
+        priority: high
+        color: brand
+        content:
+          title: {en: 'Dhuhr prayer {countdown}', ar: 'صلاة الظهر {countdown}'}
+          subtitle: {en: Pray as you are able, ar: صلِّ على قدر استطاعتك}
+        schedule: {}
+        placements:
+          - {screen_type: bedside, format: card_16x9, enabled: true}
+          - {screen_type: tv, format: card_16x9, enabled: true}
+          - {screen_type: signage, format: card_16x9, enabled: true}
+        audiences:
+          - {target_type: all, mode: include}
+    FemaleOnlyMoment:
+      summary: Planned. Shows only while {gender} = F and {age} ≥ 40, between 09:00 and 20:00 in October. Where a value is missing the condition is false, so it does not show.
+      value:
+        card_type_id: 12
+        name: Pink October — free screening
+        status: active
+        priority: normal
+        color: '#B83B6E'
+        content:
+          title: {en: Free breast screening, ar: فحص الثدي المجاني}
+          subtitle: {en: All of October. Ask your nurse to book., ar: طوال أكتوبر. اطلبي من ممرضتك الحجز.}
+        schedule:
+          start_date: '2027-10-01'
+          end_date: '2027-10-31'
+          time_windows: [{start: '09:00', end: '20:00'}]
+        condition: '{gender} = F & {age} >= 40'
+        placements:
+          - {screen_type: bedside, format: card_16x9, enabled: true, image_asset_id: 720}
+        audiences:
+          - {target_type: all, mode: include}
+    WelcomeWithVersions:
+      summary: Planned. The Care team moment for everyone, with a Female patients version in feminine Arabic and a rose card.
+      value:
+        card_type_id: 1
+        name: Care team
+        status: active
+        priority: normal
+        color: brand
+        content:
+          title: {en: Meet your care team, ar: تعرّف على فريق رعايتك}
+          subtitle: {en: With you step by step on your way to recovery, ar: يرافقانك خطوة بخطوة في رحلة تعافيك}
+        variants:
+          - key: female
+            name: Female patients
+            condition: '{gender} = F'
+            content_override:
+              title: {en: Meet your care team, ar: تعرّفي على فريق رعايتكِ}
+              subtitle: {en: With you step by step on your way to recovery, ar: يرافقانكِ خطوة بخطوة في رحلة تعافيكِ}
+            color: '#B83B6E'
+        schedule: {}
+        placements:
+          - {screen_type: bedside, format: card_16x9, enabled: true}
+          - {screen_type: tv, format: card_16x9, enabled: true}
+        audiences:
+          - {target_type: all, mode: include}
     HisAdmit:
       summary: A01 admit to Ward 3A, room 301, bed B.
       value:
@@ -924,38 +1034,45 @@ components:
           preferred_language: ar
         location:
           his_location_code: 3A^301^B
-    DayPlanCareInn15:
-      summary: Part of a CareInn15 plan with a welcome card and a prayer card.
+    DayPlanBedside:
+      summary: Part of a bedside plan with the Care team card (Female version) and the Dhuhr prayer card.
       value:
         serial: R58N12ABCDE
         organization_id: 4
-        screen_type: careinn15
-        date: '2027-01-01'
+        screen_type: bedside
+        date: '2027-01-03'
         timezone: Asia/Riyadh
         plan_version: 42
-        generated_at: '2027-01-01T07:12:03Z'
+        generated_at: '2027-01-03T07:12:03Z'
         rotation: {critical: 60, high: 120, normal: 60, low: 45}
         quiet_hours: {start: '22:00', end: '06:00'}
         items:
-          - item_id: 31-card_16x9-2027-01-01T09:12:00Z
+          - item_id: 31-card_16x9-2027-01-03T07:00:00Z
             moment_id: 31
             format: card_16x9
-            priority: high
-            start_at: '2027-01-01T09:12:00Z'
-            end_at: '2027-01-03T09:12:00Z'
-            layout_key: people
-            content:
-              title: {en: 'Welcome, Sara', ar: 'أهلاً بكِ، سارة'}
-              subtitle: {en: Your care team today, ar: فريق رعايتك اليوم}
-              people:
-                - {name: {en: Nurse Mariam, ar: الممرضة مريم}, role: {en: Your nurse, ar: ممرضتك}}
-          - item_id: 5-card_16x9-2027-01-01T09:06:00Z
-            moment_id: 5
-            format: card_16x9
             priority: normal
-            start_at: '2027-01-01T09:06:00Z'
-            end_at: '2027-01-01T09:26:00Z'
-            layout_key: photo
+            start_at: '2027-01-03T07:00:00Z'
+            end_at: '2027-01-03T19:00:00Z'
+            layout_key: people
+            variant_key: female
+            color: '#B83B6E'
             content:
-              title: {en: Dhuhr at 12:06, ar: صلاة الظهر ١٢:٠٦}
-            media: {image_url: 'https://cdn.careinn.com/m/4/dhuhr-16x9.webp', width: 1920, height: 1080}
+              title: {en: Meet your care team, ar: تعرّفي على فريق رعايتكِ}
+              subtitle: {en: With you step by step on your way to recovery, ar: يرافقانكِ خطوة بخطوة في رحلة تعافيكِ}
+              people:
+                - {name: {en: Dr. Khalid Al-Otaibi, ar: د. خالد العتيبي}, role: {en: Internal medicine consultant, ar: استشاري الباطنة}}
+                - {name: {en: Sarah Al-Qahtani, ar: سارة القحطاني}, role: {en: Head nurse, ar: الممرضة الرئيسية}}
+          - item_id: 8-card_16x9-2027-01-03T08:27:00Z
+            moment_id: 8
+            format: card_16x9
+            priority: high
+            start_at: '2027-01-03T08:27:00Z'
+            end_at: '2027-01-03T08:47:00Z'
+            countdown_to: '2027-01-03T08:37:00Z'
+            layout_key: image_full_dark
+            color: '#16274D'
+            chime: true
+            content:
+              title: {en: 'Dhuhr prayer {countdown}', ar: 'صلاة الظهر {countdown}'}
+              subtitle: {en: Pray as you are able, ar: صلِّ على قدر استطاعتك}
+            media: {image_url: 'https://cdn.careinn.com/m/4/prayer-16x9.webp', width: 1920, height: 1080}
