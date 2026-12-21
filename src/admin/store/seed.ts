@@ -21,6 +21,8 @@ export const ORGS = [
   { id: 'caremed', code: 'CAREMED', name: 'Care Medical', nameAr: 'رعاية الطبية', city: 'Riyadh', status: 'active', deploymentType: 'on-premise' },
   { id: 'dsfh', code: 'DSFH', name: 'Dr. Soliman Fakeeh Hospital', nameAr: 'مستشفى الدكتور سليمان فقيه', city: 'Jeddah', status: 'active', deploymentType: 'on-premise' },
   { id: 'imc', code: 'IMC', name: 'International Medical Center', nameAr: 'المركز الطبي الدولي', city: 'Jeddah', status: 'active', deploymentType: 'on-premise' },
+  { id: 'hmg', code: 'HMG', name: 'Dr. Sulaiman Al Habib Hospital', nameAr: 'مستشفى د. سليمان الحبيب', city: 'Riyadh', status: 'active', deploymentType: 'on-premise' },
+  { id: 'pnu', code: 'KAAUH', name: 'King Abdullah bin Abdulaziz University Hospital (PNU)', nameAr: 'مستشفى الملك عبدالله بن عبدالعزيز الجامعي', city: 'Riyadh', status: 'active', deploymentType: 'on-premise' },
 ] as const;
 
 /** The CareInn TV app for Android TV and set-top boxes (D:\\downloads\\CareInnTV, 2.1.1). It shows tv.careinn.com

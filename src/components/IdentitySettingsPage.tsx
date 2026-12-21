@@ -4,8 +4,8 @@ import { toast } from 'sonner@2.0.3';
 import CustomRadio from './CustomRadio';
 import FontPicker from './FontPicker';
 import { CustomFont, fontStack } from '../services/brandFonts';
-import { IdentitySettings, defaultIdentityFor, readIdentitySettings, saveIdentitySettings, screenIdentity, pickLogo, isWebUrl } from '../services/identitySettings';
-import { CAREINN_SITE } from '../services/hospitalBrands';
+import { IdentitySettings, defaultIdentityFor, readIdentitySettings, saveIdentitySettings, screenIdentity, pickLogo, isWebUrl, PLATFORMS, platformView, readPlatformOverrides, type Platform, type PlatformOverrides } from '../services/identitySettings';
+import PillTabs from './PillTabs';
 import { uploadMedia } from '../moments/publish';
 import { currentHospitalId, settingsFor, updateMoments } from '../moments/store';
 
@@ -124,25 +124,36 @@ function ColorPicker({ label, value, onChange }: { label: string; value: string;
 
 export default function IdentitySettingsPage() {
   const [settings, setSettings] = useState<IdentitySettings>(() => readIdentitySettings());
-  const [defaultSettings] = useState(() => defaultIdentityFor());
+  // Default applies to every platform; a platform's tab overrides it there only.
+  const [tab, setTab] = useState<'default' | Platform>('default');
+  const [platforms, setPlatforms] = useState<PlatformOverrides>(() => readPlatformOverrides());
+  const view = tab === 'default' ? settings : platformView(settings, tab, platforms);
+  const [baseDefault] = useState(() => defaultIdentityFor());
+  // What "remove" goes back to on this tab.
+  const defaultSettings = tab === 'default' ? baseDefault : platformView(settings, tab, {});
   const [hasChanges, setHasChanges] = useState(false);
   const [saving, setSaving] = useState(false);
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
 
   const update = (partial: Partial<IdentitySettings>) => {
-    setSettings(prev => ({ ...prev, ...partial }));
+    const { customFonts, ...rest } = partial;
+    if (customFonts) setSettings(prev => ({ ...prev, customFonts }));
+    if (tab === 'default') setSettings(prev => ({ ...prev, ...rest }));
+    else setPlatforms(prev => ({ ...prev, [tab]: { ...prev[tab], ...rest } }));
     setHasChanges(true);
     setValidationErrors([]);
   };
 
   const fontKey = (lang: CustomFont['lang']) => (lang === 'arabic' ? 'arabicFont' : 'englishFont');
   const addFont = (font: CustomFont) => update({ customFonts: [...settings.customFonts, font], [fontKey(font.lang)]: font.name });
+  // A platform's tab shows a dot when it overrides something.
+  const overridden = (p: Platform) => Object.keys(platforms[p] ?? {}).length > 0;
   const removeFont = (font: CustomFont) => {
     const key = fontKey(font.lang);
     update({
       customFonts: settings.customFonts.filter(f => f !== font),
       // The font in use goes back to the default one.
-      ...(settings[key] === font.name ? { [key]: defaultSettings[key] } : {}),
+      ...(view[key] === font.name ? { [key]: defaultSettings[key] } : {}),
     });
   };
 
@@ -190,9 +201,12 @@ export default function IdentitySettingsPage() {
     setSaving(true);
     // Images are kept as public links, so the screens can show them.
     const saved = { ...settings };
+    const savedPlatforms: PlatformOverrides = JSON.parse(JSON.stringify(platforms));
     try {
-      for (const k of ['logo', 'logoDark', 'hospitalImage'] as const)
+      for (const k of ['logo', 'logoDark', 'hospitalImage'] as const) {
         if (saved[k]?.startsWith('data:')) saved[k] = await uploadMedia(saved[k]!);
+        for (const o of Object.values(savedPlatforms)) if (o?.[k]?.startsWith('data:')) o[k] = await uploadMedia(o[k]!);
+      }
     } catch {
       setSaving(false);
       toast.error('Not saved', { description: 'The image could not be uploaded. Try again.' });
@@ -200,19 +214,22 @@ export default function IdentitySettingsPage() {
     }
     setSaving(false);
     try {
-      saveIdentitySettings(saved);
+      saveIdentitySettings(saved, savedPlatforms);
     } catch {
       toast.error('Not saved', { description: 'This browser has no space left. Use smaller images or font files.' });
       return;
     }
-    // Only the CareInn screens follow their identity for now.
+    // Each platform's screens get the default with what its own tab overrides.
     const site = currentHospitalId();
-    if (site === CAREINN_SITE && !updateMoments(d => {
+    if (!updateMoments(d => {
       let s = d.settings.find(x => x.hospital_id === site);
       if (!s) { s = settingsFor(d, site); d.settings.push(s); }
-      s.identity = screenIdentity();
+      s.identity = screenIdentity('careinn15');
+      s.identity_tv = screenIdentity('caretv');
+      s.identity_sign = screenIdentity('caresign');
     })) return;
     setSettings(saved);
+    setPlatforms(readPlatformOverrides());
     setHasChanges(false);
     setValidationErrors([]);
     toast.success('Identity Settings Saved', {
@@ -222,8 +239,9 @@ export default function IdentitySettingsPage() {
   };
 
   const handleReset = () => {
-    // Added fonts stay in the list.
-    setSettings(prev => ({ ...defaultSettings, customFonts: prev.customFonts }));
+    // On a platform's tab: back to the default. Added fonts stay in the list.
+    if (tab !== 'default') setPlatforms(prev => ({ ...prev, [tab]: {} }));
+    else setSettings(prev => ({ ...baseDefault, customFonts: prev.customFonts }));
     setHasChanges(true);
     setValidationErrors([]);
     toast('Settings reset to defaults', { duration: 2000 });
@@ -251,7 +269,7 @@ export default function IdentitySettingsPage() {
             className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-gray-200 text-[14px] font-medium text-[#16274D] hover:bg-gray-50 transition-colors font-['Poppins',sans-serif]"
           >
             <RotateCcw className="w-4 h-4" />
-            Reset
+            {tab === 'default' ? 'Reset' : 'Use default'}
           </button>
           <button
             onClick={handleSave}
@@ -267,6 +285,13 @@ export default function IdentitySettingsPage() {
           </button>
         </div>
       </div>
+
+      <PillTabs
+        className="mb-6"
+        activeTab={tab}
+        onChange={id => { setTab(id as 'default' | Platform); setValidationErrors([]); }}
+        tabs={[{ id: 'default', label: 'Default' }, ...PLATFORMS.map(p => ({ id: p.id, label: p.label, icon: overridden(p.id) ? <span className="w-1.5 h-1.5 rounded-full bg-current" /> : undefined }))]}
+      />
 
       <div className="flex gap-6">
         {/* Main Content */}
@@ -287,7 +312,7 @@ export default function IdentitySettingsPage() {
                 </label>
                 <input
                   type="text"
-                  value={settings.hospitalName}
+                  value={view.hospitalName}
                   onChange={e => update({ hospitalName: e.target.value })}
                   placeholder="e.g. Saint Louis Hospital"
                   className={`bg-white border rounded-xl px-4 py-3 text-[14px] font-['Poppins',sans-serif] text-[#16274D] outline-none transition-all ${
@@ -306,7 +331,7 @@ export default function IdentitySettingsPage() {
                 <label className="text-[13px] font-medium text-[#16274D] font-['Poppins',sans-serif] text-right">اسم المستشفى (Arabic)</label>
                 <input
                   type="text"
-                  value={settings.hospitalNameAr}
+                  value={view.hospitalNameAr}
                   onChange={e => update({ hospitalNameAr: e.target.value })}
                   placeholder="مثال: مستشفى دلة"
                   dir="rtl"
@@ -318,7 +343,7 @@ export default function IdentitySettingsPage() {
                 <label className="text-[13px] font-medium text-[#16274D] font-['Poppins',sans-serif]">Short Name / Abbreviation</label>
                 <input
                   type="text"
-                  value={settings.hospitalShortName}
+                  value={view.hospitalShortName}
                   onChange={e => update({ hospitalShortName: e.target.value })}
                   placeholder="e.g. SLH"
                   className="bg-white border border-gray-200 rounded-xl px-4 py-3 text-[14px] font-['Poppins',sans-serif] text-[#16274D] outline-none hover:border-[#4EBEE3]/50 focus:border-[#4EBEE3] focus:ring-2 focus:ring-[#4EBEE3]/20 transition-all"
@@ -331,8 +356,8 @@ export default function IdentitySettingsPage() {
               <div>
                 <ImageUploadArea
                   label="Hospital Logo"
-                  image={settings.logo}
-                  imageName={settings.logoName}
+                  image={view.logo}
+                  imageName={view.logoName}
                   onUpload={f => handleImageUpload('logo', f)}
                   onRemove={() => update({ logo: null, logoName: '' })}
                   aspectHint="Recommended: 400×200px, transparent PNG"
@@ -346,10 +371,10 @@ export default function IdentitySettingsPage() {
               </div>
               <ImageUploadArea
                 label="Background Image"
-                image={settings.hospitalImage}
-                imageName={settings.hospitalImageName}
+                image={view.hospitalImage}
+                imageName={view.hospitalImageName}
                 onUpload={f => handleImageUpload('hospitalImage', f)}
-                onRemove={settings.hospitalImage !== defaultSettings.hospitalImage ? () => update({ hospitalImage: defaultSettings.hospitalImage, hospitalImageName: defaultSettings.hospitalImageName }) : undefined}
+                onRemove={view.hospitalImage !== defaultSettings.hospitalImage ? () => update({ hospitalImage: defaultSettings.hospitalImage, hospitalImageName: defaultSettings.hospitalImageName }) : undefined}
                 aspectHint="Recommended: 1920×1080px, the home screen background"
               />
             </div>
@@ -357,10 +382,10 @@ export default function IdentitySettingsPage() {
             <div className="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
               <ImageUploadArea
                 label="Logo for dark background"
-                image={settings.logoDark}
-                imageName={settings.logoDarkName}
+                image={view.logoDark}
+                imageName={view.logoDarkName}
                 onUpload={f => handleImageUpload('logoDark', f)}
-                onRemove={settings.logoDark !== defaultSettings.logoDark ? () => update({ logoDark: defaultSettings.logoDark, logoDarkName: defaultSettings.logoDarkName }) : undefined}
+                onRemove={view.logoDark !== defaultSettings.logoDark ? () => update({ logoDark: defaultSettings.logoDark, logoDarkName: defaultSettings.logoDarkName }) : undefined}
                 darkThumb
                 aspectHint="Light or white version, transparent PNG"
                 optional
@@ -373,7 +398,7 @@ export default function IdentitySettingsPage() {
                 <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3 min-h-[96px]">
                   {(['light', 'dark'] as const).map(theme => {
                     const src = pickLogo(settings, theme);
-                    const fallback = theme === 'dark' && !settings.logoDark && !!settings.logo;
+                    const fallback = theme === 'dark' && !view.logoDark && !!view.logo;
                     const dark = theme === 'dark';
                     return (
                       <div
@@ -399,17 +424,17 @@ export default function IdentitySettingsPage() {
               <div className="text-[13px] font-medium text-[#16274D]">Terms &amp; Conditions</div>
               <p className="text-[12px] text-[#16274D]/60 mt-0.5">Choose one: an external page or a PDF. The bedside reader shows it in the same preview.</p>
               <div className="flex flex-col gap-2.5 mt-3" role="radiogroup" aria-label="Terms & Conditions source">
-                <CustomRadio name="terms-type" label="External link" checked={settings.termsType === 'link'} onChange={() => update({ termsType: 'link' })} />
-                <CustomRadio name="terms-type" label="PDF document" checked={settings.termsType === 'pdf'} onChange={() => update({ termsType: 'pdf' })} />
+                <CustomRadio name="terms-type" label="External link" checked={view.termsType === 'link'} onChange={() => update({ termsType: 'link' })} />
+                <CustomRadio name="terms-type" label="PDF document" checked={view.termsType === 'pdf'} onChange={() => update({ termsType: 'pdf' })} />
               </div>
-              {settings.termsType === 'link' ? (
+              {view.termsType === 'link' ? (
                 <div className="mt-4">
                   <label htmlFor="terms-url" className="block text-[13px] font-medium text-[#16274D] mb-1.5">Page URL</label>
                   <input
                     id="terms-url"
                     type="url"
                     dir="ltr"
-                    value={settings.termsUrl}
+                    value={view.termsUrl}
                     onChange={e => update({ termsUrl: e.target.value })}
                     placeholder="https://hospital.example/legal/terms.html"
                     className={`w-full h-[46px] px-4 border rounded-xl text-[14px] text-[#16274D] placeholder:text-[#16274D]/35 outline-none transition-colors ${termsUrlError ? 'border-[#EF4444] focus:border-[#EF4444]' : 'border-gray-200 focus:border-[#4EBEE3]'}`}
@@ -424,11 +449,11 @@ export default function IdentitySettingsPage() {
                 <div className="mt-4">
                   <input ref={termsPdfRef} type="file" accept="application/pdf,.pdf" className="hidden" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handleTermsPdf(f); }} />
                   <span className="block text-[13px] font-medium text-[#16274D] mb-1.5">PDF document</span>
-                  {settings.termsPdf ? (
+                  {view.termsPdf ? (
                     <div className="flex items-center gap-3 rounded-xl border border-[#4EBEE3]/30 bg-[#4EBEE3]/5 p-3">
                       <span className="w-11 h-11 rounded-lg bg-white border border-gray-200 flex items-center justify-center text-[#16274D] shrink-0"><FileText className="w-5 h-5" /></span>
                       <div className="min-w-0 flex-1">
-                        <div className="text-[13px] font-medium text-[#16274D] truncate">{settings.termsPdfName || 'Terms & Conditions.pdf'}</div>
+                        <div className="text-[13px] font-medium text-[#16274D] truncate">{view.termsPdfName || 'Terms & Conditions.pdf'}</div>
                         <div className="text-[11px] text-[#16274D]/60">Patients must scroll to the end before accepting.</div>
                       </div>
                       <button type="button" onClick={() => termsPdfRef.current?.click()} className="h-8 px-3 rounded-lg text-[12px] font-medium text-[#16274D] border border-gray-200 bg-white hover:bg-gray-50 cursor-pointer">Replace</button>
@@ -453,18 +478,18 @@ export default function IdentitySettingsPage() {
               <h2 className="text-[16px] font-semibold text-[#16274D]">Brand Colors</h2>
             </div>
             <div className="grid grid-cols-2 gap-5">
-              <ColorPicker label="Primary Color" value={settings.primaryColor} onChange={v => update({ primaryColor: v })} />
-              <ColorPicker label="Secondary Color" value={settings.secondaryColor} onChange={v => update({ secondaryColor: v })} />
+              <ColorPicker label="Primary Color" value={view.primaryColor} onChange={v => update({ primaryColor: v })} />
+              <ColorPicker label="Secondary Color" value={view.secondaryColor} onChange={v => update({ secondaryColor: v })} />
             </div>
 
             {/* Color Preview */}
             <div className="mt-5 p-4 bg-gray-50 rounded-xl">
               <p className="text-[11px] font-medium text-[#16274D]/50 mb-3 uppercase tracking-wider">Preview</p>
               <div className="flex gap-2 h-10 rounded-lg overflow-hidden mb-3">
-                <div className="flex-1 relative group" style={{ backgroundColor: settings.primaryColor }}>
+                <div className="flex-1 relative group" style={{ backgroundColor: view.primaryColor }}>
                   <span className="absolute inset-0 flex items-center justify-center text-white text-[10px] font-medium opacity-0 group-hover:opacity-100 transition-opacity">Primary</span>
                 </div>
-                <div className="flex-1 relative group" style={{ backgroundColor: settings.secondaryColor }}>
+                <div className="flex-1 relative group" style={{ backgroundColor: view.secondaryColor }}>
                   <span className="absolute inset-0 flex items-center justify-center text-white text-[10px] font-medium opacity-0 group-hover:opacity-100 transition-opacity">Secondary</span>
                 </div>
               </div>
@@ -485,18 +510,18 @@ export default function IdentitySettingsPage() {
                 <FontPicker
                   label="English Font"
                   lang="english"
-                  value={settings.englishFont}
-                  custom={settings.customFonts}
+                  value={view.englishFont}
+                  custom={view.customFonts}
                   onChange={v => update({ englishFont: v })}
                   onAdd={addFont}
                   onRemove={removeFont}
                 />
                 <div className="bg-gray-50 rounded-xl p-4 mt-3">
                   <p className="text-[10px] font-medium text-[#16274D]/40 mb-2 uppercase tracking-wider">Preview</p>
-                  <p className="text-[18px] text-[#16274D] mb-0.5" style={{ fontFamily: fontStack(settings.englishFont) }}>
-                    Welcome to {settings.hospitalName || 'Our Hospital'}
+                  <p className="text-[18px] text-[#16274D] mb-0.5" style={{ fontFamily: fontStack(view.englishFont) }}>
+                    Welcome to {view.hospitalName || 'Our Hospital'}
                   </p>
-                  <p className="text-[13px] text-[#16274D]/60" style={{ fontFamily: fontStack(settings.englishFont) }}>
+                  <p className="text-[13px] text-[#16274D]/60" style={{ fontFamily: fontStack(view.englishFont) }}>
                     Providing quality healthcare with compassion and excellence.
                   </p>
                 </div>
@@ -506,18 +531,18 @@ export default function IdentitySettingsPage() {
                 <FontPicker
                   label="Arabic Font"
                   lang="arabic"
-                  value={settings.arabicFont}
-                  custom={settings.customFonts}
+                  value={view.arabicFont}
+                  custom={view.customFonts}
                   onChange={v => update({ arabicFont: v })}
                   onAdd={addFont}
                   onRemove={removeFont}
                 />
                 <div className="bg-gray-50 rounded-xl p-4 mt-3">
                   <p className="text-[10px] font-medium text-[#16274D]/40 mb-2 uppercase tracking-wider">Preview</p>
-                  <p className="text-[18px] text-[#16274D] mb-0.5" dir="rtl" data-brand-font style={{ fontFamily: fontStack(settings.arabicFont) }}>
-                    مرحبًا بك في {settings.hospitalNameAr || 'مستشفانا'}
+                  <p className="text-[18px] text-[#16274D] mb-0.5" dir="rtl" data-brand-font style={{ fontFamily: fontStack(view.arabicFont) }}>
+                    مرحبًا بك في {view.hospitalNameAr || 'مستشفانا'}
                   </p>
-                  <p className="text-[13px] text-[#16274D]/60" dir="rtl" data-brand-font style={{ fontFamily: fontStack(settings.arabicFont) }}>
+                  <p className="text-[13px] text-[#16274D]/60" dir="rtl" data-brand-font style={{ fontFamily: fontStack(view.arabicFont) }}>
                     نقدم الرعاية الصحية بحنان وتميز.
                   </p>
                 </div>

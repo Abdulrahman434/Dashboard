@@ -7,7 +7,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { MonitorSmartphone, Plus, ArrowLeftRight, Trash2, Info } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import { useAdminDb, mutate, uid, orgName, can } from '../store/adminStore';
-import { setRegistrySite, setRegistryStatus, useLiveAcross, useRegistry } from '../lib/deviceLink';
+import { recentlySeen, setRegistrySite, setRegistryStatus, useLiveAcross, useRegistry } from '../lib/deviceLink';
 import type { AdminDb, Device, DeviceType, Product } from '../store/types';
 import {
   PageHeader, PageBody, Btn, IconBtn, DataTable, StatusBadge, FilterSelect, FormDrawer, ConfirmDialog, Modal, EmptyState, Checkbox,
@@ -73,8 +73,9 @@ export default function DevicesPage() {
   const live = useLiveAcross(db.organizations.map(o => o.id));
   const seen = useMemo(() => new Map(registry.map(r => [r.serial.toLowerCase(), r.last_seen])), [registry]);
   const allDevices = useMemo(() => [...db.devices, ...reported].map(d => {
-    const on = !!live[d.serial];
-    const last = on ? new Date().toISOString() : seen.get(d.serial.toLowerCase()) ?? d.lastSeen;
+    const reported = seen.get(d.serial.toLowerCase());
+    const on = !!live[d.serial] || recentlySeen(reported);
+    const last = live[d.serial] ? new Date().toISOString() : reported ?? d.lastSeen;
     return { ...d, online: on, lastSeen: last };
   }), [db.devices, reported, live, seen]);
 

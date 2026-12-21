@@ -42,4 +42,20 @@ const BRANDS: Record<string, HospitalBrand> = {
   imc: { name: 'International Medical Center', nameAr: 'المركز الطبي الدولي', shortName: 'IMC', logo: imcLogo, logoDark: null, background: imcBg, primary: '#015A9C', accent: '#B68A35', englishFont: 'Mulish', arabicFont: 'Almarai' },
 };
 
-export const brandOf = (site: string): HospitalBrand => BRANDS[site] ?? BRANDS[CAREINN_SITE];
+/** The patient TVs (CareInn TV, tv.careinn.com): how each hospital's TV looks today (its brand file there).
+ *  The starting point of the CareTV tab in Identity settings. Hospitals without a TV look of their own show the
+ *  CareInn TV design in their bedside look. Images are public links on tv.careinn.com. */
+const TV = 'https://tv.careinn.com';
+const TV_LOOKS: Record<string, HospitalBrand> = {
+  [CAREINN_SITE]: { name: 'CareInn Demo Hospital', nameAr: 'مستشفى كير إن التجريبي', shortName: 'CareInn', logo: `${TV}/_blob/5ec943ed145f4db0f43e19efaa46976e`, logoDark: null, background: `${TV}/media/careinn/circ-1.jpg`, primary: '#0E1E2C', accent: '#4EBEE3', englishFont: 'Nunito Sans', arabicFont: 'Tajawal' },
+  dallah: { name: 'Dallah Hospital Al Nakheel', nameAr: 'مستشفى دله النخيل', shortName: 'Dallah', logo: `${TV}/media/dallah/logo-white.png`, logoDark: null, background: `${TV}/media/dallah/circ-6.jpg`, primary: '#141A1E', accent: '#3CCBDA', englishFont: 'Mulish', arabicFont: 'Almarai' },
+  hmg: { name: 'Dr. Sulaiman Al Habib Hospital, Al Sahafa', nameAr: 'مستشفى د. سليمان الحبيب، فرع الصحافة', shortName: 'HMG', logo: `${TV}/media/hmg/logo-white.png`, logoDark: null, background: `${TV}/media/hmg/wide2/circ-4.jpg`, primary: '#141A1E', accent: '#EF1C2B', englishFont: 'Poppins', arabicFont: 'Noto Kufi Arabic' },
+  pnu: { name: 'King Abdullah bin Abdulaziz University Hospital', nameAr: 'مستشفى الملك عبدالله بن عبدالعزيز الجامعي', shortName: 'KAAUH', logo: `${TV}/_blob/6337996cf517bf002279522e1d5d6f14`, logoDark: null, background: `${TV}/_blob/166eda343294cb3e53a173899e650127`, primary: '#141A1E', accent: '#007580', englishFont: 'Mulish', arabicFont: 'Almarai' },
+};
+
+/** Where each platform's look comes from. */
+export type Platform = 'careinn15' | 'caretv' | 'caresign';
+
+/** How the hospital's screens on a platform look today (the bedside look when the platform has none of its own). */
+export const brandOf = (site: string, platform?: Platform): HospitalBrand =>
+  (platform === 'caretv' ? TV_LOOKS[site] : undefined) ?? BRANDS[site] ?? TV_LOOKS[site] ?? BRANDS[CAREINN_SITE];

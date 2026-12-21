@@ -1,5 +1,6 @@
 import type { CustomFont, FontFile } from './brandFonts';
-import { CAREINN_SITE, brandOf } from './hospitalBrands';
+import { CAREINN_SITE, brandOf, type Platform } from './hospitalBrands';
+export type { Platform };
 
 export const IDENTITY_STORAGE_KEY = 'careinn-identity-settings';
 
@@ -30,9 +31,9 @@ export interface IdentitySettings {
 
 const siteId = () => localStorage.getItem('careinn-hospital-id') || CAREINN_SITE;
 
-/** What the hospital's bedside screens use today, until it sets its own. */
-export function defaultIdentityFor(site = siteId()): IdentitySettings {
-  const b = brandOf(site);
+/** What the hospital's screens use today (on one platform, or the bedside look), until it sets its own. */
+export function defaultIdentityFor(site = siteId(), platform?: Platform): IdentitySettings {
+  const b = brandOf(site, platform);
   return {
     logo: b.logo, logoName: b.logo ? 'Current logo' : '',
     logoDark: b.logoDark, logoDarkName: b.logoDark ? 'Current logo for dark background' : '',
@@ -52,10 +53,24 @@ const OLD_DEFAULTS: Partial<IdentitySettings> = {
   englishFont: 'Poppins', arabicFont: 'Baloo Bhaijaan 2', primaryColor: '#16274D', secondaryColor: '#4EBEE3',
 };
 
+/** The platforms with a tab of their own in Identity settings. */
+export const PLATFORMS: { id: Platform; label: string }[] = [
+  { id: 'careinn15', label: 'CareInn15' },
+  { id: 'caretv', label: 'CareTV' },
+  { id: 'caresign', label: 'CareSign' },
+];
+/** What the hospital wrote on a platform's tab: it overrides the default on that platform only. */
+export type PlatformOverrides = Partial<Record<Platform, Partial<IdentitySettings>>>;
+
+const readSaved = (): Record<string, any> => { try { return JSON.parse(localStorage.getItem(IDENTITY_STORAGE_KEY) || 'null') ?? {}; } catch { return {}; } };
+
+/** Per-platform overrides as saved. */
+export const readPlatformOverrides = (): PlatformOverrides => readSaved().platforms ?? {};
+
 /** The fields this hospital set itself. */
 export function ownIdentity(site = siteId()): Partial<IdentitySettings> {
   try {
-    const { version, ...saved } = JSON.parse(localStorage.getItem(IDENTITY_STORAGE_KEY) || 'null') ?? {};
+    const { version, platforms, ...saved } = readSaved();
     if (version !== 2) for (const [k, v] of Object.entries(OLD_DEFAULTS)) if (saved[k] === v) delete saved[k];
     // No image = the hospital's current one.
     for (const [img, name] of [['logo', 'logoName'], ['logoDark', 'logoDarkName'], ['hospitalImage', 'hospitalImageName']]) if (!saved[img]) { delete saved[img]; delete saved[name]; }
@@ -66,24 +81,49 @@ export function ownIdentity(site = siteId()): Partial<IdentitySettings> {
 /** The hospital's identity: what it set itself, over what its screens use today. */
 export const readIdentitySettings = (): IdentitySettings => ({ ...defaultIdentityFor(), ...ownIdentity() });
 
-/** Throws when the browser has no space left. */
-export function saveIdentitySettings(s: IdentitySettings) {
+/** What the hospital changed in the default (colours too), compared with its bedside look. */
+const changedFromBase = (s: IdentitySettings, base: IdentitySettings) =>
+  Object.fromEntries(Object.entries(s).filter(([k, v]) => k !== 'customFonts' && v !== (base as any)[k])) as Partial<IdentitySettings>;
+
+/** How a platform's tab looks: the platform's own look, then the default the hospital set, then that tab's own values. */
+export function platformView(s: IdentitySettings, platform: Platform, over: PlatformOverrides, site = siteId()): IdentitySettings {
+  return { ...defaultIdentityFor(site, platform), ...changedFromBase(s, defaultIdentityFor(site)), ...over[platform], customFonts: s.customFonts };
+}
+
+/** Throws when the browser has no space left. Platform tabs keep only what differs from the default. */
+export function saveIdentitySettings(s: IdentitySettings, platforms: PlatformOverrides = readPlatformOverrides()) {
   const base = defaultIdentityFor();
   const out: Record<string, unknown> = { ...s, version: 2 };
   for (const k of FOLLOWED) if (s[k] === base[k]) delete out[k];
+  const kept: PlatformOverrides = {};
+  for (const { id } of PLATFORMS) {
+    const o = platforms[id];
+    if (!o) continue;
+    const under = { ...defaultIdentityFor(siteId(), id), ...changedFromBase(s, base) };
+    const diff = Object.fromEntries(Object.entries(o).filter(([k, v]) => k !== 'customFonts' && v !== (under as any)[k]));
+    if (Object.keys(diff).length) kept[id] = diff;
+  }
+  if (Object.keys(kept).length) out.platforms = kept;
   localStorage.setItem(IDENTITY_STORAGE_KEY, JSON.stringify(out));
 }
 
 /** What the bedside screens receive (moment settings → "identity"): only what the hospital set itself, plus its Arabic name. */
 export interface ScreenIdentity {
   name?: string; name_ar?: string;
+  /** Colours, only when the hospital set them (primary; accent = secondary). */
+  primary?: string; accent?: string;
   logo?: string; logo_dark?: string; background?: string;
   font_en?: ScreenFont; font_ar?: ScreenFont;
 }
 export interface ScreenFont { name: string; files?: FontFile[] }
 
-export function screenIdentity(): ScreenIdentity {
-  const own = ownIdentity(), all = readIdentitySettings();
+/** What one platform's screens receive: the default, with what that platform's tab overrides.
+ *  CareInn15 → settings.identity, CareTV → settings.identity_tv, CareSign → settings.identity_sign. */
+export function screenIdentity(platform: Platform = 'careinn15'): ScreenIdentity {
+  const base = defaultIdentityFor();
+  const over = readPlatformOverrides()[platform] ?? {};
+  const own: Partial<IdentitySettings> = { ...ownIdentity(), ...over };
+  const all = { ...readIdentitySettings(), ...over };
   const link = (v?: string | null) => (v && /^https?:/.test(v) ? v : undefined);
   const font = (name?: string): ScreenFont | undefined => {
     if (!name) return undefined;
@@ -91,7 +131,9 @@ export function screenIdentity(): ScreenIdentity {
     return { name, ...(files?.length ? { files } : {}) };
   };
   return {
-    name: own.hospitalName, name_ar: all.hospitalNameAr || undefined,
+    name: own.hospitalName, name_ar: (over.hospitalNameAr ?? all.hospitalNameAr) || undefined,
+    primary: own.primaryColor && (own.primaryColor !== base.primaryColor || over.primaryColor) ? own.primaryColor : undefined,
+    accent: own.secondaryColor && (own.secondaryColor !== base.secondaryColor || over.secondaryColor) ? own.secondaryColor : undefined,
     logo: link(own.logo), logo_dark: link(own.logoDark), background: link(own.hospitalImage),
     font_en: font(own.englishFont), font_ar: font(own.arabicFont),
   };

@@ -205,3 +205,32 @@ begin
 end $$;
 revoke all on function public.tablet_claim(text) from public;
 grant execute on function public.tablet_claim(text) to anon, authenticated;
+
+-- TV / set-top box (CareInn TV app): its room and bed as staff set them in the dashboard (CareInn15 devices list,
+-- saved per site under 'careinn-device-overrides'), falling back to admin → Device Inventory (central admin data).
+-- Answers only for a registered device, and only with its own place.
+create or replace function public.device_place(p_serial text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare d record; f jsonb; a jsonb;
+begin
+  select status, site into d from public.devices where serial = p_serial;
+  if not found then return jsonb_build_object('status', 'unknown'); end if;
+  if d.status <> 'registered' or d.site is null then return jsonb_build_object('status', d.status); end if;
+  begin
+    select (s.value::jsonb) -> p_serial into f from public.dashboard_state s
+      where s.scope = d.site and s.key = 'careinn-device-overrides';
+  exception when others then f := null;
+  end;
+  begin
+    select x into a from public.dashboard_state s, jsonb_array_elements((s.value::jsonb) -> 'devices') x
+      where s.scope = 'central' and s.key = 'careinn_admin_db_v1' and lower(x ->> 'serial') = lower(p_serial) limit 1;
+  exception when others then a := null;
+  end;
+  return jsonb_build_object('status', 'registered', 'site', d.site,
+    'room', coalesce(nullif(f ->> 'roomNo', ''), a ->> 'room', ''),
+    'bed', coalesce(nullif(f ->> 'bedNo', ''), a ->> 'bed', ''),
+    'building', coalesce(nullif(f ->> 'building', ''), a ->> 'building', ''),
+    'floor', coalesce(nullif(f ->> 'floor', ''), a ->> 'floor', ''));
+end $$;
+revoke all on function public.device_place(text) from public;
+grant execute on function public.device_place(text) to anon, authenticated;

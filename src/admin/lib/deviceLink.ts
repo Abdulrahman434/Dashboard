@@ -132,6 +132,11 @@ export async function setRegistrySite(serial: string, siteId: string | null): Pr
   return r.ok;
 }
 
+/** Devices that keep no live connection (CareInn TV on Android TV / set-top boxes) report to the registry every
+ *  minute instead: seen within the last 2.5 minutes counts as online. */
+export const REPORT_FRESH_MS = 150_000;
+export const recentlySeen = (iso?: string | null) => !!iso && Date.now() - new Date(iso).getTime() < REPORT_FRESH_MS;
+
 /** Re-reads the registry every 20 s. */
 export function useRegistry(site: string) {
   const [rows, setRows] = useState<RegistryDevice[]>([]);

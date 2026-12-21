@@ -4,7 +4,7 @@ import { DataTable, FilterSelect, IconBtn, StatusBadge, fmtAgo, type Column } fr
 import type { Device } from '../../../store/types';
 import { orgDevices, type OrgTabProps } from '../../shared';
 import RemoteControl from './RemoteControl';
-import { useLiveAcross, useRegistry } from '../../../lib/deviceLink';
+import { recentlySeen, useLiveAcross, useRegistry } from '../../../lib/deviceLink';
 
 const connection = (d: Device) => (d.online ? 'online' : d.lastSeen ? 'offline' : 'never');
 
@@ -35,13 +35,16 @@ export default function LiveAssets({ org, db }: OrgTabProps) {
   const inInventory = new Set(db.devices.map(d => d.serial.toLowerCase()));
   const stored = orgDevices(db, org.id).filter(d => d.registered);
   const fromRegistry: Device[] = registry.filter(r => r.site === org.id && r.status === 'registered' && !inInventory.has(r.serial.toLowerCase())).map(r => ({
-    id: `reg-${r.serial}`, deviceId: r.serial, serial: r.serial, type: 'bedside', model: r.info.model || '', androidVersion: '',
+    id: `reg-${r.serial}`, deviceId: r.serial, serial: r.serial, type: r.info.app === 'com.careinn.tv' ? 'set-top-box' : 'bedside', model: r.info.model || '', androidVersion: '',
     careinnVersion: r.info.uiVersion || '', ip: r.info.ip || '', orgId: org.id, registered: true, online: false,
     proxyRegistered: false, lastSeen: r.last_seen, building: '', floor: '', room: '', bed: '',
   } as unknown as Device));
   const devices = [...stored, ...fromRegistry].map(d => {
     const l = live[d.serial];
-    return l ? { ...d, online: true, lastSeen: l.at || new Date().toISOString(), ip: l.ip || d.ip, live: true } : d;
+    if (l) return { ...d, online: true, lastSeen: l.at || new Date().toISOString(), ip: l.ip || d.ip, live: true };
+    // Devices that report to the registry instead of keeping a live connection (CareInn TV boxes).
+    const r = registry.find(x => x.serial.toLowerCase() === d.serial.toLowerCase());
+    return r && recentlySeen(r.last_seen) ? { ...d, online: true, lastSeen: r.last_seen, ip: r.info.ip || d.ip } : d;
   });
   const rows = devices.filter(d => (!conn || connection(d) === conn));
 

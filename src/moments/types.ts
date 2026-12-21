@@ -241,6 +241,10 @@ export interface MomentSettings {
   wallpaper?: WallpaperSettings;
   /** The hospital's own name, logos, background and fonts (Identity settings). */
   identity?: ScreenIdentity;
+  /** The patient TVs' identity (default + the CareTV tab of Identity settings). */
+  identity_tv?: ScreenIdentity;
+  /** CareSign screens' identity (default + the CareSign tab). */
+  identity_sign?: ScreenIdentity;
   /** Hospital Profile (About Us on bedside and TV): categories with text and one attachment each. */
   profile?: ScreenProfile;
   /** Channels Manager: the TV channel list (number, names, type, udp/http link, logo). */
