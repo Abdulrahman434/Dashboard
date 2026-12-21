@@ -53,7 +53,7 @@ export const SOURCES: { value: Source; label: string; category: Category }[] = [
 export const sourceLabel = (s: Source) => SOURCES.find(x => x.value === s)?.label ?? s;
 
 export const PLATFORMS: { value: Platform; label: string }[] = [
-  { value: 'bedside', label: 'Bedside' },
+  { value: 'bedside', label: 'CareInn15' },
   { value: 'tv', label: 'TV' },
   { value: 'signage', label: 'Signage' },
 ];
@@ -114,6 +114,8 @@ export const PRAYERS: { key: string; name: Tri; at: string }[] = [
   { key: 'maghrib', name: tri('Maghrib', 'المغرب', 'مغرب'), at: '17:05' },
   { key: 'isha', name: tri('Isha', 'العشاء', 'عشاء'), at: '18:35' },
 ];
+/** The times an image can start or end at: the prayers, and sunrise (not a prayer, so no prayer card or countdown). */
+export const DAY_TIMES: typeof PRAYERS = [PRAYERS[0], { key: 'sunrise', name: tri('Sunrise', 'الشروق', 'طلوعِ آفتاب'), at: '06:32' }, ...PRAYERS.slice(1)];
 
 /** CareInn services a card can open. Keys are shared with the bedside app; each platform maps them to its own screen. */
 export const SERVICES: { value: string; label: string; label_ar: string; tv: boolean }[] = [
@@ -248,7 +250,7 @@ export function setTimeRange(x: Timed, start: string, end: string) {
 /** What stops a start and end from being saved, or null. */
 export const timeRangeError = (x: Timed, fallback?: Timed) => { const r = timeRange(x, fallback); return r.end > r.start ? null : 'The end time must be after the start time.'; };
 
-const slotText = (v: string) => PRAYERS.find(p => p.key === v)?.name.en ?? v;
+const slotText = (v: string) => DAY_TIMES.find(p => p.key === v)?.name.en ?? v;
 export function whenText(t: CardType, m?: Moment): string {
   if (isTimed(t.layout)) {
     const s = m?.slots ?? t.definition.slots ?? [];

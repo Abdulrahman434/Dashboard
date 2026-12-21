@@ -3,8 +3,8 @@
  * The dashboard preview runs it today; the Moments API runs the same rules for devices later
  * (docs/moments-strategy.md, section 5).
  */
-import { PRAYERS, countdownText, isTimed, tri } from './catalog';
-import { apiTime, ymd } from './apis';
+import { DAY_TIMES, PRAYERS, countdownText, isTimed, tri } from './catalog';
+import { apiTime, dayTime, ymd } from './apis';
 import { integrationFor, settingsFor } from './store';
 import { normalizeCta } from './catalog';
 import { evalCondition } from './condition';
@@ -128,13 +128,16 @@ const fmt = (n: number) => `${two(Math.floor(((n % 1440) + 1440) % 1440 / 60))}:
 const inWindow = (t: number, from: number, to: number) => (from <= to ? t >= from && t < to : t >= from || t < to);
 const PRIORITY = { critical: 0, high: 1, normal: 2, low: 3 } as const;
 
-/** A slot's start or end in minutes: a clock time, or a prayer's time that day for the site (a sample time with none given). */
-export function slotMinutes(v: string, d?: MomentsDb, site?: string, date?: string): number {
+/** A slot's start or end in minutes: a clock time, or a prayer's or sunrise's time that day for the site (a sample time with none given). */
+export function slotMinutes(v: string, site?: string, date?: string): number {
   if (/^\d/.test(v)) return mins(v);
-  const card = d?.cardTypes.find(t => t.definition.api?.time_var.toLowerCase().endsWith(`.${v}`));
-  const at = card && site && date ? apiTime(card, site, date)?.at : undefined;
-  return mins(at ?? PRAYERS.find(p => p.key === v)?.at ?? '00:00');
+  const at = site && date ? dayTime(v, site, date) : null;
+  return mins(at ?? DAY_TIMES.find(p => p.key === v)?.at ?? '00:00');
 }
+
+/** Whether a moment's start and end dates (both included, either may be open) cover this date. */
+export const inDates = (m: Pick<Moment, 'start_date' | 'end_date'> | null | undefined, date: string) =>
+  (!m?.start_date || date >= m.start_date) && (!m?.end_date || date <= m.end_date);
 
 /** The day as the screens show it: which image is on, minute by minute. Where two overlap, the one that started last shows. null = no image. */
 export function daySpans(slots: ImageSlot[], minute: (v: string) => number): { slot: ImageSlot | null; from: number; to: number }[] {

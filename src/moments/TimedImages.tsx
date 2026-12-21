@@ -1,11 +1,11 @@
 /**
  * Wallpapers and Screen saver moments: a list of images, each with a start and an end.
- * Either end is a clock time or a prayer, which follows that day's prayer time.
+ * Either end is a clock time, or a prayer or sunrise, which follows that day's time.
  */
 import { useRef, useState } from 'react';
 import { ImagePlus, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
-import { PRAYERS } from './catalog';
+import { DAY_TIMES } from './catalog';
 import { Select, cx, inputCls, shrink } from './fields';
 import { Fit, SCREEN_H, SCREEN_W, fontFor } from './MomentCard';
 import { uploadMedia } from './publish';
@@ -13,16 +13,16 @@ import { ampm, daySpans, h12, slotMinutes } from './resolve';
 import type { ImageSlot, Layout } from './types';
 
 const CLOCK = 'time';
-const WHEN = [{ value: CLOCK, label: 'Time' }, ...PRAYERS.map(p => ({ value: p.key, label: p.name.en }))];
+const WHEN = [{ value: CLOCK, label: 'Time' }, ...DAY_TIMES.map(p => ({ value: p.key, label: p.name.en }))];
 const isClock = (v: string) => /^\d/.test(v);
 
-/** A clock time or a prayer. */
+/** A clock time, a prayer or sunrise. */
 function When({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
     <div className="flex items-center gap-2">
       <span className="w-[38px] shrink-0 text-[12px] font-medium text-[#6B7280]">{label}</span>
       <div className="w-[120px]"><Select value={isClock(value) ? CLOCK : value} options={WHEN}
-        onChange={v => onChange(v === CLOCK ? PRAYERS.find(p => p.key === value)?.at ?? '06:00' : v)} /></div>
+        onChange={v => onChange(v === CLOCK ? DAY_TIMES.find(p => p.key === value)?.at ?? '06:00' : v)} /></div>
       {isClock(value) && <input type="time" aria-label={`${label} time`} className={cx(inputCls, 'max-w-[130px]')} value={value} onChange={e => e.target.value && onChange(e.target.value)} />}
     </div>
   );
@@ -103,8 +103,8 @@ export function DayTimeline({ slots, minute = slotMinutes, selected, onSelect, m
       </div>
       {!mini && (
         <div className="relative h-[30px] mt-1 text-[10px] leading-[13px] text-[#6B7280]">
-          {PRAYERS.map(p => { const at = minute(p.key); return (
-            <span key={p.key} className="absolute text-center whitespace-nowrap" style={{ left: pct(at), transform: `translateX(${p.key === 'maghrib' ? -64 : -50}%)` }} title={clock(at)}><span className="font-medium text-[#16274D]">{p.name.en}</span><br />{clock(at).split(' ')[0]}</span>
+          {DAY_TIMES.map(p => { const at = minute(p.key); return (
+            <span key={p.key} className="absolute text-center whitespace-nowrap" style={{ left: pct(at), transform: `translateX(${{ fajr: -64, sunrise: -36, maghrib: -64 }[p.key] ?? -50}%)` }} title={clock(at)}><span className="font-medium text-[#16274D]">{p.name.en}</span><br />{clock(at).split(' ')[0]}</span>
           ); })}
         </div>
       )}

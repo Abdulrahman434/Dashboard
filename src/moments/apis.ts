@@ -91,9 +91,11 @@ export async function refreshApis(apis: DataApi[], sites = sitesWithCity()): Pro
   schedulePublish(getMomentsDb());
 }
 
-/** Refresh once a day while the dashboard is open (the server job does it at night). */
+/** Refresh once a day while the dashboard is open (the server job does it at night), and when a variable was added since. */
 export function refreshIfStale(apis: DataApi[]) {
-  const stale = apis.filter(a => { const r = state.ran[a.id]; return !r || ymd(new Date(r.at)) !== ymd(new Date()) || r.error; });
+  const today = ymd(new Date());
+  const added = (a: DataApi) => Object.values(state.values[a.id] ?? {}).some(days => days[today] && a.variables.some(v => !(v in days[today])));
+  const stale = apis.filter(a => { const r = state.ran[a.id]; return !r || ymd(new Date(r.at)) !== today || r.error || added(a); });
   if (stale.length) void refreshApis(stale);
 }
 
@@ -106,6 +108,16 @@ export function apiTime(t: CardType, site: string, date: string): { at: string; 
   const key = a.time_var.split('.').pop()?.toLowerCase();
   const p = PRAYERS.find(x => x.key === key);
   return p ? { at: p.at, live: false } : null;
+}
+
+/** A prayer's or sunrise's time at a site on a date ("sunrise" → data.timings.Sunrise), or null when it wasn't fetched. */
+export function dayTime(key: string, site: string, date: string): string | null {
+  for (const sites of Object.values(state.values)) {
+    const hit = Object.entries(sites[site]?.[date] ?? {}).find(([k]) => k.toLowerCase().endsWith(`.${key}`));
+    const v = timeOf(hit?.[1]);
+    if (v) return v.padStart(5, '0');
+  }
+  return null;
 }
 
 /** A time variable's value, read as HH:MM ("05:12 (+03)" → "05:12"). */

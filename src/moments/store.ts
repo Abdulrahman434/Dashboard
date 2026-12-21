@@ -251,7 +251,12 @@ function load(): MomentsDb {
     if (!out.layouts.some(l => l.layout === layout))
       out.layouts.push({ id: `cl-${layout}`, name: TIMED_NAME[layout]!.en, layout, platforms_allowed: ['bedside'], hospital_editable: ['active', 'image', 'schedule', 'wards'], updated_at: now() });
   addBackgrounds(out, out.layouts.find(l => l.layout === 'wallpapers')!.id);
+  // A hospital's own Wallpapers and Screen saver moments can go to any device type; older ones were for CareInn15 only.
+  for (const c of out.cardTypes) if (c.hospital_id && isTimed(c.layout)) c.platforms_allowed = ['bedside', 'tv', 'signage'];
   mergeLayouts(out);
+  // Sunrise comes with the prayer times; saves made before images could start at it didn't keep it.
+  const aladhan = out.apis?.find(a => a.id === ALADHAN_API.id);
+  if (aladhan?.variables.includes('data.timings.Fajr') && !aladhan.variables.includes('data.timings.Sunrise')) aladhan.variables.splice(1, 0, 'data.timings.Sunrise');
   // Layouts keep the screens and hospital rules; fill them where an older save left them out.
   for (const l of out.layouts) {
     if (!l.platforms_allowed?.length) l.platforms_allowed = out.cardTypes.find(c => c.layout_id === l.id)?.platforms_allowed ?? ['bedside', 'tv'];
@@ -392,7 +397,7 @@ export function newMoment(t: CardType, hospitalId: string): Moment {
   const own = t.group === BACKGROUND_GROUP;
   return {
     id: uid('m'), hospital_id: hospitalId, card_type_id: t.id, active: t.category === 'scheduled' && !own, priority: 'normal',
-    platforms: [...t.platforms_allowed], wards: [], title: {}, subtitle: {}, image_url: null, cta: null,
+    platforms: isTimed(t.layout) && t.platforms_allowed.length > 1 ? [own ? 'tv' : 'bedside'] : [...t.platforms_allowed], wards: [], title: {}, subtitle: {}, image_url: null, cta: null,
     ...(t.category === 'scheduled' ? {
       time: tm?.time ?? '09:00', days_of_week: tm?.days_of_week ?? ALL_DAYS, start_date: null, end_date: null,
       show_before_min: tm?.show_before_min ?? 0, show_for_min: tm?.show_for_min ?? 20,

@@ -69,7 +69,7 @@ export function screenPlan(d: MomentsDb, hospital: string, date: string, groups:
   });
   const prayerWindows = (onDate: string) => new Map(prayerMoments.map(m => {
     const chosen = d.cardTypes.find(x => x.id === m.card_type_id)!.definition.prayer?.prayers ?? [];
-    return [m.id, PRAYERS.filter(p => !chosen.length || chosen.includes(p.key)).map(p => slotMinutes(p.key, d, hospital, onDate))] as const;
+    return [m.id, PRAYERS.filter(p => !chosen.length || chosen.includes(p.key)).map(p => slotMinutes(p.key, hospital, onDate))] as const;
   }));
   const windows = new Map<string, ReturnType<typeof prayerWindows>>();
   const prayerDue = (minute: number, onDate: string) => {

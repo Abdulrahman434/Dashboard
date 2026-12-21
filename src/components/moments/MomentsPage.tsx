@@ -17,7 +17,7 @@ import { DAYS, DEFAULT_ROTATION, LAYOUTS, TIMED_NAME, isTimed, pickImage, PLATFO
 import { Chips, Field, ImageField, ImagesField, PreviewPanel, Section, Segmented, Select, Tokens, TriInput, cx, inputCls, momentColor, CardColorPicker, CtaEditor, TimeRange, VideoField, BoxCheck, ParamInput } from '../../moments/fields';
 import { conditionError } from '../../moments/condition';
 import { DayTimeline, TimedImagesField, TimedImagesPreview, newSlot, slotsError } from '../../moments/TimedImages';
-import { simContext, simulate, slotMinutes, type SimState } from '../../moments/resolve';
+import { inDates, simContext, simulate, slotMinutes, type SimState } from '../../moments/resolve';
 import { availableTypes, currentHospitalId, currentUser, newMoment, settingsFor, uid, updateMoments, useMomentsDb } from '../../moments/store';
 import { usePublishState } from '../../moments/publish';
 import { screenPlan, type PlanCard } from '../../moments/plan';
@@ -448,7 +448,7 @@ function ScheduledList({ rows: moments, hospital, selected, setSelected, onOpen 
                     <td className={tdCls}><Thumb r={r} /></td>
                     <td className={tdCls}><div>{titleCell(r, 'en')}{r.t.group && <span className="ml-2 align-middle px-2 py-0.5 rounded-full bg-[#16274D]/8 text-[11px] font-medium text-[#16274D]">{r.t.group}</span>}</div><div className="text-left">{titleCell(r, 'ar')}</div></td>
                     <td className={cx(tdCls, 'text-center text-[13px]')}>{r.t.name.en}</td>
-                    <td className={cx(tdCls, 'text-center text-[13px]')}>{isTimed(r.t.layout) && r.m!.slots?.length ? <DayTimeline mini slots={r.m!.slots} minute={v => slotMinutes(v, db, r.m!.hospital_id, ymd(new Date()))} /> : schedule(r.m!, r.t)}</td>
+                    <td className={cx(tdCls, 'text-center text-[13px]')}>{isTimed(r.t.layout) && r.m!.slots?.length ? <DayTimeline mini slots={r.m!.slots} minute={v => slotMinutes(v, r.m!.hospital_id, ymd(new Date()))} /> : schedule(r.m!, r.t)}</td>
                     <td className={cx(tdCls, 'text-center text-[13px]')}>{dates(r.m!)}</td>
                     <td className={cx(tdCls, 'text-center text-[13px]')}>{groupsText(r.m!.groups)}</td>
                     <td className={cx(tdCls, 'text-center text-[13px]')}>{screensText(r.m!.platforms)}</td>
@@ -502,7 +502,7 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
       id: uid('ct'), key: `${hospital}-${uid('own')}`, name: TIMED_NAME[l.layout]!, category: 'scheduled', slot: 'moment', layout: l.layout, layout_id: l.id, source: 'recurrence',
       hospital_id: hospital, status: 'published', version: 1, created_at: nowIso(), updated_at: nowIso(),
       definition: { defaults: { title: TIMED_NAME[l.layout]!, subtitle: tri(), image: '', badge: 'none', cta: { type: 'none', target: '', label: tri() } } },
-      hospital_editable: ['active', 'image', 'schedule', 'wards'], platforms_allowed: ['bedside'],
+      hospital_editable: ['active', 'image', 'schedule', 'wards'], platforms_allowed: ['bedside', 'tv', 'signage'],
     } : ({
       id: uid('ct'), key: `${hospital}-${uid('own')}`, name: tri(l.name, l.name, ''), category: 'scheduled', slot: 'moment', layout: l.layout, layout_id: l.id, source: 'recurrence', design: l.design ? structuredClone(l.design) : undefined,
       hospital_id: hospital, status: 'published', version: 1, created_at: nowIso(), updated_at: nowIso(),
@@ -540,15 +540,15 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
   const cta = m.cta ?? def.cta;
 
   const save = () => {
-    if (!m.platforms.length) return toast.error('Choose at least one screen.');
+    if (!m.platforms.length) return toast.error(isTimed(t.layout) ? 'Choose at least one device type.' : 'Choose at least one screen.');
     if (!(m.title.en || def.title.en).trim()) return toast.error('Enter the English title.');
     const timedErr = isTimed(t.layout) ? slotsError(m.slots) : null;
     if (timedErr) return toast.error(timedErr);
+    if (m.start_date && m.end_date && m.start_date > m.end_date) return toast.error('The end date is before the start date.');
     if (scheduled && !isTimed(t.layout)) {
       const rangeErr = timeRangeError(m, t.definition.timing);
       if (rangeErr) return toast.error(rangeErr);
       if (!(m.days_of_week ?? []).length) return toast.error('Choose at least one day.');
-      if (m.start_date && m.end_date && m.start_date > m.end_date) return toast.error('The end date is before the start date.');
       const condErr = m.condition !== undefined ? conditionError(m.condition) : null;
       if (condErr) return toast.error(condErr);
     }
@@ -563,6 +563,12 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
     onClose();
   };
 
+  const datesField = (
+    <div className="grid grid-cols-2 gap-3">
+      <Field label="Start date"><input type="date" className={inputCls} value={m.start_date ?? ''} onChange={e => set(d => { d.start_date = e.target.value || null; })} /></Field>
+      <Field label="End date"><input type="date" className={inputCls} value={m.end_date ?? ''} onChange={e => set(d => { d.end_date = e.target.value || null; })} /></Field>
+    </div>
+  );
   const groupsField = can('wards') && <Field label="Groups (none selected = all screens)"><Chips options={getAdminDb().groups.filter(g => g.orgId === hospital && g.active).map(g => ({ value: g.id, label: g.name }))} value={m.groups ?? []} onChange={v => set(d => { d.groups = v; d.wards = []; })} /></Field>;
   if (isTimed(t.layout)) return (
     <Popup title={isNew ? `Add ${t.name.en.toLowerCase()}` : title({ t, m }) || t.name.en} onClose={onClose}
@@ -570,18 +576,25 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] gap-6 items-start">
         <div className="space-y-4">
           <div className="flex items-center gap-3"><Toggle on={m.active} onClick={() => set(d => { d.active = !d.active; })} /><span className="text-[13.5px] text-[#16274D]">{m.active ? 'On — shows on screens' : 'Off'}</span></div>
-          <Section title="Images">{!!m.slots?.length && <DayTimeline slots={m.slots} minute={v => slotMinutes(v, db, hospital, ymd(new Date()))} selected={slot} onSelect={setSlot} />}<TimedImagesField value={m.slots ?? []} onChange={v => set(d => { d.slots = v; })} selected={slot} onSelect={setSlot} />
-            {t.platforms_allowed.includes('tv') && (m.slots ?? []).length > 1 && (
-              <label className="flex items-center gap-2 text-[13px] text-[#16274D]">Fade between images
-                <input type="number" min={0} max={60} aria-label="Fade minutes" className={cx(inputCls, 'max-w-[72px]')} value={m.fade_min ?? 5}
-                  onChange={e => { const n = Math.min(60, Math.max(0, Math.round(Number(e.target.value)) || 0)); set(d => { d.fade_min = n; }); }} />minutes</label>
+          <Section title="Dates (none = always)"><div title="On its dates, this set shows instead of the one that is always on.">{datesField}</div></Section>
+          <Section title="Images">{!!m.slots?.length && <DayTimeline slots={m.slots} minute={v => slotMinutes(v, hospital, ymd(new Date()))} selected={slot} onSelect={setSlot} />}<TimedImagesField value={m.slots ?? []} onChange={v => set(d => { d.slots = v; })} selected={slot} onSelect={setSlot} />
+            {m.platforms.includes('tv') && (m.slots ?? []).length > 1 && (
+              <div className="flex items-center gap-2 text-[13px] text-[#16274D]" title="How one image changes to the next on the TV.">Transition
+                <div className="w-[110px]"><Select value={(m.fade_min ?? 5) > 0 ? 'fade' : 'none'} options={[{ value: 'fade', label: 'Fade' }, { value: 'none', label: 'None' }]}
+                  onChange={v => set(d => { d.fade_min = v === 'fade' ? 5 : 0; })} /></div>
+                {(m.fade_min ?? 5) > 0 && <><input type="number" min={1} max={60} aria-label="Fade minutes" className={cx(inputCls, 'max-w-[72px]')} value={m.fade_min ?? 5}
+                  onChange={e => { const n = Math.min(60, Math.max(1, Math.round(Number(e.target.value)) || 1)); set(d => { d.fade_min = n; }); }} />minutes</>}
+              </div>
             )}
             {t.layout === 'wallpapers' && (
               <label className="flex items-center gap-2 text-[13px] text-[#16274D] cursor-pointer" title="A Screen saver moment, when it is on, shows instead.">
                 <BoxCheck checked={!!m.as_screen_saver} onChange={v => set(d => { d.as_screen_saver = v; })} />Also use as the screen saver</label>
             )}
           </Section>
-          <Section title="Where" defaultOpen={false}>{groupsField}</Section>
+          <Section title="Where">
+            {t.platforms_allowed.length > 1 && <Field label="Device type"><Chips options={t.platforms_allowed.map(p => ({ value: p, label: platformLabel(p) }))} value={m.platforms} onChange={(v: Platform[]) => set(d => { d.platforms = v; })} /></Field>}
+            {groupsField}
+          </Section>
         </div>
         <div className="lg:sticky lg:top-0"><TimedImagesPreview slots={m.slots ?? []} layout={t.layout} selected={slot} showClock={settings.wallpaper?.show_clock ?? true} /></div>
       </div>
@@ -630,10 +643,7 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
               <TimeRange value={timeRange(m, t.definition.timing)} onChange={(start, end) => set(d => setTimeRange(d, start, end))} />
               <label className="flex items-center gap-3 text-[13.5px] text-[#16274D]"><Toggle on={!!m.ring} onClick={() => set(d => { d.ring = !d.ring; })} />Play a soft chime once when it starts</label>
               <Field label="Days"><Chips options={DAYS.map((x, i) => ({ value: i, label: x }))} value={m.days_of_week ?? []} onChange={v => set(d => { d.days_of_week = [...v].sort(); })} /></Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Start date"><input type="date" className={inputCls} value={m.start_date ?? ''} onChange={e => set(d => { d.start_date = e.target.value || null; })} /></Field>
-                <Field label="End date"><input type="date" className={inputCls} value={m.end_date ?? ''} onChange={e => set(d => { d.end_date = e.target.value || null; })} /></Field>
-              </div>
+              {datesField}
               <div className={cx('space-y-2', m.condition !== undefined && 'rounded-lg border-2 border-[#4EBEE3]/40 p-3')}>
                 <label className="inline-flex items-center gap-2 cursor-pointer text-[13px] text-[#16274D]">
                   <BoxCheck checked={m.condition !== undefined} onChange={on => set(d => { if (on) d.condition = ''; else delete d.condition; })} />
@@ -685,16 +695,23 @@ function dayRows(db: ReturnType<typeof useMomentsDb>, hospital: string, types: C
   const s = settingsFor(db, hospital);
   const day = new Date(date + 'T00:00:00').getDay();
   const rows: TRow[] = [];
+  // Of two sets of images for the same devices and groups, screens show the one with dates (the last to start), else the last saved.
+  const since = (x: Moment) => x.start_date || (x.end_date ? '0' : '');
+  const replacedOn = (m: Moment, on: string) => db.moments.some(x => x !== m && x.hospital_id === hospital && x.active
+    && (since(x).localeCompare(since(m)) || x.updated_at.localeCompare(m.updated_at)) > 0 && inDates(x, on) && db.cardTypes.find(c => c.id === x.card_type_id)?.layout === db.cardTypes.find(c => c.id === m.card_type_id)?.layout
+    && m.platforms.every(p => x.platforms.includes(p)) && [...(x.groups ?? [])].sort().join() === [...(m.groups ?? [])].sort().join());
   types.forEach(t => {
     const ms = db.moments.filter(m => m.hospital_id === hospital && m.card_type_id === t.id);
     const list: (Moment | null)[] = t.category === 'automatic' || (!ms.length && !t.hospital_id) ? [ms[0] ?? null] : ms;
     list.forEach(m => {
+      // Sets of images: only the one the screens show that day (copies that are off, or on other dates, are in the list).
+      if (isTimed(t.layout) && (!m?.active || !inDates(m, date) || replacedOn(m, date))) return;
       const name = m?.title?.en || t.name.en;
       let bars: [number, number][] = [];
       let sub = '';
       if (isTimed(t.layout)) {
         bars = (m?.slots ?? t.definition.slots ?? []).flatMap(x => {
-          const from = slotMinutes(x.start, db, hospital, date), to = slotMinutes(x.end, db, hospital, date);
+          const from = slotMinutes(x.start, hospital, date), to = slotMinutes(x.end, hospital, date);
           return spans(from, to > from ? to : to + 1440);
         });
         sub = whenText(t, m ?? undefined);
@@ -716,8 +733,7 @@ function dayRows(db: ReturnType<typeof useMomentsDb>, hospital: string, types: C
       } else {
         const tm = t.definition.timing;
         const days = m?.days_of_week ?? tm?.days_of_week ?? [];
-        const inDates = (!m?.start_date || date >= m.start_date) && (!m?.end_date || date <= m.end_date);
-        if (!inDates || (days.length && !days.includes(day))) sub = 'Not on this day';
+        if (!inDates(m, date) || (days.length && !days.includes(day))) sub = 'Not on this day';
         else {
           const at = toMin(m?.time ?? tm?.time ?? '09:00');
           const before = m?.show_before_min ?? tm?.show_before_min ?? 0;

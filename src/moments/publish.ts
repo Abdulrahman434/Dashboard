@@ -124,13 +124,14 @@ export function payloadFor(db: MomentsDb, site: string) {
       .filter(m => m.hospital_id === site && m.active && timed.has(m.card_type_id) && m.platforms.includes(screen))
       .map(m => ({ m, row: {
         kind: timed.get(m.card_type_id)!.layout, groups: m.groups ?? [], updated_at: m.updated_at, fade_min: m.fade_min,
+        start_date: m.start_date ?? null, end_date: m.end_date ?? null, // on its dates it shows instead of a set with none
         slots: (m.slots ?? []).map(s => ({ ...s, image: abs(s.image) ?? '' })).filter(s => s.image),
       } }))
       .filter(x => x.row.slots.length);
-    // "Also use as the screen saver": sent as one too, unless every screen already has a Screen saver moment.
-    const own = on.some(x => x.row.kind === 'screen-saver' && !x.row.groups.length);
+    // "Also use as the screen saver": sent as one too, unless every screen has a Screen saver moment every day.
+    const own = on.some(x => x.row.kind === 'screen-saver' && !x.row.groups.length && !x.row.start_date && !x.row.end_date);
     const savers = own ? [] : on.filter(x => x.row.kind === 'wallpapers' && x.m.as_screen_saver)
-      .map(x => ({ ...x.row, kind: 'screen-saver' as const, updated_at: '' })); // a Screen saver moment for the same group wins
+      .map(x => ({ ...x.row, kind: 'screen-saver' as const, updated_at: '' })); // a Screen saver moment wins
     return [...on.map(x => x.row), ...savers];
   };
   return {
@@ -149,8 +150,9 @@ export function payloadFor(db: MomentsDb, site: string) {
     site_vars: siteVars(site),
     // Wallpapers and Screen saver moments: apart from the cards, so a screen never shows one as a card.
     timed_images: timedImages('bedside'),
-    // The TV's own (Backgrounds): a separate list, so the bedside never takes a TV background as its wallpaper.
+    // One list per device type, so each takes only what was picked for it.
     timed_images_tv: timedImages('tv'),
+    timed_images_sign: timedImages('signage'),
     moments: db.moments.filter(m => m.hospital_id === site && ids.has(m.card_type_id)).map(m => ({ ...m, image_url: abs(m.image_url), images: absSet(m.images), video_url: abs(m.video_url ?? undefined) ?? null, cta: fixCta(m.cta) })),
   };
 }

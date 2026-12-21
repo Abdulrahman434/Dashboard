@@ -1,6 +1,6 @@
 /**
  * Backgrounds: the hospital's photos behind the TV home, in one moment per hospital with all its photos of the day.
- * Each photo has a start and an end (a prayer or a clock time); at the start it fades in over the one before it.
+ * Each photo has a start and an end (a prayer, sunrise or a clock time); at the start it fades in over the one before it.
  */
 import { tri } from './catalog';
 import type { CardType, ImageSlot, Moment, MomentsDb } from './types';
@@ -15,7 +15,7 @@ type Part = [image: string, start: string, end: string];
 const seven = (dir: string, [dawn, sunrise, morning, midday, afternoon, sunset, night]: number[]): Part[] => {
   const f = (n: number) => `${dir}/circ-${n}.jpg`;
   return [
-    [f(dawn), 'fajr', '06:00'], [f(sunrise), '06:00', '07:30'], [f(morning), '07:30', 'dhuhr'], [f(midday), 'dhuhr', 'asr'],
+    [f(dawn), 'fajr', 'sunrise'], [f(sunrise), 'sunrise', '07:30'], [f(morning), '07:30', 'dhuhr'], [f(midday), 'dhuhr', 'asr'],
     [f(afternoon), 'asr', 'maghrib'], [f(sunset), 'maghrib', 'isha'], [f(night), 'isha', 'fajr'],
   ];
 };
@@ -33,7 +33,7 @@ const SITE_IMAGES: Record<string, Part[]> = {
   dsfh: seven('fakeeh-jeddah', [2, 3, 4, 5, 6, 7, 1]),
   'dsfh-riyadh': seven('fakeeh-riyadh', [2, 3, 4, 5, 6, 7, 1]),
   andalusia: seven('andalusia', [2, 3, 4, 5, 6, 7, 1]),
-  pnu: [['sites/pnu/day.jpg', '06:00', 'maghrib'], ['sites/pnu/night.jpg', 'maghrib', '06:00']],
+  pnu: [['sites/pnu/day.jpg', 'sunrise', 'maghrib'], ['sites/pnu/night.jpg', 'maghrib', 'sunrise']],
   burjeel: allDay('sites/burjeel/background.jpg'),
   slh: allDay('sites/slh/background.webp'),
   caremed: allDay('sites/caremed/background.webp'),
@@ -41,15 +41,28 @@ const SITE_IMAGES: Record<string, Part[]> = {
 };
 const slotsOf = (site: string): ImageSlot[] => SITE_IMAGES[site].map(([file, start, end], i) => ({ id: `s-bg-${i + 1}`, image: TV + file, start, end }));
 
+/** When the ready-made moments were made: one nobody has edited still has this. */
+const MADE_AT = '2026-12-22T08:00:00.000Z';
+/** Saves of the first version: the card was for the TV only, and unedited ready-made moments started the day at 06:00, not at sunrise. */
+function upgrade(d: MomentsDb) {
+  const card = d.cardTypes.find(c => c.id === CARD_ID)!;
+  if (card.updated_at === MADE_AT) card.platforms_allowed = ['bedside', 'tv', 'signage'];
+  const own = d.moments.filter(m => m.card_type_id === CARD_ID && m.id === `m-bg-${m.hospital_id}` && m.updated_at === MADE_AT).map(m => m.slots);
+  for (const s of own.flatMap(x => x ?? [])) {
+    if (s.start === '06:00') s.start = 'sunrise';
+    if (s.end === '06:00') s.end = 'sunrise';
+  }
+}
+
 /** Adds the card and every hospital's moment to saves made before it existed. Runs until the card is saved. */
 export function addBackgrounds(d: MomentsDb, layoutId: string) {
-  if (d.cardTypes.some(c => c.id === CARD_ID)) return;
-  const at = '2026-12-22T08:00:00.000Z';
+  if (d.cardTypes.some(c => c.id === CARD_ID)) return upgrade(d);
+  const at = MADE_AT;
   const name = tri('Backgrounds', 'الخلفيات', 'پس منظر');
   const card: CardType = {
     id: CARD_ID, key: 'backgrounds', name, group: BACKGROUND_GROUP, layout_id: layoutId,
     category: 'scheduled', slot: 'moment', layout: 'wallpapers', source: 'recurrence', status: 'published', version: 1, created_at: at, updated_at: at,
-    platforms_allowed: ['tv'], hospital_editable: ['active', 'image', 'schedule', 'wards'],
+    platforms_allowed: ['bedside', 'tv', 'signage'], hospital_editable: ['active', 'image', 'schedule', 'wards'],
     definition: { slots: slotsOf('org-demo'), defaults: { title: name, subtitle: tri(), image: '', badge: 'none', cta: { type: 'none', target: '', label: tri() } } },
   };
   d.cardTypes.push(card);

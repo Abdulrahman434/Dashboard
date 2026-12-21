@@ -37,7 +37,7 @@ export type Editable = 'active' | 'priority' | 'wards' | 'platforms' | 'title' |
 export type Ratio = '16:9' | '4:3' | '3:1' | '3:4' | '9:16' | '1:3';
 export type ImageSet = Partial<Record<Ratio, string>>;
 
-/** One image of a Wallpapers or Screen saver moment. start / end: HH:MM, or a prayer key (fajr … isha). May run past midnight. */
+/** One image of a Wallpapers or Screen saver moment. start / end: HH:MM, a prayer key (fajr … isha) or sunrise. May run past midnight. */
 export interface ImageSlot { id: string; image: string; start: string; end: string }
 
 export type Badge = 'none' | 'event-date' | 'today' | 'prayer' | 'time' | 'name';
