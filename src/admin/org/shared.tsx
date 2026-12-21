@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { cx, StatusBadge } from '../ui';
 import type { AdminDb, DeviceType, ID, Organization, SoftwareVersion, SyncState } from '../store/types';
 
-export const DEVICE_TYPES: DeviceType[] = ['bedside', 'nurse-station', 'tv', 'signage'];
+export const DEVICE_TYPES: DeviceType[] = ['bedside', 'nurse-station', 'tv', 'set-top-box', 'signage'];
 
 export interface OrgTabProps { org: Organization; db: AdminDb }
 

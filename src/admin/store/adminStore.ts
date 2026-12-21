@@ -6,7 +6,7 @@
  * group-per-device rules, dependency checks) — the checks here are UX only.
  */
 import { useSyncExternalStore } from 'react';
-import { buildSeed, ORGS } from './seed';
+import { buildSeed, CARETV_211, ORGS } from './seed';
 import type { AdminDb, ID, Role } from './types';
 
 const KEY = 'careinn_admin_db_v1';
@@ -24,6 +24,8 @@ function load(): AdminDb {
         const sw = buildSeed().software.find(x => x.id === 'sw-163');
         if (sw) raw.software.unshift(sw);
       }
+      // add the CareInn TV app (Android TV / set-top box) to data saved before it existed
+      if (!raw.software.some((x: { id: string }) => x.id === CARETV_211.id)) raw.software.push(CARETV_211);
       // add device settings introduced later, and keep labels in sync
       const seedDefs = buildSeed().configDefs;
       seedDefs.forEach((def, i) => {

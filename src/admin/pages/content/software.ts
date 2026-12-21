@@ -7,7 +7,7 @@ export const PRODUCTS: Product[] = ['careinn', 'nurse-station', 'caretv'];
 export const PRODUCT_DEVICE_TYPES: Record<Product, DeviceType[]> = {
   careinn: ['bedside', 'tv', 'signage'],
   'nurse-station': ['nurse-station'],
-  caretv: ['tv'],
+  caretv: ['tv', 'set-top-box'],
 };
 
 export const isCompatible = (d: Device, p: Product) => PRODUCT_DEVICE_TYPES[p].includes(d.type);

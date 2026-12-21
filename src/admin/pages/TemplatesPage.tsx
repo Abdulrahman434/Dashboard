@@ -14,7 +14,7 @@ import {
 } from '../ui';
 import { isHttpUrl, plural } from './content/shared';
 
-const TYPES: DeviceType[] = ['bedside', 'nurse-station', 'tv', 'signage'];
+const TYPES: DeviceType[] = ['bedside', 'nurse-station', 'tv', 'set-top-box', 'signage'];
 type TplForm = { name: string; deviceType: string; description: string; thumbnail: string };
 
 function Thumb({ src, className }: { src: string; className: string }) {

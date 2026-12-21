@@ -3,7 +3,7 @@
  * Every value here is fictional. No real endpoints, keys, patients or devices.
  */
 import { DEVICE_TEMPLATES } from '../../data/deviceTemplates';
-import type { AdminDb, Device, DeviceType, PatientSegment } from './types';
+import type { AdminDb, Device, DeviceType, PatientSegment, SoftwareVersion } from './types';
 
 const d = (offsetDays: number) => {
   const t = new Date();
@@ -23,10 +23,19 @@ export const ORGS = [
   { id: 'imc', code: 'IMC', name: 'International Medical Center', nameAr: 'المركز الطبي الدولي', city: 'Jeddah', status: 'active', deploymentType: 'on-premise' },
 ] as const;
 
+/** The CareInn TV app for Android TV and set-top boxes (D:\\downloads\\CareInnTV, 2.1.1). It shows tv.careinn.com
+ *  and plays the site's channels full screen. The APK (about 120 MB) is not on this server: Download says so. */
+export const CARETV_211: SoftwareVersion = {
+  id: 'sw-tv-211', product: 'caretv', appName: 'CareInn TV (Android TV)', packageName: 'com.careinn.tv', versionName: '2.1.1',
+  versionCode: 8, packageType: 'apk-tv', sizeBytes: 121_893_242, fileName: 'CareInnTV-2.1.1-armeabi-v7a.apk', uploadedAt: '2026-12-21',
+  uploadedBy: 'release@careinn', channel: 'testing', minAndroid: '8',
+  releaseNotes: 'The CareInn TV screens on Android TV and set-top boxes; channels from the dashboard; full-screen player for Full HD and 4K.',
+};
+
 function makeDevices(): Device[] {
   const out: Device[] = [];
   const types: DeviceType[] = ['bedside', 'bedside', 'bedside', 'nurse-station', 'tv'];
-  const models: Record<DeviceType, string> = { bedside: 'Barco JAO15', 'nurse-station': 'NS-22 Panel', tv: 'Smart TV 55"', signage: 'Signage 43"' };
+  const models: Record<DeviceType, string> = { bedside: 'Barco JAO15', 'nurse-station': 'NS-22 Panel', tv: 'Smart TV 55"', signage: 'Signage 43"', 'set-top-box': 'Android set-top box' };
   const plan: [string | null, number][] = [['org-demo', 18], ['dallah', 24], ['imc', 8], [null, 6]];
   let n = 1;
   for (const [orgId, count] of plan) {
@@ -234,6 +243,7 @@ export function buildSeed(): AdminDb {
       { id: 'sw-1', product: 'careinn', appName: 'CareInn Bedside', packageName: 'com.careinn.bedside', versionName: '1.20.0', versionCode: 120, sizeBytes: 48_300_000, fileName: 'careinn-1.20.0.apk', uploadedAt: d(-3), uploadedBy: 'release@careinn (demo)', channel: 'stable', minAndroid: '10', releaseNotes: 'Onboarding updates' },
       { id: 'sw-2', product: 'careinn', appName: 'CareInn Bedside', packageName: 'com.careinn.bedside', versionName: '1.19.2', versionCode: 119, sizeBytes: 47_900_000, fileName: 'careinn-1.19.2.apk', uploadedAt: d(-20), uploadedBy: 'release@careinn (demo)', channel: 'stable', minAndroid: '10', releaseNotes: 'Fixes' },
       { id: 'sw-3', product: 'careinn', appName: 'CareInn Bedside', packageName: 'com.careinn.bedside', versionName: '1.21.0-beta', versionCode: 121, sizeBytes: 48_800_000, fileName: 'careinn-1.21.0-beta.apk', uploadedAt: d(-1), uploadedBy: 'release@careinn (demo)', channel: 'testing', minAndroid: '11', releaseNotes: 'Wallpaper timeline' },
+      CARETV_211,
       { id: 'sw-4', product: 'nurse-station', appName: 'CareInn Nurse Station', packageName: 'com.careinn.nursestation', versionName: '2.4.0', versionCode: 240, sizeBytes: 31_200_000, fileName: 'ns-2.4.0.apk', uploadedAt: d(-9), uploadedBy: 'release@careinn (demo)', channel: 'stable', minAndroid: '10', releaseNotes: '' },
       { id: 'sw-5', product: 'nurse-station', appName: 'CareInn Nurse Station', packageName: 'com.careinn.nursestation', versionName: '2.3.1', versionCode: 231, sizeBytes: 30_900_000, fileName: 'ns-2.3.1.apk', uploadedAt: d(-40), uploadedBy: 'release@careinn (demo)', channel: 'deprecated', minAndroid: '10', releaseNotes: '' },
     ],

@@ -12,7 +12,7 @@
 
 export type ID = string;
 
-export type DeviceType = 'bedside' | 'nurse-station' | 'tv' | 'signage';
+export type DeviceType = 'bedside' | 'nurse-station' | 'tv' | 'signage' | 'set-top-box';
 export type Product = 'careinn' | 'nurse-station' | 'caretv';
 export type DeploymentType = 'cloud' | 'on-premise' | 'hybrid';
 export type SyncState = 'pending' | 'delivered' | 'applied' | 'failed';

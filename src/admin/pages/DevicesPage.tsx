@@ -63,8 +63,8 @@ export default function DevicesPage() {
     const orgIds = new Set(db.organizations.map(o => o.id));
     // Web visitors (browser tests) and test rows are not devices.
     return registry.filter(r => r.status !== 'ignored' && r.info.app !== 'browser-test' && !/^CT-TEST-/i.test(r.serial) && !known.has(r.serial.toLowerCase())).map((r): Device => ({
-      id: `reg-${r.serial}`, deviceId: r.serial, serial: r.serial, type: 'bedside', model: [r.info.manufacturer, r.info.model].filter(Boolean).join(' '),
-      androidVersion: '', careinnVersion: r.info.appVersion || r.info.uiVersion || '', ip: r.info.ip ?? '',
+      id: `reg-${r.serial}`, deviceId: r.serial, serial: r.serial, type: r.info.app === 'com.careinn.tv' ? 'set-top-box' : 'bedside', model: [r.info.manufacturer, r.info.model].filter(Boolean).join(' '),
+      androidVersion: (r.info as { android?: string }).android ?? '', careinnVersion: r.info.appVersion || r.info.uiVersion || '', ip: r.info.ip ?? '',
       orgId: r.site && orgIds.has(r.site) ? r.site : null, registered: false,
       online: false, proxyRegistered: false, lastSeen: r.last_seen,
       building: '', floor: '', room: '', bed: '', groupIds: [],

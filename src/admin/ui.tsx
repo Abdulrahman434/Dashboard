@@ -464,6 +464,6 @@ export function fmtAgo(iso: string | null) {
 export const fmtBytes = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} KB`);
 
 export const DEVICE_TYPE_LABEL: Record<string, string> = {
-  bedside: 'Bedside terminal', 'nurse-station': 'Nurse station', tv: 'TV', signage: 'Signage',
+  bedside: 'Bedside terminal', 'nurse-station': 'Nurse station', tv: 'TV', signage: 'Signage', 'set-top-box': 'Set-top box',
 };
 export const PRODUCT_LABEL: Record<string, string> = { careinn: 'CareInn', 'nurse-station': 'Nurse Station', caretv: 'CareTV' };
