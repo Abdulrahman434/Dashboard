@@ -20,6 +20,8 @@ import { TimedImagesField, TimedImagesPreview, newSlot, slotsError } from '../..
 import { simContext, simulate, slotMinutes, type SimState } from '../../moments/resolve';
 import { availableTypes, currentHospitalId, currentUser, newMoment, settingsFor, uid, updateMoments, useMomentsDb } from '../../moments/store';
 import { usePublishState } from '../../moments/publish';
+import { screenPlan, type PlanCard } from '../../moments/plan';
+import { useTabletFields } from '../../usage/overrides';
 import { apiTime, refreshIfStale } from '../../moments/apis';
 import { byGroup } from '../../admin/pages/MomentsCreatorPage';
 import type {CardLayout, CardType, Lang, Moment, MomentSettings, Platform, Priority, StaffMember, Tri } from '../../moments/types';
@@ -174,11 +176,12 @@ export default function MomentsPage() {
           </div>
         </div>
         <PillTabs className="mb-1" activeTab={tab} onChange={switchTab} tabs={[
-          { id: 'automatic', label: 'Automatic moments' }, { id: 'scheduled', label: 'Schedule moments' }, { id: 'preview', label: 'Preview' },
+          { id: 'automatic', label: 'Automatic moments' }, { id: 'scheduled', label: 'Schedule moments' }, { id: 'screen', label: 'Screen schedule' }, { id: 'preview', label: 'Preview' },
         ]} />
         <div className="p-5">
           {tab === 'automatic' && <AutomaticTab types={auto} hospital={hospital} selected={selected} setSelected={setSelected} onOpen={(t, m) => setEditing({ t, m, isNew: false })} setActive={setActive} />}
           {tab === 'scheduled' && <ScheduledTab rows={sched} hospital={hospital} selected={selected} setSelected={setSelected} onOpen={open} onOpenAny={open} onAdd={addAt} />}
+          {tab === 'screen' && <ScreenScheduleTab hospital={hospital} onOpen={open} />}
           {tab === 'preview' && <PreviewTab hospital={hospital} />}
         </div>
       </Card>
@@ -1118,6 +1121,133 @@ function PreviewTab({ hospital }: { hospital: string }) {
           </table>
         </div>
       </div>
+    </div>
+  );
+}
+
+// ── Screen schedule ──────────────────────────────────────────────────────────
+const PRIORITY_COLOR: Record<Priority, string> = { critical: '#EF4444', high: '#F59E0B', normal: '#4EBEE3', low: '#94A3B8' };
+const priorityLabel = (p: Priority) => PRIORITIES.find(x => x.value === p)?.label ?? p;
+
+/** What one bedside screen shows through a day, worked out with the bedside's own rotation rules (src/moments/plan.ts). */
+function ScreenScheduleTab({ hospital, onOpen }: { hospital: string; onOpen: (t: CardType, m: Moment | null) => void }) {
+  const db = useMomentsDb();
+  const tablets = useTabletFields();
+  const today = ymd(new Date());
+  const [date, setDate] = useState(today);
+  const [screen, setScreen] = useState('');
+  const [, tick] = useState(0);
+  useEffect(() => { const id = setInterval(() => tick(n => n + 1), 60_000); return () => clearInterval(id); }, []);
+  const groups = getAdminDb().groups.filter(g => g.orgId === hospital);
+  const screens = Object.entries(tablets).sort(([a, x], [b, y]) => (x.roomNo ?? '').localeCompare(y.roomNo ?? '', undefined, { numeric: true }) || a.localeCompare(b));
+  const f = screen ? tablets[screen] : undefined;
+  const inGroups = f?.group ? groups.filter(g => g.name === f.group).map(g => g.id) : [];
+  const plan = useMemo(() => screenPlan(db, hospital, date, screen ? inGroups : 'web'), [db, hospital, date, screen, inGroups.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const now = new Date();
+  const nowMin = date === today ? now.getHours() * 60 + now.getMinutes() : -1;
+  const pct = (n: number) => `${(n / 1440) * 100}%`;
+  const navBtn = 'h-[36px] w-[36px] inline-flex items-center justify-center rounded-lg border border-gray-300 hover:bg-[#F8FAFC] text-[#16274D]';
+  const segs: { from: number; to: number; c: PlanCard; isNew: boolean }[] = [];
+  plan.minutes.forEach((m, t) => {
+    const last = segs[segs.length - 1];
+    if (!m.card) return;
+    if (last && last.to === t && last.c.id === m.card.id && last.isNew === m.isNew) last.to = t + 1;
+    else segs.push({ from: t, to: t + 1, c: m.card, isNew: m.isNew });
+  });
+  const shownCount = new Set(segs.map(x => x.c.id)).size;
+  const label = (r: { from: number; to: number }) => `${hhmm(r.from)} – ${hhmm(r.to)}`;
+  const name = (c: PlanCard) => (
+    <button type="button" onClick={() => onOpen(c.type, c.moment)} className="inline-flex items-center gap-1.5 hover:underline text-left">
+      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: PRIORITY_COLOR[c.priority] }} />
+      <span className={nameCls}>{c.name}</span>
+    </button>
+  );
+  const turnText = (c: PlanCard) => `${c.always ? 'Always on' : `${c.turn} min`}`;
+  const current = nowMin >= 0 ? plan.periods.find(p => nowMin >= p.from && nowMin < p.to) : undefined;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3 flex-wrap">
+        <div className="w-[320px]">
+          <Select value={screen} onChange={setScreen} options={[
+            { value: '', label: 'Web version (default): every moment' },
+            ...screens.map(([serial, x]) => ({ value: serial, label: `${x.roomNo ? `Room ${x.roomNo}${x.bedNo ? ` · Bed ${x.bedNo}` : ''}` : serial} · ${x.group || 'no group'}` })),
+          ]} />
+        </div>
+        <button type="button" className={navBtn} onClick={() => setDate(addDays(date, -1))} aria-label="Previous day"><ChevronRight size={16} className="rotate-180" /></button>
+        <button type="button" className="h-[36px] px-3 rounded-lg border border-gray-300 text-[13px] font-medium text-[#16274D] hover:bg-[#F8FAFC]" onClick={() => setDate(today)}>Today</button>
+        <button type="button" className={navBtn} onClick={() => setDate(addDays(date, 1))} aria-label="Next day"><ChevronRight size={16} /></button>
+        <input type="date" value={date} onChange={e => setDate(e.target.value || today)} className={cx(inputCls, 'max-w-[170px]')} />
+        <span className="text-[14px] font-semibold text-[#16274D]">{new Date(date + 'T00:00:00').toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</span>
+        <div className="flex-1" />
+        <span className="text-[13px] text-[#5d6678]">{shownCount} moment{shownCount === 1 ? '' : 's'} on screen{f ? ` · serial ${screen}` : ''}</span>
+      </div>
+
+      <div className="bg-white rounded-xl border-2 border-gray-200 shadow-sm p-4">
+        <div className="relative h-[44px] rounded-lg bg-[#F1F5F9] overflow-hidden">
+          {plan.periods.filter(p => p.kind === 'quiet').map(p => (
+            <div key={'q' + p.from} className="absolute inset-y-0 bg-[repeating-linear-gradient(45deg,#e2e8f0_0,#e2e8f0_4px,transparent_4px,transparent_8px)]" style={{ left: pct(p.from), width: pct(p.to - p.from) }} title={`Quiet hours ${label(p)}`} />
+          ))}
+          {segs.map(x => (
+            <div key={x.from} className="absolute inset-y-0" title={`${label(x)} · ${x.c.name}${x.isNew ? ' · new, shown first' : ''}`}
+              style={{ left: pct(x.from), width: `max(2px, ${pct(x.to - x.from)})`, background: PRIORITY_COLOR[x.c.priority], opacity: x.isNew ? 1 : 0.75, borderTop: x.isNew ? '4px solid #16274D' : undefined }} />
+          ))}
+          {nowMin >= 0 && <div className="absolute inset-y-0 w-[2px] bg-[#16274D]" style={{ left: pct(nowMin) }} title={`Now ${hhmm(nowMin)}`} />}
+        </div>
+        <div className="relative h-[18px] mt-1 text-[11px] text-[#6B7280]">
+          {[0, 3, 6, 9, 12, 15, 18, 21].map(h => <span key={h} className="absolute -translate-x-1/2 first:translate-x-0" style={{ left: pct(h * 60) }}>{`${h % 12 || 12}${h < 12 ? 'a' : 'p'}`}</span>)}
+        </div>
+        <div className="flex items-center gap-4 flex-wrap mt-2 text-[12px] text-[#5d6678]">
+          {PRIORITIES.map(p => <span key={p.value} className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ background: PRIORITY_COLOR[p.value] }} />{p.label}</span>)}
+          <span className="inline-flex items-center gap-1.5"><span className="w-4 h-2.5 border-t-4 border-[#16274D] bg-[#4EBEE3]" />Just started, shown first</span>
+          <span className="inline-flex items-center gap-1.5"><span className="w-4 h-2.5 bg-[repeating-linear-gradient(45deg,#cbd5e1_0,#cbd5e1_3px,transparent_3px,transparent_6px)]" />Quiet hours</span>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl border-2 border-gray-200 overflow-hidden shadow-sm">
+        <table className="w-full">
+          <thead className="bg-[#F8FAFC] border-b border-[#E5E7EB]">
+            <tr><th className={cx(thLeft, 'w-[150px]')}>Time</th><th className={thLeft}>On screen</th><th className={cx(thLeft, 'w-[300px]')}>Why</th></tr>
+          </thead>
+          <tbody className="divide-y divide-[#E5E7EB]">
+            {plan.periods.map(p => (
+              <tr key={p.from} className={cx(p === current && 'bg-[#4EBEE3]/5')}>
+                <td className={cx(tdCls, 'text-[13px] font-medium text-[#16274D] whitespace-nowrap')}>{label(p)}{p === current && <span className="ml-2 text-[11px] font-semibold text-[#4EBEE3]">NOW</span>}</td>
+                <td className={tdCls}>
+                  {p.cards.length
+                    ? <div className="flex flex-wrap gap-x-4 gap-y-1.5">{p.cards.map(c => <span key={c.id} className="inline-flex items-center gap-1.5">{name(c)}<span className="text-[12px] text-[#6B7280]">{priorityLabel(c.priority)} · {turnText(c)}</span></span>)}</div>
+                    : <span className="text-[13px] text-[#6B7280]">{p.kind === 'quiet' ? 'Nothing: quiet hours' : 'No moments'}</span>}
+                </td>
+                <td className={cx(tdCls, 'text-[13px] text-[#16274D]')}>
+                  {p.kind === 'new' ? <>Just started: shown first, for its own turn{p.chime ? ' · chime' : ''}</>
+                    : p.kind === 'always' ? (p.cards.length > 1 ? 'Always on: these take turns; other moments wait' : 'Always on: other moments wait until it ends')
+                    : p.kind === 'rotation' ? (p.cards.length > 1 ? 'Taking turns, each for its priority’s time' : 'The only moment due')
+                    : p.kind === 'quiet' ? `Quiet hours (Rotation)` : ''}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {plan.off.length > 0 && (
+        <div className="bg-white rounded-xl border-2 border-gray-200 overflow-hidden shadow-sm">
+          <table className="w-full">
+            <thead className="bg-[#F8FAFC] border-b border-[#E5E7EB]">
+              <tr><th className={thLeft}>Not on this timetable</th><th className={thLeft}>Why</th></tr>
+            </thead>
+            <tbody className="divide-y divide-[#E5E7EB]">
+              {plan.off.map(o => (
+                <tr key={o.moment.id}>
+                  <td className={tdCls}><button type="button" onClick={() => onOpen(o.type, o.moment)} className={cx(nameCls, 'hover:underline text-left')}>{o.name}</button></td>
+                  <td className={cx(tdCls, 'text-[13px] text-[#16274D]')}>{o.reason}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
