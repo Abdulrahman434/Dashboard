@@ -38,7 +38,11 @@ export type Ratio = '16:9' | '4:3' | '3:1' | '3:4' | '9:16' | '1:3';
 export type ImageSet = Partial<Record<Ratio, string>>;
 
 /** One image of a Wallpapers or Screen saver moment. start / end: HH:MM, a prayer key (fajr … isha) or sunrise. May run past midnight. */
-export interface ImageSlot { id: string; image: string; start: string; end: string }
+export interface ImageSlot {
+  id: string; image: string; start: string; end: string;
+  /** Backgrounds and Wallpapers: the greeting and the line under it while this image shows. Empty = the usual one for the time of day. */
+  title?: Partial<Tri>; subtitle?: Partial<Tri>;
+}
 
 export type Badge = 'none' | 'event-date' | 'today' | 'prayer' | 'time' | 'name';
 
@@ -226,6 +230,8 @@ export interface WallpaperSettings {
   slideshow_seconds?: number;
   /** Library images on public links. groups: names of the device groups that see it. */
   library?: { id: string; url: string; groups: string[]; is_default: boolean }[];
+  /** The screen saver uploaded in Configure. A Screen saver moment comes before it; the Backgrounds photo after. */
+  screen_saver?: { url: string; video: boolean; name: string } | null;
 }
 
 export interface MomentSettings {

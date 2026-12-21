@@ -749,53 +749,17 @@ interface ConfigureModalProps {
   onClose: () => void;
 }
 
-// Screensaver IndexedDB functions
-const getScreensaverFromIndexedDB = async (key: string): Promise<string | null> => {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction('screensaverMedia', 'readonly');
-    const store = transaction.objectStore('screensaverMedia');
-    const request = store.get(key);
-    
-    request.onsuccess = () => resolve(request.result || null);
-    request.onerror = () => reject(request.error);
-  });
-};
-
-const saveScreensaverToIndexedDB = async (key: string, data: string): Promise<void> => {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction('screensaverMedia', 'readwrite');
-    const store = transaction.objectStore('screensaverMedia');
-    const request = store.put(data, key);
-    
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
-  });
-};
-
-const deleteScreensaverFromIndexedDB = async (key: string): Promise<void> => {
-  const db = await openDB();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction('screensaverMedia', 'readwrite');
-    const store = transaction.objectStore('screensaverMedia');
-    const request = store.delete(key);
-    
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
-  });
-};
-
 function ConfigureModal({ onClose }: ConfigureModalProps) {
   const screen = settingsFor(getMomentsDb(), currentHospitalId()).wallpaper;
   const [showClock, setShowClock] = useState(screen?.show_clock ?? true);
   const [showMoments, setShowMoments] = useState(screen?.show_moments ?? true);
   const [slideshowTimer, setSlideshowTimer] = useState(screen?.slideshow_seconds || DEFAULT_SLIDE_SECONDS);
-  const [addScreenSaver, setAddScreenSaver] = useState(false);
+  const [addScreenSaver, setAddScreenSaver] = useState(!!screen?.screen_saver);
   const [screenSaverTimeout, setScreenSaverTimeout] = useState(15);
   const [screenSaverImage, setScreenSaverImage] = useState<File | null>(null);
-  const [screenSaverImageData, setScreenSaverImageData] = useState<string>('');
-  const [screenSaverFileName, setScreenSaverFileName] = useState<string>('');
+  const [screenSaverImageData, setScreenSaverImageData] = useState<string>(screen?.screen_saver?.url ?? '');
+  const [screenSaverFileName, setScreenSaverFileName] = useState<string>(screen?.screen_saver?.name ?? '');
+  const isVideo = screenSaverImageData.startsWith('data:') ? screenSaverImageData.startsWith('data:video') : !!screen?.screen_saver?.video;
   const [showPreview, setShowPreview] = useState(false);
 
   // Load configuration from localStorage when modal opens
@@ -806,14 +770,6 @@ function ConfigureModal({ onClose }: ConfigureModalProps) {
         try {
           const config = JSON.parse(stored);
           setScreenSaverTimeout(config.screenSaverTimeout || 15);
-          
-          // Load screensaver image/video from IndexedDB
-          const mediaData = await getScreensaverFromIndexedDB('screensaver_media');
-          if (mediaData) {
-            setAddScreenSaver(true);
-            setScreenSaverImageData(mediaData);
-            setScreenSaverFileName(config.screenSaverFileName || '');
-          }
         } catch (e) {
           console.error('Error loading wallpaper config:', e);
         }
@@ -824,13 +780,10 @@ function ConfigureModal({ onClose }: ConfigureModalProps) {
 
   const handleSave = async () => {
     try {
-      // Save large media file to IndexedDB
-      if (screenSaverImageData) {
-        await saveScreensaverToIndexedDB('screensaver_media', screenSaverImageData);
-      } else {
-        // Remove from IndexedDB if no image
-        await deleteScreensaverFromIndexedDB('screensaver_media');
-      }
+      // A new file goes to public storage, so the screens can show it; one already there stays.
+      const screen_saver = addScreenSaver && screenSaverImageData
+        ? { url: screenSaverImageData.startsWith('data:') ? await uploadMedia(screenSaverImageData) : screenSaverImageData, video: isVideo, name: screenSaverFileName }
+        : null;
 
       // Save configuration metadata to localStorage (without the large image data)
       // Merge so the hidden timeline's settings are kept
@@ -845,7 +798,7 @@ function ConfigureModal({ onClose }: ConfigureModalProps) {
       };
       
       localStorage.setItem('careinn_wallpaper_config', JSON.stringify(configData));
-      saveScreenSettings({ show_clock: showClock, show_moments: showMoments, slideshow_seconds: Math.max(1, slideshowTimer || DEFAULT_SLIDE_SECONDS) });
+      saveScreenSettings({ show_clock: showClock, show_moments: showMoments, slideshow_seconds: Math.max(1, slideshowTimer || DEFAULT_SLIDE_SECONDS), screen_saver });
       toast.success('Configuration saved successfully');
       onClose();
     } catch (e) {
@@ -992,7 +945,7 @@ function ConfigureModal({ onClose }: ConfigureModalProps) {
               </label>
             ) : (
               <div className="flex items-center gap-3 p-3 border-2 border-[#4EBEE3]/30 rounded-lg bg-[#4EBEE3]/5">
-                {screenSaverImageData.startsWith('data:video') ? (
+                {isVideo ? (
                   <video 
                     src={screenSaverImageData} 
                     className="w-16 h-16 object-cover rounded-lg border border-gray-200 cursor-pointer hover:opacity-80 transition-opacity"
@@ -1012,7 +965,7 @@ function ConfigureModal({ onClose }: ConfigureModalProps) {
                     {displayFileName}
                   </p>
                   <p className="text-[11px] text-[#6a7282] font-['Poppins',sans-serif]">
-                    Screensaver {screenSaverImageData.startsWith('data:video') ? 'video' : 'image'} uploaded
+                    Screensaver {isVideo ? 'video' : 'image'} uploaded
                   </p>
                 </div>
                 <button
@@ -1058,7 +1011,7 @@ function ConfigureModal({ onClose }: ConfigureModalProps) {
             >
               <X size={24} className="text-white" strokeWidth={2} />
             </button>
-            {screenSaverImageData.startsWith('data:video') ? (
+            {isVideo ? (
               <video 
                 src={screenSaverImageData} 
                 controls

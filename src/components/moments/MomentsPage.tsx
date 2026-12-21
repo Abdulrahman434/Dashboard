@@ -577,7 +577,7 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
         <div className="space-y-4">
           <div className="flex items-center gap-3"><Toggle on={m.active} onClick={() => set(d => { d.active = !d.active; })} /><span className="text-[13.5px] text-[#16274D]">{m.active ? 'On — shows on screens' : 'Off'}</span></div>
           <Section title="Dates (none = always)"><div title="On its dates, this set shows instead of the one that is always on.">{datesField}</div></Section>
-          <Section title="Images">{!!m.slots?.length && <DayTimeline slots={m.slots} minute={v => slotMinutes(v, hospital, ymd(new Date()))} selected={slot} onSelect={setSlot} />}<TimedImagesField value={m.slots ?? []} onChange={v => set(d => { d.slots = v; })} selected={slot} onSelect={setSlot} />
+          <Section title="Images">{!!m.slots?.length && <DayTimeline slots={m.slots} minute={v => slotMinutes(v, hospital, ymd(new Date()))} selected={slot} onSelect={setSlot} />}<TimedImagesField value={m.slots ?? []} onChange={v => set(d => { d.slots = v; })} selected={slot} onSelect={setSlot} words={t.layout === 'wallpapers'} minute={v => slotMinutes(v, hospital, ymd(new Date()))} />
             {m.platforms.includes('tv') && (m.slots ?? []).length > 1 && (
               <div className="flex items-center gap-2 text-[13px] text-[#16274D]" title="How one image changes to the next on the TV.">Transition
                 <div className="w-[110px]"><Select value={(m.fade_min ?? 5) > 0 ? 'fade' : 'none'} options={[{ value: 'fade', label: 'Fade' }, { value: 'none', label: 'None' }]}
@@ -596,7 +596,7 @@ function MomentEditor({ hospital, type, moment, isNew, at, onClose }: { hospital
             {groupsField}
           </Section>
         </div>
-        <div className="lg:sticky lg:top-0"><TimedImagesPreview slots={m.slots ?? []} layout={t.layout} selected={slot} showClock={settings.wallpaper?.show_clock ?? true} /></div>
+        <div className="lg:sticky lg:top-0"><TimedImagesPreview slots={m.slots ?? []} layout={t.layout} selected={slot} showClock={settings.wallpaper?.show_clock ?? true} minute={v => slotMinutes(v, hospital, ymd(new Date()))} /></div>
       </div>
     </Popup>
   );

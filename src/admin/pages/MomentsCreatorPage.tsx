@@ -529,7 +529,7 @@ export function CardTypeEditor({ initial, isNew, onClose, onBack, hospital }: { 
             })()}
           </Section>
 
-          {timed && <Section title="Images">{!!def.slots?.length && <DayTimeline slots={def.slots} selected={slot} onSelect={setSlot} />}<TimedImagesField value={def.slots ?? []} onChange={v => set(d => { d.definition.slots = v; })} selected={slot} onSelect={setSlot} /></Section>}
+          {timed && <Section title="Images">{!!def.slots?.length && <DayTimeline slots={def.slots} selected={slot} onSelect={setSlot} />}<TimedImagesField value={def.slots ?? []} onChange={v => set(d => { d.definition.slots = v; })} selected={slot} onSelect={setSlot} words={t.layout === 'wallpapers'} /></Section>}
 
           {!timed && <Section defaultOpen={false} title="Default content" right={<Tokens />}>
             <Field label="Title"><TriInput value={def.defaults.title} required onChange={v => set(d => { d.definition.defaults.title = { ...d.definition.defaults.title, ...v } as Tri; })} /></Field>

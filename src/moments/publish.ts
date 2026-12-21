@@ -123,7 +123,7 @@ export function payloadFor(db: MomentsDb, site: string) {
     const on = db.moments
       .filter(m => m.hospital_id === site && m.active && timed.has(m.card_type_id) && m.platforms.includes(screen))
       .map(m => ({ m, row: {
-        kind: timed.get(m.card_type_id)!.layout, groups: m.groups ?? [], updated_at: m.updated_at, fade_min: m.fade_min,
+        kind: timed.get(m.card_type_id)!.layout, groups: m.groups ?? [], updated_at: m.updated_at, fade_min: m.fade_min, as_screen_saver: !!m.as_screen_saver,
         start_date: m.start_date ?? null, end_date: m.end_date ?? null, // on its dates it shows instead of a set with none
         slots: (m.slots ?? []).map(s => ({ ...s, image: abs(s.image) ?? '' })).filter(s => s.image),
       } }))

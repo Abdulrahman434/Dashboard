@@ -55,8 +55,8 @@ export function Section({ title, children, right, defaultOpen = true }: { title:
 const LANGS: { k: Lang; tag: string; rtl: boolean }[] = [{ k: 'en', tag: 'EN', rtl: false }, { k: 'ar', tag: 'AR', rtl: true }];
 
 /** English / Arabic text. Empty placeholders show the default that applies. */
-export function TriInput({ value, onChange, placeholder, multiline, disabled, required }: {
-  value: Partial<Tri>; onChange: (v: Partial<Tri>) => void; placeholder?: Partial<Tri>; multiline?: boolean; disabled?: boolean; required?: boolean;
+export function TriInput({ value, onChange, placeholder, multiline, disabled, required, only, max }: {
+  value: Partial<Tri>; onChange: (v: Partial<Tri>) => void; placeholder?: Partial<Tri>; multiline?: boolean; disabled?: boolean; required?: boolean; only?: string[]; max?: number;
 }) {
   return (
     <div className="space-y-1.5">
@@ -69,7 +69,7 @@ export function TriInput({ value, onChange, placeholder, multiline, disabled, re
         return (
           <div key={k} className="flex items-start gap-2">
             <span className="w-8 shrink-0 mt-[9px] text-[11px] font-semibold text-[#6B7280]">{tag}</span>
-            <ParamInput multiline={multiline} value={common.value} disabled={disabled} dir={common.dir} placeholder={common.placeholder}
+            <ParamInput multiline={multiline} value={common.value} disabled={disabled} dir={common.dir} placeholder={common.placeholder} only={only} max={max}
               onChange={v => onChange({ ...value, [k]: v })} />
           </div>
         );
@@ -488,10 +488,12 @@ export function useParams(): Param[] {
 }
 
 /** A text box that lists the parameters when "{" is typed, filtered as you type; pick one to insert it. */
-export function ParamInput({ value, onChange, multiline, disabled, dir = 'ltr', placeholder, mono }: {
-  value: string; onChange: (v: string) => void; multiline?: boolean; disabled?: boolean; dir?: string; placeholder?: string; mono?: boolean;
+/** only: the values this text can use; all when missing. */
+export function ParamInput({ value, onChange, multiline, disabled, dir = 'ltr', placeholder, mono, only, max }: {
+  value: string; onChange: (v: string) => void; multiline?: boolean; disabled?: boolean; dir?: string; placeholder?: string; mono?: boolean; only?: string[]; max?: number;
 }) {
-  const params = useParams();
+  const every = useParams();
+  const params = only ? every.filter(p => only.includes(p.key)) : every;
   const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const [query, setQuery] = useState<{ from: number; text: string } | null>(null);
   const [hi, setHi] = useState(0);
@@ -513,7 +515,7 @@ export function ParamInput({ value, onChange, multiline, disabled, dir = 'ltr', 
     requestAnimationFrame(() => { ref.current?.focus(); ref.current?.setSelectionRange(at, at); });
   };
   const props = {
-    ref, value, disabled, dir, placeholder,
+    ref, value, disabled, dir, placeholder, maxLength: max,
     onChange: (e: any) => { onChange(e.target.value); look(e.target.value, e.target.selectionStart ?? e.target.value.length); },
     onBlur: () => setTimeout(() => setQuery(null), 150),
     onKeyDown: (e: any) => {

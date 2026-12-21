@@ -6,11 +6,12 @@ import { useRef, useState } from 'react';
 import { ImagePlus, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import { DAY_TIMES } from './catalog';
-import { Select, cx, inputCls, shrink } from './fields';
+import { Field, Segmented, Select, TriInput, cx, inputCls, shrink } from './fields';
+import { GREETING_PARAMS, greetingAt } from './greetings';
 import { Fit, SCREEN_H, SCREEN_W, fontFor } from './MomentCard';
 import { uploadMedia } from './publish';
 import { ampm, daySpans, h12, slotMinutes } from './resolve';
-import type { ImageSlot, Layout } from './types';
+import type { ImageSlot, Lang, Layout } from './types';
 
 const CLOCK = 'time';
 const WHEN = [{ value: CLOCK, label: 'Time' }, ...DAY_TIMES.map(p => ({ value: p.key, label: p.name.en }))];
@@ -38,7 +39,11 @@ export function slotsError(slots: ImageSlot[] | undefined): string | null {
   return null;
 }
 
-export function TimedImagesField({ value, onChange, selected, onSelect }: { value: ImageSlot[]; onChange: (v: ImageSlot[]) => void; selected?: string; onSelect?: (id: string) => void }) {
+/** words: each image can carry a greeting and a line under it; the boxes open on the selected image. minute: a slot's time that day. */
+export function TimedImagesField({ value, onChange, selected, onSelect, words, minute = slotMinutes }: {
+  value: ImageSlot[]; onChange: (v: ImageSlot[]) => void; selected?: string; onSelect?: (id: string) => void; words?: boolean; minute?: (v: string) => number;
+}) {
+  const open = value.some(s => s.id === selected) ? selected : value[0]?.id;
   const [busy, setBusy] = useState<string | null>(null);
   // An upload ends later: it must land on the rows as they are then.
   const latest = useRef(value);
@@ -59,7 +64,8 @@ export function TimedImagesField({ value, onChange, selected, onSelect }: { valu
     <div className="space-y-3">
       {value.map(s => (
         <div key={s.id} onClick={() => onSelect?.(s.id)}
-          className={cx('flex items-center gap-4 rounded-lg border-2 p-3', selected === s.id && value.length > 1 ? 'border-[#4EBEE3]' : 'border-gray-200')}>
+          className={cx('rounded-lg border-2 p-3', open === s.id && value.length > 1 ? 'border-[#4EBEE3]' : 'border-gray-200')}>
+          <div className="flex items-center gap-4">
           <label title={s.image ? 'Change image' : 'Upload image'}
             className={cx('w-[144px] h-[81px] shrink-0 rounded-lg overflow-hidden cursor-pointer flex items-center justify-center bg-gray-50 text-[12px] text-[#6B7280]', s.image ? 'border border-gray-200' : 'border-2 border-dashed border-gray-300 hover:border-[#4EBEE3]')}>
             {busy === s.id ? 'Uploading…' : s.image ? <img src={s.image} alt="" className="w-full h-full object-cover" /> : <ImagePlus size={20} className="text-gray-400" />}
@@ -71,6 +77,17 @@ export function TimedImagesField({ value, onChange, selected, onSelect }: { valu
             <When label="End" value={s.end} onChange={end => patch(s.id, { end })} />
           </div>
           <button type="button" title="Remove image" onClick={e => { e.stopPropagation(); onChange(value.filter(x => x.id !== s.id)); }} className="p-1.5 rounded-lg hover:bg-red-50 text-red-500"><Trash2 size={15} /></button>
+          </div>
+          {words && (() => {
+            const usual = greetingAt(minute(s.start), minute);
+            if (open !== s.id) return <div className={cx('mt-2 text-[12px] truncate cursor-pointer', s.title?.en || s.title?.ar ? 'text-[#16274D]' : 'text-[#9099ab]')}>{s.title?.en || s.title?.ar || usual.title.en}</div>;
+            return (
+              <div className="mt-3 space-y-3" title="Left empty, screens show the usual message for the time of day.">
+                <Field label="Message (optional)"><TriInput value={s.title ?? {}} placeholder={usual.title} only={GREETING_PARAMS} max={60} onChange={title => patch(s.id, { title })} /></Field>
+                <Field label="Second line (optional)"><TriInput value={s.subtitle ?? {}} placeholder={usual.subtitle} only={GREETING_PARAMS} max={90} onChange={subtitle => patch(s.id, { subtitle })} /></Field>
+              </div>
+            );
+          })()}
         </div>
       ))}
       <button type="button" disabled={!!busy} onClick={add}
@@ -112,13 +129,18 @@ export function DayTimeline({ slots, minute = slotMinutes, selected, onSelect, m
   );
 }
 
-/** The chosen image on a full screen, with only the clock over it, at the time it starts. */
-export function TimedImagesPreview({ slots, layout, selected, showClock = true }: { slots: ImageSlot[]; layout: Layout; selected?: string; showClock?: boolean }) {
+/** The chosen image on a full screen at the time it starts, with the clock and, for backgrounds and wallpapers, its message. */
+export function TimedImagesPreview({ slots, layout, selected, showClock = true, minute = slotMinutes }: { slots: ImageSlot[]; layout: Layout; selected?: string; showClock?: boolean; minute?: (v: string) => number }) {
+  const [lang, setLang] = useState<Lang>('en');
   const s = slots.find(x => x.id === selected) ?? slots[0];
-  const min = s ? slotMinutes(s.start) : 600;
+  const min = s ? minute(s.start) : 600;
   const at = `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
   const saver = layout === 'screen-saver';
-  return (
+  const words = s && !saver;
+  const usual = greetingAt(min, minute);
+  const ar = lang === 'ar';
+  const say = (v: ImageSlot['title'], d: ImageSlot['title']) => (v?.[lang]?.trim() || d?.[lang] || '').replace(/\{(patientName|firstName)\}/g, ar ? 'نورة' : 'Noura').replace(/\{room\}/g, '412');
+  const screen = (
     <Fit w={SCREEN_W} h={SCREEN_H} className="rounded-xl overflow-hidden shadow-lg ring-1 ring-black/10">
       <div style={{ width: SCREEN_W, height: SCREEN_H, position: 'relative', overflow: 'hidden', background: '#1b2433', color: '#fff', fontFamily: fontFor('en') }}>
         {s?.image
@@ -129,7 +151,22 @@ export function TimedImagesPreview({ slots, layout, selected, showClock = true }
             <span style={{ fontSize: saver ? 220 : 96, fontWeight: saver ? 300 : 600, lineHeight: 1 }}>{h12(at)} <span style={{ fontSize: saver ? 48 : 40 }}>{ampm(at, 'en')}</span></span>
           </div>
         )}
+        {words && s.image && (
+          <div dir={ar ? 'rtl' : 'ltr'} style={{ position: 'absolute', inset: 0, fontFamily: fontFor(lang), textAlign: 'start', background: `linear-gradient(to ${ar ? 'left' : 'right'}, rgba(4,8,10,.62) 0%, rgba(4,8,10,.2) 50%, rgba(4,8,10,0) 75%)` }}>
+            <div style={{ position: 'absolute', top: 330, insetInlineStart: 96, width: 860, textShadow: '0 2px 18px rgba(0,0,0,.5)' }}>
+              <div style={{ fontSize: 66, lineHeight: '84px', fontWeight: 700 }}>{say(s.title, usual.title)}</div>
+              <div style={{ fontSize: 32, lineHeight: '46px', marginTop: 18, opacity: 0.92 }}>{say(s.subtitle, usual.subtitle)}</div>
+            </div>
+          </div>
+        )}
       </div>
     </Fit>
+  );
+  if (!words) return screen;
+  return (
+    <div className="space-y-3">
+      <Segmented value={lang} onChange={v => setLang(v as Lang)} options={[{ value: 'en', label: 'English' }, { value: 'ar', label: 'Arabic' }]} />
+      {screen}
+    </div>
   );
 }
