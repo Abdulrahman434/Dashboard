@@ -5,6 +5,7 @@
 export type Lang = 'en' | 'ar' | 'ur';
 import type { ScreenIdentity } from '../services/identitySettings';
 import type { ScreenProfile } from '../services/profileScreens';
+import type { ScreenChannels } from '../services/channelScreens';
 export type Tri = { en: string; ar: string; ur: string };
 export type Platform = 'bedside' | 'tv' | 'signage';
 export type Category = 'automatic' | 'scheduled';
@@ -242,6 +243,8 @@ export interface MomentSettings {
   identity?: ScreenIdentity;
   /** Hospital Profile (About Us on bedside and TV): categories with text and one attachment each. */
   profile?: ScreenProfile;
+  /** Channels Manager: the TV channel list (number, names, type, udp/http link, logo). */
+  channels?: ScreenChannels;
   /** Each tablet's device group, by serial, from CareInn15. */
   device_groups?: Record<string, { id: string; name: string }>;
   /** ROL-3 codes that mean "nurse" in this hospital's messages (O-Sense CareConnect uses RN, NUR, NURSE). */

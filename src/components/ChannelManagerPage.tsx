@@ -8,6 +8,8 @@ import InlineSelect from './InlineSelect';
 import TablePagination from './TablePagination';
 import CategorySidebar from './CategorySidebar';
 import ChannelOrderModal from './ChannelOrderModal';
+import { CAREINN_CHANNELS } from '../data/careinnChannels';
+import { publishChannelsSoon } from '../services/channelScreens';
 import { UnifiedVisibilityModal } from './UnifiedVisibilityModal';
 
 interface Channel {
@@ -53,168 +55,23 @@ const mockTerminals: Terminal[] = [
 type SortField = 'nameEn' | 'nameAr' | 'channelType';
 type SortDirection = 'asc' | 'desc';
 
-const defaultChannels: Channel[] = [
-  // Entertainment
-  {
-    id: '1',
-    imageUrl: '',
-    nameEn: 'MBC1',
-    nameAr: 'MBC1',
-    channelType: 'Entertainment',
-    channelUrl: 'https://mbc1.example.com',
-    createdAt: new Date().toISOString(),
-    isActive: true,
-    visibility: {
-      kids: true,
-      adults: true,
-      vip: true,
-    },
-  },
-  {
-    id: '2',
-    imageUrl: '',
-    nameEn: 'Rotana',
-    nameAr: 'روتانا',
-    channelType: 'Entertainment',
-    channelUrl: 'https://rotana.example.com',
-    createdAt: new Date().toISOString(),
-    isActive: true,
-    visibility: {
-      kids: true,
-      adults: true,
-      vip: true,
-    },
-  },
-  {
-    id: '3',
-    imageUrl: '',
-    nameEn: 'SBC',
-    nameAr: 'SBC',
-    channelType: 'Entertainment',
-    channelUrl: 'https://sbc.example.com',
-    createdAt: new Date().toISOString(),
-    isActive: true,
-    visibility: {
-      kids: true,
-      adults: true,
-      vip: true,
-    },
-  },
-  // Kids
-  {
-    id: '4',
-    imageUrl: '',
-    nameEn: 'MBC3',
-    nameAr: 'MBC3',
-    channelType: 'Kids',
-    channelUrl: 'https://mbc3.example.com',
-    createdAt: new Date().toISOString(),
-    isActive: true,
-    visibility: {
-      kids: true,
-      adults: true,
-      vip: true,
-    },
-  },
-  {
-    id: '5',
-    imageUrl: '',
-    nameEn: 'SpaceToon',
-    nameAr: 'سبيستون',
-    channelType: 'Kids',
-    channelUrl: 'https://spacetoon.example.com',
-    createdAt: new Date().toISOString(),
-    isActive: true,
-    visibility: {
-      kids: true,
-      adults: true,
-      vip: true,
-    },
-  },
-  {
-    id: '6',
-    imageUrl: '',
-    nameEn: 'Cartoon Network Arabic',
-    nameAr: 'كرتون نتورك بالعربية',
-    channelType: 'Kids',
-    channelUrl: 'https://cartoonnetwork.example.com',
-    createdAt: new Date().toISOString(),
-    isActive: true,
-    visibility: {
-      kids: true,
-      adults: true,
-      vip: true,
-    },
-  },
-  // Religious
-  {
-    id: '7',
-    imageUrl: '',
-    nameEn: 'Saudi Quran',
-    nameAr: 'قناة القرآن الكريم',
-    channelType: 'Religious',
-    channelUrl: 'https://quran.example.com',
-    createdAt: new Date().toISOString(),
-    isActive: true,
-    visibility: {
-      kids: true,
-      adults: true,
-      vip: true,
-    },
-  },
-  {
-    id: '8',
-    imageUrl: '',
-    nameEn: 'Sunnah Channel',
-    nameAr: 'قناة السنة',
-    channelType: 'Religious',
-    channelUrl: 'https://sunnah.example.com',
-    createdAt: new Date().toISOString(),
-    isActive: true,
-    visibility: {
-      kids: true,
-      adults: true,
-      vip: true,
-    },
-  },
-  // Music
-  {
-    id: '9',
-    imageUrl: '',
-    nameEn: 'Rotana Music',
-    nameAr: 'روتانا موسيقى',
-    channelType: 'Music',
-    channelUrl: 'https://rotanamusic.example.com',
-    createdAt: new Date().toISOString(),
-    isActive: true,
-    visibility: {
-      kids: true,
-      adults: true,
-      vip: true,
-    },
-  },
-  // Stream
-  {
-    id: '10',
-    imageUrl: '',
-    nameEn: 'Baby Camera',
-    nameAr: 'كاميرا الطفل',
-    channelType: 'Stream',
-    channelUrl: 'rtsp://admin:password@192.168.1.100:554/stream1',
-    createdAt: new Date().toISOString(),
-    isActive: true,
-    visibility: {
-      kids: false,
-      adults: true,
-      vip: false,
-    },
-  },
-];
+// CareInn's real channel list (copied from its live site); replaces the old samples once.
+const CHANNELS_SEEDED_KEY = 'careinn_channels_seeded_v1';
+const defaultChannels: Channel[] = CAREINN_CHANNELS.map((c) => ({
+  ...c,
+  createdAt: new Date().toISOString(),
+  isActive: true,
+  visibility: { kids: true, adults: true, vip: true },
+}));
 
 export default function ChannelManagerPage() {
   const [channels, setChannels] = useState<Channel[]>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('careinn_channels');
+      if (!localStorage.getItem(CHANNELS_SEEDED_KEY)) {
+        localStorage.setItem(CHANNELS_SEEDED_KEY, '1');
+        return defaultChannels;
+      }
       if (saved) {
         try {
           const loadedChannels = JSON.parse(saved);
@@ -335,6 +192,7 @@ export default function ChannelManagerPage() {
   useEffect(() => {
     if (typeof window !== 'undefined') {
       localStorage.setItem('careinn_channels', JSON.stringify(channels));
+      publishChannelsSoon(); // the site's screens get every saved change
     }
   }, [channels]);
 

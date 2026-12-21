@@ -50,6 +50,8 @@ const defaultChannelTypes: ChannelType[] = [
     nameAr: 'بث حي',
     createdAt: new Date().toISOString(),
   },
+  { id: '7', nameEn: 'General', nameAr: 'عامة', createdAt: new Date().toISOString() },
+  { id: '8', nameEn: 'Cultural', nameAr: 'ثقافية', createdAt: new Date().toISOString() },
 ];
 
 export default function ChannelTypePage() {
