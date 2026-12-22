@@ -23,6 +23,8 @@ export const ORGS = [
   // Fakeeh's Riyadh hospital: its own site (own devices and TV look), same brand as Jeddah.
   { id: 'dsfh-riyadh', code: 'DSFH-RUH', name: 'Dr. Soliman Fakeeh Hospital Riyadh', nameAr: 'مستشفى الدكتور سليمان فقيه الرياض', city: 'Riyadh', status: 'active', deploymentType: 'on-premise' },
   { id: 'andalusia', code: 'AND-JED', name: 'Andalusia Hospital Jeddah', nameAr: 'مستشفى أندلسية جدة', city: 'Jeddah', status: 'active', deploymentType: 'on-premise' },
+  // BITS Arabia's own offices, not a hospital: its TVs and meeting rooms.
+  { id: 'bits-arabia', code: 'BITS', name: 'BITS Arabia', nameAr: 'بيتس أرابيا', city: 'Jeddah', status: 'active', deploymentType: 'hybrid' },
   { id: 'imc', code: 'IMC', name: 'International Medical Center', nameAr: 'المركز الطبي الدولي', city: 'Jeddah', status: 'active', deploymentType: 'on-premise' },
   { id: 'hmg', code: 'HMG', name: 'Dr. Sulaiman Al Habib Hospital', nameAr: 'مستشفى د. سليمان الحبيب', city: 'Riyadh', status: 'active', deploymentType: 'on-premise' },
   { id: 'pnu', code: 'KAAUH', name: 'King Abdullah bin Abdulaziz University Hospital (PNU)', nameAr: 'مستشفى الملك عبدالله بن عبدالعزيز الجامعي', city: 'Riyadh', status: 'active', deploymentType: 'on-premise' },

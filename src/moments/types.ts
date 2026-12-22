@@ -135,6 +135,8 @@ export interface CardType {
   group?: string;
   /** A hospital's own recurring card, built on a layout open to hospitals. Only that hospital sees it. */
   hospital_id?: string;
+  /** Backgrounds: sites added later that already got their ready-made moment, so a deleted one doesn't come back. */
+  later_sites?: string[];
   /** Copied from its layout when the layout is 'designed'. */
   design?: CardDesign;
   key: string;

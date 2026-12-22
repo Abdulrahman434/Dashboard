@@ -22,6 +22,9 @@ import dsfhBg from '../assets/brands/dsfh-background.webp';
 import dsfhRiyadhLogo from '../assets/brands/dsfh-riyadh-logo.webp';
 import dsfhRiyadhLogoDark from '../assets/brands/dsfh-riyadh-logo-dark.webp';
 import dsfhRiyadhBg from '../assets/brands/dsfh-riyadh-background.webp';
+import bitsLogo from '../assets/brands/bits-arabia-logo.svg';
+import bitsLogoDark from '../assets/brands/bits-arabia-logo-dark.svg';
+import bitsBg from '../assets/brands/bits-arabia-background.webp';
 import imcLogo from '../assets/brands/imc-logo.webp';
 import imcBg from '../assets/brands/imc-background.webp';
 
@@ -44,6 +47,8 @@ const BRANDS: Record<string, HospitalBrand> = {
   dsfh: { name: 'Dr. Soliman Fakeeh Hospital', nameAr: 'مستشفى الدكتور سليمان فقيه', shortName: 'DSFH', logo: dsfhLogo, logoDark: dsfhLogoDark, background: dsfhBg, primary: '#008AAB', accent: '#D10044', englishFont: 'Mulish', arabicFont: 'Almarai' },
   // Fakeeh Riyadh: the Fakeeh brand without the Jeddah line in the logo, and the Riyadh building.
   'dsfh-riyadh': { name: 'Dr. Soliman Fakeeh Hospital Riyadh', nameAr: 'مستشفى الدكتور سليمان فقيه الرياض', shortName: 'DSFH Riyadh', logo: dsfhRiyadhLogo, logoDark: dsfhRiyadhLogoDark, background: dsfhRiyadhBg, primary: '#008AAB', accent: '#D10044', englishFont: 'Mulish', arabicFont: 'Almarai' },
+  // BITS Arabia: logo and colours from its brand guideline.
+  'bits-arabia': { name: 'BITS Arabia', nameAr: 'بيتس أرابيا', shortName: 'BITS', logo: bitsLogo, logoDark: bitsLogoDark, background: bitsBg, primary: '#EC2137', accent: '#646667', englishFont: 'Poppins', arabicFont: 'Tajawal' },
   imc: { name: 'International Medical Center', nameAr: 'المركز الطبي الدولي', shortName: 'IMC', logo: imcLogo, logoDark: null, background: imcBg, primary: '#015A9C', accent: '#B68A35', englishFont: 'Mulish', arabicFont: 'Almarai' },
 };
 
@@ -55,6 +60,7 @@ const TV_LOOKS: Record<string, HospitalBrand> = {
   [CAREINN_SITE]: { name: 'CareInn Demo Hospital', nameAr: 'مستشفى كير إن التجريبي', shortName: 'CareInn', logo: `${TV}/_blob/5ec943ed145f4db0f43e19efaa46976e`, logoDark: null, background: `${TV}/media/careinn/circ-1.jpg`, primary: '#0E1E2C', accent: '#4EBEE3', englishFont: 'Nunito Sans', arabicFont: 'Tajawal' },
   dallah: { name: 'Dallah Hospital Al Nakheel', nameAr: 'مستشفى دله النخيل', shortName: 'Dallah', logo: `${TV}/media/dallah/logo-white.png`, logoDark: null, background: `${TV}/media/dallah/circ-6.jpg`, primary: '#141A1E', accent: '#3CCBDA', englishFont: 'Mulish', arabicFont: 'Almarai' },
   'dsfh-riyadh': { name: 'Dr. Soliman Fakeeh Hospital Riyadh', nameAr: 'مستشفى د. سليمان فقيه الرياض', shortName: 'DSFH Riyadh', logo: `${TV}/media/fakeeh/logo-white.png`, logoDark: null, background: `${TV}/media/fakeeh-riyadh/circ-4.jpg`, primary: '#141A1E', accent: '#008AAB', englishFont: 'Mulish', arabicFont: 'Almarai' },
+  'bits-arabia': { name: 'BITS Arabia', nameAr: 'بيتس أرابيا', shortName: 'BITS', logo: `${TV}/media/bits-arabia/logo-white.svg`, logoDark: null, background: `${TV}/media/bits-arabia/circ-4.jpg`, primary: '#232425', accent: '#EC2137', englishFont: 'Poppins', arabicFont: 'Tajawal' },
   hmg: { name: 'Dr. Sulaiman Al Habib Hospital, Al Sahafa', nameAr: 'مستشفى د. سليمان الحبيب، فرع الصحافة', shortName: 'HMG', logo: `${TV}/media/hmg/logo-white.png`, logoDark: null, background: `${TV}/media/hmg/wide2/circ-4.jpg`, primary: '#141A1E', accent: '#EF1C2B', englishFont: 'Poppins', arabicFont: 'Noto Kufi Arabic' },
   pnu: { name: 'King Abdullah bin Abdulaziz University Hospital', nameAr: 'مستشفى الملك عبدالله بن عبدالعزيز الجامعي', shortName: 'KAAUH', logo: `${TV}/_blob/6337996cf517bf002279522e1d5d6f14`, logoDark: null, background: `${TV}/_blob/166eda343294cb3e53a173899e650127`, primary: '#141A1E', accent: '#007580', englishFont: 'Mulish', arabicFont: 'Almarai' },
 };

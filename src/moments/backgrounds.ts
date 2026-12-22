@@ -33,6 +33,9 @@ const SITE_IMAGES: Record<string, Part[]> = {
   dsfh: seven('fakeeh-jeddah', [2, 3, 4, 5, 6, 7, 1]),
   'dsfh-riyadh': seven('fakeeh-riyadh', [2, 3, 4, 5, 6, 7, 1]),
   andalusia: seven('andalusia', [2, 3, 4, 5, 6, 7, 1]),
+  // Its own six photos, each from its time until the next one.
+  'bits-arabia': [['bits-arabia/circ-2.jpg', 'fajr', 'sunrise'], ['bits-arabia/circ-3.jpg', 'sunrise', 'dhuhr'], ['bits-arabia/circ-4.jpg', 'dhuhr', 'asr'],
+    ['bits-arabia/circ-5.jpg', 'asr', 'maghrib'], ['bits-arabia/circ-6.jpg', 'maghrib', 'isha'], ['bits-arabia/circ-1.jpg', 'isha', 'fajr']],
   pnu: [['sites/pnu/day.jpg', 'sunrise', 'maghrib'], ['sites/pnu/night.jpg', 'maghrib', 'sunrise']],
   burjeel: allDay('sites/burjeel/background.jpg'),
   slh: allDay('sites/slh/background.webp'),
@@ -41,12 +44,26 @@ const SITE_IMAGES: Record<string, Part[]> = {
 };
 const slotsOf = (site: string): ImageSlot[] => SITE_IMAGES[site].map(([file, start, end], i) => ({ id: `s-bg-${i + 1}`, image: TV + file, start, end }));
 
+/** Sites added after the ready-made moments went out. Each gets its moment once; deleted afterwards, it stays deleted. */
+const LATER_SITES = ['bits-arabia'];
+
 /** When the ready-made moments were made: one nobody has edited still has this. */
 const MADE_AT = '2026-12-22T08:00:00.000Z';
+const readyMade = (site: string): Moment => ({
+  id: `m-bg-${site}`, hospital_id: site, card_type_id: CARD_ID, active: true, priority: 'normal', platforms: ['tv'], wards: [],
+  title: {}, subtitle: {}, image_url: null, cta: null, slots: slotsOf(site), fade_min: FADE_MIN, as_screen_saver: true,
+  created_by: 'CareInn', updated_at: MADE_AT,
+});
+
 /** Saves of the first version: the card was for the TV only, and unedited ready-made moments started the day at 06:00, not at sunrise. */
 function upgrade(d: MomentsDb) {
   const card = d.cardTypes.find(c => c.id === CARD_ID)!;
   if (card.updated_at === MADE_AT) card.platforms_allowed = ['bedside', 'tv', 'signage'];
+  for (const site of LATER_SITES) {
+    if (card.later_sites?.includes(site)) continue;
+    card.later_sites = [...(card.later_sites ?? []), site];
+    if (!d.moments.some(m => m.id === `m-bg-${site}`)) d.moments.push(readyMade(site));
+  }
   const own = d.moments.filter(m => m.card_type_id === CARD_ID && m.id === `m-bg-${m.hospital_id}` && m.updated_at === MADE_AT).map(m => m.slots);
   for (const s of own.flatMap(x => x ?? [])) {
     if (s.start === '06:00') s.start = 'sunrise';
@@ -62,16 +79,9 @@ export function addBackgrounds(d: MomentsDb, layoutId: string) {
   const card: CardType = {
     id: CARD_ID, key: 'backgrounds', name, group: BACKGROUND_GROUP, layout_id: layoutId,
     category: 'scheduled', slot: 'moment', layout: 'wallpapers', source: 'recurrence', status: 'published', version: 1, created_at: at, updated_at: at,
-    platforms_allowed: ['bedside', 'tv', 'signage'], hospital_editable: ['active', 'image', 'schedule', 'wards'],
+    platforms_allowed: ['bedside', 'tv', 'signage'], hospital_editable: ['active', 'image', 'schedule', 'wards'], later_sites: LATER_SITES,
     definition: { slots: slotsOf('org-demo'), defaults: { title: name, subtitle: tri(), image: '', badge: 'none', cta: { type: 'none', target: '', label: tri() } } },
   };
   d.cardTypes.push(card);
-  for (const site of Object.keys(SITE_IMAGES)) {
-    const m: Moment = {
-      id: `m-bg-${site}`, hospital_id: site, card_type_id: CARD_ID, active: true, priority: 'normal', platforms: ['tv'], wards: [],
-      title: {}, subtitle: {}, image_url: null, cta: null, slots: slotsOf(site), fade_min: FADE_MIN, as_screen_saver: true,
-      created_by: 'CareInn', updated_at: at,
-    };
-    d.moments.push(m);
-  }
+  d.moments.push(...Object.keys(SITE_IMAGES).map(readyMade));
 }
