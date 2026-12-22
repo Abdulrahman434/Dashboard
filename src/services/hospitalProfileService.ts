@@ -16,6 +16,8 @@
  * INTERIM PERSISTENCE: localStorage, like careSuiteService. // TODO(backend)
  */
 
+import hospitalProfiles from '../data/hospitalProfiles.json' with { type: 'json' };
+
 const CATEGORIES_KEY = 'careinn_profile_categories';
 const CONTENT_KEY = 'careinn_profile_content';
 // v2: CareInn's own About Us (v1 was a generic sample). A browser on v1 gets the CareInn content once.
@@ -272,7 +274,19 @@ const img = (file: string, arFile?: string): Attachment => ({
   ...(arFile ? { ar: { url: `/profile/careinn/${arFile}.webp`, name: `${arFile}.webp` } } : {}),
 });
 
+/** A hospital's own default About Us (the same as its bedside screen). False when it has none here. */
+function seedHospital(site: string): boolean {
+  const own = (hospitalProfiles as Record<string, any>)[site];
+  if (!own) return false;
+  const now = Date.now();
+  write(CATEGORIES_KEY, own.categories.map((c: any, order: number) => ({ id: c.id, nameEn: c.name.en, nameAr: c.name.ar, order, active: true, visibleTerminals: c.terminals })));
+  write(CONTENT_KEY, own.categories.map((c: any) => ({ categoryId: c.id, bodyEn: c.body.en, bodyAr: c.body.ar, attachment: c.attachment, updatedAt: now })));
+  localStorage.setItem(SEEDED_KEY, '1');
+  return true;
+}
+
 function seed(): void {
+  if (seedHospital(localStorage.getItem('careinn-hospital-id') || '')) return;
   const cats: [string, string, string][] = [
     ['prof-hospital', 'Our Hospital', 'المستشفى'],
     ['prof-dna', 'CareInn DNA', 'CareInn DNA'],

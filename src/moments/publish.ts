@@ -14,7 +14,8 @@ import type { ImageSet, Cta, Platform } from './types';
 import { useSyncExternalStore } from 'react';
 import { getApiValues, siteVars } from './apis';
 import type { MomentsDb } from './types';
-import { backendOn, getAccess, supabase } from '../backend/sync';
+import { backendOn, getAccess, saveNow, supabase } from '../backend/sync';
+import { HOSPITAL_PROFILES, withScreenDefaults } from '../services/screenDefaults';
 
 const env = (import.meta as unknown as { env: Record<string, string | undefined> }).env;
 const URL_ = env.VITE_POC_SUPABASE_URL;
@@ -138,7 +139,7 @@ export function payloadFor(db: MomentsDb, site: string) {
     version: 1,
     site,
     published_at: new Date().toISOString(),
-    settings: db.settings.find(s => s.hospital_id === site) ?? null,
+    settings: withScreenDefaults(site, db.settings.find(s => s.hospital_id === site)),
     // Photos by staff ID; a photo that only works on this computer is dropped (initials show instead).
     staff: (db.staff ?? []).filter(m => m.hospital_id === site).map(m => ({ staff_id: m.staff_id, role: m.role, name: m.name, photo: abs(m.photo) ?? '' })),
     // Saved hospital services an action can point to (service:<id>). The terminal matches them to its own app list by name.
@@ -177,16 +178,18 @@ async function saveRow(row: { site: string; payload: unknown; updated_at: string
 }
 
 /** Publish every hospital that has moments, a moment after the last change. */
-export function schedulePublish(db: MomentsDb) {
+export function schedulePublish(current: () => MomentsDb) {
   if (!publishConfigured) return;
   // Signed out, the store only holds the built-in samples: publishing them would replace the hospital's own moments.
   if (backendOn && !getAccess()) return;
   clearTimeout(timer);
   timer = setTimeout(async () => {
+    if (backendOn) await saveNow();
+    const db = current();
     const left = await uploadLocalImages(db);
     // Sites with moments, integrations, or a Hospital Profile (About us) for their screens.
     const sites = [...new Set([...db.moments.map(m => m.hospital_id), ...db.integrations.map(i => i.hospital_id),
-      ...db.settings.filter(s => s.profile?.categories?.length).map(s => s.hospital_id)])];
+      ...db.settings.filter(s => s.profile?.categories?.length).map(s => s.hospital_id), ...Object.keys(HOSPITAL_PROFILES)])];
     const rows = sites.map(site => ({ site, payload: payloadFor(db, site), updated_at: new Date().toISOString() }));
     try {
       // One row at a time, so one site's problem doesn't hold back the others.

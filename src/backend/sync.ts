@@ -11,6 +11,7 @@
  * Session, UI and upload-cache keys stay in the browser (LOCAL_ONLY).
  */
 import { createClient, type Session, type SupabaseClient } from '@jsr/supabase__supabase-js';
+import { mergeSettings } from './mergeSettings';
 
 const env = (import.meta as unknown as { env: Record<string, string | undefined> }).env;
 const URL_ = env.VITE_POC_SUPABASE_URL, KEY = env.VITE_POC_SUPABASE_ANON_KEY;
@@ -31,6 +32,7 @@ const CENTRAL = new Set([
 const LOCAL_ONLY = new Set([
   'careinn-logged-in', 'careinn-user-info', 'careinn-active-page', 'careinn-hospital-id', 'careinn_admin_session',
   'careinn-pending-filter', 'careinn-pending-device', 'content-library-pending-filter', 'app-input-history',
+  'careinn-leaving-site',
 ]);
 const isLocal = (k: string) => LOCAL_ONLY.has(k) || k.startsWith('careinn-auth') || k.startsWith('sb-') || k.startsWith('careinn_file');
 
@@ -53,6 +55,13 @@ const rawSet = Storage.prototype.setItem, rawRemove = Storage.prototype.removeIt
 const pending = new Map<string, string | null>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 let failed = false;
+/** Another tab opened a different site or signed out: this browser's saved data is no longer this tab's. */
+let detached = false;
+const LEAVING = 'careinn-leaving-site';
+
+const SETTINGS = 'careinn_moment_settings';
+/** The settings as last read from or saved to the server, to tell what changed here. */
+let settingsBase: string | null = null;
 
 async function flush() {
   timer = undefined;
@@ -62,6 +71,21 @@ async function flush() {
   const dels = batch.filter(([, v]) => v === null).map(([k]) => k);
   const sb = supabase();
   const errs: string[] = [];
+  const mine = ups.find(u => u.key === SETTINGS);
+  if (mine) {
+    const { data, error } = await sb.from(TABLE).select('value').eq('scope', 'central').eq('key', SETTINGS).maybeSingle();
+    if (error) { ups.splice(ups.indexOf(mine), 1); errs.push(error.message); }
+    else {
+      const local = mine.value as string;
+      mine.value = mergeSettings(settingsBase, local, data?.value as string | null);
+      settingsBase = mine.value;
+      // Others' changes came in with it: show them here too, unless something newer is waiting to be saved.
+      if (mine.value !== local && !detached && !pending.has(SETTINGS)) {
+        rawSet.call(localStorage, SETTINGS, mine.value);
+        window.dispatchEvent(new CustomEvent('careinn-settings-merged'));
+      }
+    }
+  }
   if (ups.length) { const { error } = await sb.from(TABLE).upsert(ups); if (error) errs.push(error.message); }
   for (const k of dels) { const { error } = await sb.from(TABLE).delete().eq('scope', scopeOf(k)).eq('key', k); if (error) errs.push(error.message); }
   if (errs.length) {
@@ -69,6 +93,10 @@ async function flush() {
     if (!failed) { failed = true; window.dispatchEvent(new CustomEvent('careinn-backend', { detail: { ok: false, error: errs[0] } })); }
     timer = setTimeout(flush, 10_000);
   } else if (failed) { failed = false; window.dispatchEvent(new CustomEvent('careinn-backend', { detail: { ok: true } })); }
+}
+/** Saves what is waiting now, so what follows (a publish) uses the merged data. */
+export async function saveNow(): Promise<void> {
+  if (pending.size) { clearTimeout(timer); await flush(); }
 }
 const queue = (k: string, v: string | null) => { pending.set(k, v); clearTimeout(timer); timer = setTimeout(flush, 600); };
 
@@ -79,17 +107,32 @@ export async function startSync(a: Access): Promise<void> {
   const { data, error } = await sb.from(TABLE).select('scope,key,value').in('scope', ['central', a.orgId ?? 'org-demo']);
   if (error) throw new Error(error.message);
   const remote = new Map((data ?? []).map(r => [r.key as string, r.value as string | null]));
+  settingsBase = remote.get(SETTINGS) ?? null;
   remote.forEach((v, k) => { if (v === null) rawRemove.call(localStorage, k); else rawSet.call(localStorage, k, v); });
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i)!;
     if (!isLocal(k) && !remote.has(k)) queue(k, localStorage.getItem(k));
   }
 
+  // Before every store's own listener: when another tab leaves this site, its cleared data must not be read here as
+  // "nothing saved yet" (stores would start again from the samples and save those). Save what is waiting, then reload.
+  window.addEventListener('storage', e => {
+    if (detached) { e.stopImmediatePropagation(); return; }
+    if (e.key !== LEAVING || !e.newValue) return;
+    e.stopImmediatePropagation();
+    clearTimeout(timer);
+    const last = pending.size ? flush() : Promise.resolve();
+    detached = true;
+    void last.finally(() => setTimeout(() => location.replace('/'), 500));
+  });
+
   Storage.prototype.setItem = function (k: string, v: string) {
+    if (detached && this === localStorage) return;
     rawSet.call(this, k, v);
     if (this === localStorage && !isLocal(k)) queue(k, String(v));
   };
   Storage.prototype.removeItem = function (k: string) {
+    if (detached && this === localStorage) return;
     rawRemove.call(this, k);
     if (this === localStorage && !isLocal(k)) queue(k, null);
   };
@@ -100,6 +143,7 @@ export async function startSync(a: Access): Promise<void> {
     if (!row?.key || row.updated_by === access?.email) return;
     if (row.scope !== 'central' && row.scope !== access?.orgId) return;
     if (!p.new || !('key' in p.new) || row.value == null) rawRemove.call(localStorage, row.key); else rawSet.call(localStorage, row.key, row.value);
+    if (row.key === SETTINGS) settingsBase = row.value ?? null;
     window.dispatchEvent(new CustomEvent('careinn-backend-remote', { detail: { key: row.key, by: row.updated_by } }));
   }).subscribe();
 }
@@ -126,6 +170,9 @@ export async function openSiteDashboard(site: string) {
 
 /** Removes the saved data of the account that was signed in, so the next account loads only its own. */
 export function clearSiteData() {
+  // Other open tabs stop first, and this one stops saving: it is about to leave too.
+  rawSet.call(localStorage, LEAVING, String(Date.now()));
+  detached = access !== null;
   const keys: string[] = [];
   for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i)!; if (!isLocal(k)) keys.push(k); }
   keys.forEach(k => rawRemove.call(localStorage, k));

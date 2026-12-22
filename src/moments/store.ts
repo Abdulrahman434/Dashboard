@@ -13,6 +13,7 @@ import { getTabletFields } from '../usage/overrides';
 import { getDb as getAdminDb } from '../admin/store/adminStore';
 import { ALADHAN_API, TIMED_NAME, isTimed, tri } from './catalog';
 import { schedulePublish } from './publish';
+import { emptySettings } from '../services/screenDefaults';
 import { BACKGROUND_GROUP, FADE_MIN, addBackgrounds } from './backgrounds';
 import { builtIn } from './builtin';
 import type { CardLayout, CardType, HospitalIntegration, Moment, MomentSettings, MomentsDb } from './types';
@@ -313,7 +314,7 @@ function save(prev: MomentsDb): boolean {
     return false;
   }
   listeners.forEach(l => l());
-  schedulePublish(db);
+  schedulePublish(() => db);
   return true;
 }
 
@@ -321,11 +322,19 @@ if (typeof window !== 'undefined') {
   // A tablet moved to another group in CareInn15.
   window.addEventListener('careinn-tablet-group', () => updateMoments(() => {}));
   // Screens get the current moments once per session too, not only after an edit.
-  schedulePublish(db);
+  schedulePublish(() => db);
   // The admin portal and the hospital dashboard are often open side by side.
   window.addEventListener('storage', e => {
-    if (e.key && (Object.values(KEYS) as string[]).includes(e.key)) { db = load(); listeners.forEach(l => l()); }
+    // Removed is not "nothing saved yet": reading it so would bring the samples back.
+    if (e.newValue !== null && e.key && (Object.values(KEYS) as string[]).includes(e.key)) reload();
   });
+  // Someone else's saved changes, so the next save here starts from them.
+  const reload = () => { db = load(); listeners.forEach(l => l()); };
+  window.addEventListener('careinn-backend-remote', e => {
+    const key = (e as CustomEvent).detail?.key;
+    if ((Object.values(KEYS) as string[]).includes(key) && localStorage.getItem(key) !== null) reload();
+  });
+  window.addEventListener('careinn-settings-merged', reload);
 }
 
 export function useMomentsDb(): MomentsDb {
@@ -363,10 +372,7 @@ export function resetMomentsDemo() {
 }
 
 export function settingsFor(d: MomentsDb, hospitalId: string): MomentSettings {
-  return d.settings.find(s => s.hospital_id === hospitalId) ?? {
-    hospital_id: hospitalId, adhan_city: '', lat: 0, lng: 0, adhan_method: 'Umm al-Qura',
-    quiet_hours_start: '22:00', quiet_hours_end: '06:00', default_show_for_min: 20, signage_allowed: false,
-  };
+  return d.settings.find(s => s.hospital_id === hospitalId) ?? emptySettings(hospitalId);
 }
 
 export const integrationFor = (d: MomentsDb, hospitalId: string, cardTypeId: string) =>

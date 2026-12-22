@@ -11,6 +11,7 @@
 // the store first: it and publish.ts import each other, and the store must load first
 import { currentHospitalId, getMomentsDb, settingsFor, updateMoments } from '../moments/store';
 import { uploadMedia } from '../moments/publish';
+import { isCareInnList } from './screenDefaults';
 
 export interface ScreenChannel {
   id: string;
@@ -87,15 +88,18 @@ const same = (a?: ScreenChannels, b?: ScreenChannels) => !!a && !!b && JSON.stri
 export async function publishChannels(): Promise<void> {
   await uploadLogos();
   const site = currentHospitalId();
-  const next = screenChannels();
-  if (same(settingsFor(getMomentsDb(), site).channels, next)) return;
+  const list = screenChannels();
+  // A hospital that hasn't changed CareInn's list keeps following it, so CareInn's later changes reach its TVs.
+  const next = site !== 'org-demo' && isCareInnList(list.channels) ? undefined : list;
+  const current = settingsFor(getMomentsDb(), site).channels;
+  if (next ? same(current, next) : !current) return;
   updateMoments((d) => {
     let s = d.settings.find((x) => x.hospital_id === site);
     if (!s) {
       s = settingsFor(d, site);
       d.settings.push(s);
     }
-    s.channels = next;
+    if (next) s.channels = next; else delete s.channels;
   });
 }
 
