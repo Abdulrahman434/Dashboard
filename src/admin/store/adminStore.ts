@@ -43,6 +43,10 @@ function load(): AdminDb {
       if (Array.isArray(raw.devices)) raw.devices = raw.devices.filter((d: { serial?: string }) => !/^CT-TEST-/i.test(d.serial ?? ''));
       const careinn163 = raw.software.find((x: { id: string }) => x.id === 'sw-163');
       if (careinn163 && !careinn163.downloadUrl) careinn163.downloadUrl = '/apps/careinn_1.6.3.apk';
+      // Site logins are Supabase accounts now. Passwords once typed here were kept as readable text: remove them, also from the server.
+      const typed = (raw.users ?? []).filter((x: { password?: string }) => 'password' in x);
+      typed.forEach((x: { password?: string }) => { delete x.password; });
+      if (typed.length) localStorage.setItem(KEY, JSON.stringify(raw));
       return raw;
     }
   } catch { /* ignore */ }

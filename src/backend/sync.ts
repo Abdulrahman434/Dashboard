@@ -36,7 +36,7 @@ const LOCAL_ONLY = new Set([
 ]);
 const isLocal = (k: string) => LOCAL_ONLY.has(k) || k.startsWith('careinn-auth') || k.startsWith('sb-') || k.startsWith('careinn_file');
 
-export interface Access { email: string; role: 'super-admin' | 'site-admin'; orgId: string | null }
+export interface Access { email: string; name?: string; role: 'super-admin' | 'site-admin'; orgId: string | null }
 let access: Access | null = null;
 export const getAccess = () => access;
 /** The site this dashboard is showing. */
@@ -48,7 +48,7 @@ export function accessFrom(s: Session): Access {
   const m = (s.user.app_metadata ?? {}) as { role?: string; org_id?: string };
   const role = m.role === 'super-admin' ? 'super-admin' : 'site-admin';
   // A super admin works on the dashboard of the site last chosen in this browser (the demo site at first).
-  return { email: s.user.email ?? '', role, orgId: m.org_id ?? (role === 'super-admin' ? localStorage.getItem('careinn-hospital-id') || 'org-demo' : null) };
+  return { email: s.user.email ?? '', name: s.user.user_metadata?.name, role, orgId: m.org_id ?? (role === 'super-admin' ? localStorage.getItem('careinn-hospital-id') || 'org-demo' : null) };
 }
 
 const rawSet = Storage.prototype.setItem, rawRemove = Storage.prototype.removeItem;

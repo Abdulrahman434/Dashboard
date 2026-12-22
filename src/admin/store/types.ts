@@ -257,11 +257,10 @@ export interface Group {
 export type Role =
   | 'super-admin' | 'org-admin' | 'it-admin' | 'content-manager' | 'support' | 'read-only';
 
+/** Sample people only. The real logins of a site are Supabase accounts (backend/siteUsers.ts). */
 export interface PortalUser {
   id: ID;
   username?: string;
-  /** Demo only until the backend owns accounts; becomes the dashboard.careinn.com admin login. */
-  password?: string;
   email: string;
   name: string;
   orgIds: ID[]; // empty for central roles

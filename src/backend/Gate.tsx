@@ -12,7 +12,7 @@ const App = lazy(() => import('../App'));
 
 function enter(a: Access) {
   localStorage.setItem('careinn-logged-in', 'true');
-  const name = a.email.split('@')[0] === 'admin' ? `${(a.orgId ?? 'CareInn').toUpperCase()} Admin` : a.email.split('@')[0];
+  const name = a.name || (a.email.split('@')[0] === 'admin' ? `${(a.orgId ?? 'CareInn').toUpperCase()} Admin` : a.email.split('@')[0]);
   localStorage.setItem('careinn-user-info', JSON.stringify({ email: a.email, name }));
   if (a.orgId) localStorage.setItem('careinn-hospital-id', a.orgId);
   localStorage.setItem('careinn_admin_session', JSON.stringify({ email: a.email, role: a.role === 'super-admin' ? 'super-admin' : 'org-admin' }));
