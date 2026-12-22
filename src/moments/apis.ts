@@ -88,7 +88,7 @@ export async function refreshApis(apis: DataApi[], sites = sitesWithCity()): Pro
     ran[api.id] = { at: new Date().toISOString(), error };
   }
   save({ values, ran });
-  schedulePublish(getMomentsDb());
+  schedulePublish(getMomentsDb);
 }
 
 /** Refresh once a day while the dashboard is open (the server job does it at night), and when a variable was added since. */
