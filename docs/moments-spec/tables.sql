@@ -1,4 +1,4 @@
--- CareInn Moments — tables v1.3 (PostgreSQL 15+). MySQL 8: tables.mysql.sql (same tables).
+-- CareInn Moments — tables v1.7 (PostgreSQL 15+). MySQL 8: tables.mysql.sql (same tables).
 -- Target design. Field names and shapes match moments.schema.json one to one.
 -- Every hospital-owned table carries organization_id; access is limited by it (see the end).
 -- JSONB holds only nested values that are always read with their row (texts, schedule, design).
@@ -127,7 +127,7 @@ create table moment_settings (
   organization_id         bigint primary key,
   timezone                text not null default 'Asia/Riyadh',
   quiet_hours             jsonb,                    -- TimeWindow; null = off (Rotation)
-  rotation                jsonb not null default '{"critical":60,"high":120,"normal":60,"low":45}',
+  rotation                jsonb not null default '{"critical":"always","high":120,"normal":60,"low":60}',
   default_duration_min    int not null default 20,
   patient_name_on_screen  boolean not null default true,
   can_create_card_types   boolean not null default false, -- set by central when the agreement allows
@@ -202,6 +202,44 @@ create table moment_audiences (
   unique (moment_id, target_type, target_id, mode)
 );
 create index moment_audiences_target on moment_audiences (target_type, target_id);
+
+-- Backgrounds, Wallpapers and Screen saver: full-screen images through the day (GUIDE.md 6.9). Never cards.
+create table image_sets (
+  id               bigint generated always as identity primary key,
+  organization_id  bigint not null,
+  name             text not null check (length(name) <= 80),
+  kind             text not null check (kind in ('background', 'wallpaper', 'screen_saver')),
+  status           text not null default 'active' check (status in ('active', 'paused', 'archived')),
+  screen_types     screen_type[] not null check (cardinality(screen_types) > 0),
+  start_date       date,                            -- on its dates a set shows instead of one with none
+  end_date         date,
+  fade_min         int not null default 5 check (fade_min between 0 and 60), -- 0 = no transition
+  as_screen_saver  boolean not null default false,
+  revision         int not null default 1,
+  updated_by       bigint not null,
+  updated_at       timestamptz not null default now(),
+  check (start_date is null or end_date is null or start_date <= end_date)
+);
+create index image_sets_org on image_sets (organization_id, status, kind);
+
+create table image_set_groups (                     -- no rows = every screen
+  image_set_id     bigint not null references image_sets(id) on delete cascade,
+  device_group_id  bigint not null references device_groups(id) on delete cascade,
+  primary key (image_set_id, device_group_id)
+);
+
+create table image_set_images (
+  id              bigint generated always as identity primary key,
+  image_set_id    bigint not null references image_sets(id) on delete cascade,
+  image_asset_id  bigint not null references media_assets(id),
+  start_time      text not null,                    -- DayTime: 'HH:MM', a prayer key or 'sunrise'
+  end_time        text not null,
+  title           jsonb,                            -- LocalizedText; null = the usual greeting
+  subtitle        jsonb,
+  sort_order      int not null default 0,
+  check (start_time <> end_time)
+);
+create index image_set_images_set on image_set_images (image_set_id, sort_order);
 
 -- ── Runtime: HIS and visits ────────────────────────────────
 
@@ -325,6 +363,9 @@ alter table patient_visits     enable row level security;
 alter table his_events         enable row level security;
 alter table device_plans       enable row level security;
 alter table api_values         enable row level security;
+alter table image_sets         enable row level security;
+alter table image_set_groups   enable row level security;
+alter table image_set_images   enable row level security;
 
 -- Example for one table; repeat the pattern for every hospital-owned table.
 create policy hospital_reads_own_moments on moments

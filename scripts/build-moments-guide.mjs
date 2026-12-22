@@ -114,7 +114,7 @@ const tog = on => `<span class="tog${on ? ' on' : ''}"></span>`;
 const tri = (en, ar) => `<div class="tri"><span><em>EN</em>${en}</span><span dir="rtl"><em>AR</em>${ar}</span></div>`;
 const sel = t => `<b class="sel">${t} ▾</b>`;
 const colours = on => `<span class="cpk">${[['brand', R.BRAND, 'Brand'], ['accent', R.ACCENT, 'Accent']].map(([k, c, l]) => `<i class="${on === k ? 'on' : ''}"><s style="background:${c}"></s>${l}</i>`).join('')}${['#E21F26', '#0E7C66', '#8A5CF6', '#F59E0B'].map(c => `<i class="dot${on === c ? ' on' : ''}"><s style="background:${c}"></s></i>`).join('')}<i class="${on.startsWith('#') && on !== '#E21F26' ? 'on' : ''}"><s style="background:${on.startsWith('#') ? on : '#16274D'}"></s>Custom</i></span>`;
-const previewBar = (lang, platform, platforms = ['Bedside', 'TV']) => `<div class="pbar">${seg(['EN', 'AR'], lang)}${seg(platforms, platform)}${seg(['Screen', 'Card'], 'Screen')}</div>`;
+const previewBar = (lang, platform, platforms = ['CareInn15', 'TV']) => `<div class="pbar">${seg(['EN', 'AR'], lang)}${seg(platforms, platform)}${seg(['Screen', 'Card'], 'Screen')}</div>`;
 const ANN = { title: { en: 'Visiting hours change today', ar: 'تغيير مواعيد الزيارة اليوم' }, subtitle: { en: 'Visitors are welcome from 4 pm to 8 pm', ar: 'الزيارة من ٤ عصرًا حتى ٨ مساءً' } };
 const PINK = { title: { en: 'Free breast screening', ar: 'فحص الثدي المجاني' }, subtitle: { en: 'All of October. Ask your nurse to book.', ar: 'طوال أكتوبر. اطلبي من ممرضتك الحجز.' }, brand: ROSE };
 const FEMALE = { title: { en: 'Meet your care team', ar: 'تعرّفي على فريق رعايتكِ' }, subtitle: { en: 'With you step by step on your way to recovery', ar: 'يرافقانكِ خطوة بخطوة في رحلة تعافيكِ' }, brand: ROSE };
@@ -125,10 +125,10 @@ const quiet = `<div class="tl-quiet"><i style="left:0;width:${pct(360)}%"></i><i
 
 const SPECIMENS = {
   formats: () => `<div class="specimens">
-  ${fig(R.screen('bedside', 'ct-care-team'), 'Bedside · screen saver', 'The 675 × 380 card (16:9) next to the clock. Upload 1920 × 1080.')}
+  ${fig(R.screen('bedside', 'ct-care-team'), 'CareInn15 · screen saver', 'The 675 × 380 card (16:9) next to the clock. Upload 1920 × 1080.')}
   ${fig(R.screen('tv', 'ct-discharge', { lang: 'ar' }), 'TV · home screen', '16:9 only. The TV layout follows tv.careinn.com.')}
   ${fig(R.screen('signage', 'ct-prayer-dhuhr', { at: '11:37', countdown: 0 }), 'Signage · home screen', '16:9 only; no patient, so no patient moments.')}
-  ${fig(`<div class="ns r31">3:1 home card (Layout 5)<br>upload 1800 × 600</div>`, `Bedside · home ${PLANNED}`, 'The 3:1 image shape is in the editor already; the screens do not show it yet.')}
+  ${fig(`<div class="ns r31">3:1 home card (Layout 5)<br>upload 1800 × 600</div>`, 'CareInn15 · home', 'The 3:1 card on the home screen. With no moment due it shows the background photo and message.')}
 </div>`,
 
   data_api: () => `<div class="mock"><div class="mdl wide list">
@@ -156,7 +156,7 @@ ${popup('Prayer times (Aladhan)', '', `<div class="m-pad">
   </div>
   <div class="pkey"><span><i class="k1"></i>10 min before to 20 min after (offset −10, shows for 20)</span><span><i class="k2"></i>hidden: Fajr is in quiet hours</span></div>
   <div class="specimens in">
-    ${fig(R.screen('bedside', 'ct-prayer-dhuhr', { at: '11:29', countdown: 8 }), '11:29 · Bedside', 'The Dhuhr card counts down: the screen fills {countdown} from the item\'s countdown_to.')}
+    ${fig(R.screen('bedside', 'ct-prayer-dhuhr', { at: '11:29', countdown: 8 }), '11:29 · CareInn15', 'The Dhuhr card counts down: the screen fills {countdown} from the item\'s countdown_to.')}
     ${fig(R.screen('tv', 'ct-prayer-dhuhr', { at: '11:37', countdown: 0, lang: 'ar' }), '11:37 · TV in Arabic', 'Same card at the prayer time. No athan from Moments on any screen.')}
   </div>
 </div></div>`;
@@ -189,9 +189,9 @@ ${popup('Prayer times (Aladhan)', '', `<div class="m-pad">
   <div class="ptabs"><i class="on">Automatic moments</i><i>Schedule moments</i><i>Preview</i></div>
   <div class="tbar"><span class="inp srch">🔍 Search moments by name…</span>${sel('Source')}${sel('Screen')}${sel('Status')}</div>
   <div class="dt-h ml"><span></span><span>Preview</span><span>Moment</span><span>When it shows</span><span>Groups</span><span>Screens</span><span>Priority</span><span>On</span></div>
-  ${r('ct-care-team', 'Care team', 'فريق الرعاية', 'Every day 10:00–22:00; hidden discharge', 'All screens', 'Bedside, TV', 'Medium', true, { lang: 'ar' })}
-  ${r('ct-discharge', 'Discharge tomorrow', 'الخروج غدًا', 'The day before a planned discharge, for 24 h', 'All screens', 'Bedside, TV', 'High', true, { lang: 'ar' })}
-  ${r('ct-prayer-dhuhr', 'Dhuhr prayer', 'صلاة الظهر', '10 min before Dhuhr, for 20 min', 'All screens', 'Bedside, TV, Signage', 'High', true, { lang: 'ar' })}
+  ${r('ct-care-team', 'Care team', 'فريق الرعاية', 'Every day 10:00–22:00; hidden discharge', 'All screens', 'CareInn15, TV', 'Medium', true, { lang: 'ar' })}
+  ${r('ct-discharge', 'Discharge tomorrow', 'الخروج غدًا', 'The day before a planned discharge, for 24 h', 'All screens', 'CareInn15, TV', 'High', true, { lang: 'ar' })}
+  ${r('ct-prayer-dhuhr', 'Dhuhr prayer', 'صلاة الظهر', '10 min before Dhuhr, for 20 min', 'All screens', 'CareInn15, TV, Signage', 'High', true, { lang: 'ar' })}
 </div></div>`;
   },
 
@@ -203,10 +203,26 @@ ${popup('Prayer times (Aladhan)', '', `<div class="m-pad">
   </div>
   <div class="ed-r">
     ${fld('Card colour', colours('brand'))}
-    ${previewBar('AR', 'TV', ['Bedside', 'TV', 'Signage'])}
+    ${previewBar('AR', 'TV', ['CareInn15', 'TV', 'Signage'])}
     ${R.screen('tv', 'ct-announcement', { lang: 'ar', ...ANN })}
   </div>
 </div>`, true)}</div>`,
+
+  image_set: () => {
+    const t = Object.fromEntries(R.prayers.map(p => [p.key, mins(p.at)])); const sunrise = mins('06:32');
+    const rows = [['Night', 'Isha', 'Fajr', t.isha, 1440, '#16274D'], ['', '', '', 0, t.fajr, '#16274D'], ['Dawn', 'Fajr', 'Sunrise', t.fajr, sunrise, '#7C6BA8'], ['Morning', 'Sunrise', 'Dhuhr', sunrise, t.dhuhr, '#F2B84B'],
+      ['Midday', 'Dhuhr', 'Maghrib', t.dhuhr, t.maghrib, '#4EBEE3'], ['Sunset', 'Maghrib', 'Isha', t.maghrib, t.isha, '#E07A4F']];
+    const row = ([n, a, b, , , c], msg) => `<div class="ims"><i style="background:${c}">${n}</i><div><span>Start ${sel(a)}</span><span>End ${sel(b)}</span></div>${msg ?? ''}</div>`;
+    return `<div class="mock">${popup('Backgrounds', '5 images through the day', `<div class="m-pad">
+  <div class="imstrip">${rows.map(([, , , f, e, c]) => `<i style="left:${pct(f)}%;width:${(pct(e) - pct(f)).toFixed(2)}%;background:${c}"></i>`).join('')}</div>
+  <div class="tl-row axis imax"><div class="trk">${ticks}</div></div>
+  ${row(rows[3], `<div class="immsg">${fld('Message (optional)', tri('Good morning, {patientName}', 'صباح الخير {patientName}'))}${fld('Second line (optional)', tri('Wishing you a full recovery', 'طهور إن شاء الله'))}</div>`)}
+  ${row(rows[4])}${row(rows[5])}
+  <div class="frow">Transition ${sel('Fade')} <span class="inp num">5</span> min</div>
+  <div class="frow"><span class="ck on"></span> Also use as the screen saver</div>
+  <div class="row3">${fld('Start date', '<div class="inp ph">None</div>')}${fld('End date', '<div class="inp ph">None</div>')}${fld('Screens', chips(['CareInn15', 'TV', 'Signage'], ['TV']))}</div>
+</div>`, true)}</div>`;
+  },
 
   conditions: () => `<div class="mock">${popup('Pink October — free screening', '1–31 Oct, 09:00 – 20:00', `<div class="ed">
   <div class="ed-l">
@@ -220,7 +236,7 @@ ${popup('Prayer times (Aladhan)', '', `<div class="m-pad">
   </div>
   <div class="ed-r">
     ${fld('Card colour', colours(ROSE))}
-    ${previewBar('AR', 'Bedside', ['Bedside'])}
+    ${previewBar('AR', 'CareInn15', ['CareInn15'])}
     ${R.screen('bedside', 'ct-announcement', { lang: 'ar', ...PINK })}
   </div>
 </div>`, true)}</div>`,
@@ -235,16 +251,16 @@ ${popup('Prayer times (Aladhan)', '', `<div class="m-pad">
   </div>
   <div class="ed-r">
     ${fld('Card colour', colours(ROSE))}
-    ${previewBar('AR', 'Bedside')}
+    ${previewBar('AR', 'CareInn15')}
     <div class="two"><div><small>Everyone</small>${R.card('ct-care-team', { lang: 'ar' })}</div><div><small>Female patients</small>${R.card('ct-care-team', { lang: 'ar', ...FEMALE })}</div></div>
   </div>
 </div>`, true)}</div>`,
 
   preview: () => `<div class="mock"><div class="mdl wide list">
   <div class="pg-h"><div><b>Moments</b><span>7 of 8 automatic on · 4 scheduled</span></div><span class="btn out">Rotation</span></div>
-  <div class="ptabs"><i>Automatic moments</i><i>Schedule moments</i><i class="on">Preview</i></div>
+  <div class="ptabs"><i>Automatic moments</i><i>Schedule moments</i><i>Screen schedule</i><i class="on">Preview</i></div>
   <div class="m-pad">
-    ${sec('Screen', true, `<div class="frow">${seg(['Bedside', 'TV', 'Signage'], 'TV')}${seg(['English', 'Arabic'], 'Arabic')}</div><div class="row3">${fld('Time', '<div class="inp">07:38 PM</div>')}${fld('Day', sel('Sun'))}${fld('Ward', sel('Ward 4A'))}</div>`)}
+    ${sec('Screen', true, `<div class="frow">${seg(['CareInn15', 'TV', 'Signage'], 'TV')}${seg(['English', 'Arabic'], 'Arabic')}</div><div class="row3">${fld('Time', '<div class="inp">07:38 PM</div>')}${fld('Day', sel('Sun'))}${fld('Ward', sel('Ward 4A'))}</div>`)}
     ${sec('Patient', true, fld('Situation', chips(['Admitted', 'Discharge planned', 'Discharge cancelled', 'Discharged'], ['Admitted', 'Discharge planned'])) + `<div class="frow pl">${fld('Gender', seg(['M', 'F'], 'M'))}${fld('Age', '<span class="inp num">52</span>')}</div>` + fld('Surgery journey', sel('Not on a journey')))}
     ${R.screen('tv', 'ct-discharge', { lang: 'ar', at: '19:38' })}
     <div class="dt-h out"><span>Moment</span><span>On screen</span><span>Why</span></div>
@@ -258,8 +274,8 @@ ${popup('Prayer times (Aladhan)', '', `<div class="m-pad">
   <div class="bb"><span class="ck on"></span><b>12 selected</b><span class="btn pri">Add moments ▾</span><span class="btn out">Remove moments</span><span class="btn out">Move to group</span></div>
   <div class="dt">
     <div class="dt-h"><span></span><span>Device</span><span>Location</span><span>Group</span><span>Moments</span></div>
-    <div class="dt-r"><span class="ck on"></span><span>R58N12A7 · Bedside</span><span>Room 301-B</span><span>Ward 4A</span><span class="lnk">14 · Preview</span></div>
-    <div class="dt-r"><span class="ck on"></span><span>R58N12B2 · Bedside</span><span>Room 302-A</span><span>Ward 4A</span><span class="lnk">14 · Preview</span></div>
+    <div class="dt-r"><span class="ck on"></span><span>R58N12A7 · CareInn15</span><span>Room 301-B</span><span>Ward 4A</span><span class="lnk">14 · Preview</span></div>
+    <div class="dt-r"><span class="ck on"></span><span>R58N12B2 · CareInn15</span><span>Room 302-A</span><span>Ward 4A</span><span class="lnk">14 · Preview</span></div>
     <div class="dt-r"><span class="ck on"></span><span>TV-4A-302 · TV</span><span>Room 302-A</span><span>Ward 4A</span><span class="lnk">9 · Preview</span></div>
   </div>
   </div>
@@ -606,6 +622,11 @@ code.tk { font:12px var(--f-mono); background:#E6F6FB; color:#16274D; padding:1p
 .x.sm { font-size:16px; margin-inline-start:2px; }
 .inp.num { height:30px; width:46px; justify-content:center; padding:0 6px; } .inp.num.w { width:auto; font:12.5px var(--f-mono); }
 .inp.ph { color:#9CA3AF; }
+.imstrip { position:relative; height:22px; border-radius:6px; overflow:hidden; background:#F1F4F7; } .imstrip i { position:absolute; top:0; bottom:0; }
+.tl-row.imax { grid-template-columns:1fr; margin:0 0 8px; }
+.ims { display:grid; grid-template-columns:120px minmax(0,1fr); gap:12px; align-items:center; border:2px solid #E5E7EB; border-radius:8px; padding:10px; margin-bottom:10px; }
+.ims > i { height:66px; border-radius:6px; color:#fff; font-style:normal; font-weight:600; font-size:13px; display:grid; place-items:center; } .ims > div:not(.immsg) { display:flex; flex-wrap:wrap; gap:8px 18px; font-size:13px; }
+.ims .immsg { grid-column:1/-1; }
 .sw { width:24px; height:24px; border-radius:6px; display:inline-block; }
 .lnk.add { font-size:12.5px; }
 .vtabs { display:flex; gap:6px; align-items:center; margin-bottom:6px; } .vtabs span:not(.lnk) { padding:6px 14px; border-radius:99px; background:#F1F4F7; font-size:12.5px; font-weight:600; } .vtabs .on { background:#4EBEE3 !important; color:#fff; }
@@ -675,8 +696,8 @@ ${toc}
     <dl class="facts">
       <div><dt>Version</dt><dd>v${esc(latest.version)}</dd></div>
       <div><dt>Updated</dt><dd>${fmtDate(latest.date)}</dd></div>
-      <div><dt>Screens</dt><dd>Bedside · TV · Signage</dd></div>
-      <div><dt>Card formats</dt><dd>16:9 (3:1 planned)</dd></div>
+      <div><dt>Screens</dt><dd>CareInn15 · TV · Signage</dd></div>
+      <div><dt>Card formats</dt><dd>16:9 and 3:1</dd></div>
       <div><dt>API</dt><dd>OpenAPI 3.1 · AsyncAPI 3.1</dd></div>
       <div><dt>Data shapes</dt><dd>JSON Schema 2020-12</dd></div>
     </dl>

@@ -1240,7 +1240,7 @@
     },
     "RotationPolicy": {
       "type": "object",
-      "description": "Seconds each moment stays on screen before the next one, by priority.",
+      "description": "Seconds each moment stays on screen before the next one, by priority; \"always\" = Always on: while such a moment is due, only Always on moments show.",
       "required": [
         "critical",
         "high",
@@ -1249,24 +1249,52 @@
       ],
       "properties": {
         "critical": {
-          "type": "integer",
-          "minimum": 10,
-          "default": 60
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 10
+            },
+            {
+              "const": "always"
+            }
+          ],
+          "default": "always"
         },
         "high": {
-          "type": "integer",
-          "minimum": 10,
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 10
+            },
+            {
+              "const": "always"
+            }
+          ],
           "default": 120
         },
         "normal": {
-          "type": "integer",
-          "minimum": 10,
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 10
+            },
+            {
+              "const": "always"
+            }
+          ],
           "default": 60
         },
         "low": {
-          "type": "integer",
-          "minimum": 10,
-          "default": 45
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 10
+            },
+            {
+              "const": "always"
+            }
+          ],
+          "default": 60
         }
       },
       "additionalProperties": false
@@ -1474,6 +1502,20 @@
           "items": {
             "$ref": "#/$defs/PlanItem"
           }
+        },
+        "backgrounds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlanImage"
+          },
+          "description": "The home background through the day, in order. Missing or empty = the app's built-in photo."
+        },
+        "screen_saver": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlanImage"
+          },
+          "description": "The screen saver images through the day. Missing or empty = the app's own."
         }
       },
       "additionalProperties": false
@@ -2003,6 +2045,250 @@
         "{dischargeInDays} = 1",
         "{gender} = F & {age} >= 40"
       ]
+    },
+    "DayTime": {
+      "type": "string",
+      "description": "A clock time (HH:MM), a prayer or sunrise. Prayers and sunrise follow that day's time for the site, from the Data API values.",
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$|^(fajr|sunrise|dhuhr|asr|maghrib|isha)$",
+      "examples": [
+        "07:30",
+        "sunrise",
+        "maghrib"
+      ]
+    },
+    "ImageSetKind": {
+      "type": "string",
+      "enum": [
+        "background",
+        "wallpaper",
+        "screen_saver"
+      ],
+      "description": "background: the photo behind the home screen, with an optional message. wallpaper: the CareInn15 home background. screen_saver: behind the screen saver clock."
+    },
+    "TimedImage": {
+      "type": "object",
+      "description": "One image of a set and when it shows. May run past midnight. Where two overlap, the one that started last shows; a background time with no image keeps the one before it.",
+      "required": [
+        "image_asset_id",
+        "start",
+        "end"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id",
+          "readOnly": true
+        },
+        "image_asset_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "start": {
+          "$ref": "#/$defs/DayTime"
+        },
+        "end": {
+          "$ref": "#/$defs/DayTime"
+        },
+        "title": {
+          "$ref": "#/$defs/LocalizedText",
+          "description": "Backgrounds: the message while this image shows; may use {patientName}, {firstName} and {room}. Missing = the usual greeting for the time of day."
+        },
+        "subtitle": {
+          "$ref": "#/$defs/LocalizedText",
+          "description": "The line under the message."
+        }
+      },
+      "additionalProperties": false
+    },
+    "ImageSet": {
+      "type": "object",
+      "description": "Full-screen images through the day (Backgrounds, Wallpapers, Screen saver). In the dashboard it is a moment in Schedule moments; it is never shown as a card and never joins the rotation.",
+      "required": [
+        "id",
+        "organization_id",
+        "name",
+        "kind",
+        "status",
+        "screen_types",
+        "images"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "organization_id": {
+          "$ref": "#/$defs/OrganizationId",
+          "readOnly": true
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "kind": {
+          "$ref": "#/$defs/ImageSetKind"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "paused",
+            "archived"
+          ]
+        },
+        "screen_types": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScreenType"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "device_group_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "uniqueItems": true,
+          "description": "Missing or empty = every screen."
+        },
+        "start_date": {
+          "$ref": "#/$defs/LocalDate"
+        },
+        "end_date": {
+          "$ref": "#/$defs/LocalDate"
+        },
+        "fade_min": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60,
+          "default": 5,
+          "description": "Minutes one image takes to fade into the next, from the next one's start. 0 = no transition. TV."
+        },
+        "as_screen_saver": {
+          "type": "boolean",
+          "default": false,
+          "description": "background and wallpaper: the same images are the screen saver too, unless a screen_saver set is on."
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TimedImage"
+          },
+          "minItems": 1,
+          "maxItems": 24
+        },
+        "updated_at": {
+          "$ref": "#/$defs/Timestamp",
+          "readOnly": true
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "readOnly": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "ImageSetWrite": {
+      "type": "object",
+      "description": "Body to create or change an image set.",
+      "required": [
+        "name",
+        "kind",
+        "status",
+        "screen_types",
+        "images"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "kind": {
+          "$ref": "#/$defs/ImageSetKind"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "active",
+            "paused",
+            "archived"
+          ]
+        },
+        "screen_types": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScreenType"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "device_group_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "uniqueItems": true,
+          "description": "Missing or empty = every screen."
+        },
+        "start_date": {
+          "$ref": "#/$defs/LocalDate"
+        },
+        "end_date": {
+          "$ref": "#/$defs/LocalDate"
+        },
+        "fade_min": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60,
+          "default": 5,
+          "description": "Minutes one image takes to fade into the next, from the next one's start. 0 = no transition. TV."
+        },
+        "as_screen_saver": {
+          "type": "boolean",
+          "default": false,
+          "description": "background and wallpaper: the same images are the screen saver too, unless a screen_saver set is on."
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TimedImage"
+          },
+          "minItems": 1,
+          "maxItems": 24
+        }
+      },
+      "additionalProperties": false
+    },
+    "PlanImage": {
+      "type": "object",
+      "description": "One image of the day on this device, its times already worked out and its text filled.",
+      "required": [
+        "start_at",
+        "end_at",
+        "image_url"
+      ],
+      "properties": {
+        "start_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "end_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "image_url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "fade_min": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "title": {
+          "$ref": "#/$defs/LocalizedText"
+        },
+        "subtitle": {
+          "$ref": "#/$defs/LocalizedText"
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

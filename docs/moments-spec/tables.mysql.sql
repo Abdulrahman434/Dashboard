@@ -1,4 +1,4 @@
--- CareInn Moments — tables v1.3 (MySQL 8.0.16 or later, InnoDB, utf8mb4)
+-- CareInn Moments — tables v1.7 (MySQL 8.0.16 or later, InnoDB, utf8mb4)
 -- The same tables, columns and rules as tables.sql (PostgreSQL). Names match moments.schema.json.
 -- What differs from PostgreSQL, and why:
 --   * enum types        → ENUM(...) on each column.
@@ -137,7 +137,7 @@ CREATE TABLE moment_settings (
   organization_id         BIGINT NOT NULL PRIMARY KEY,
   timezone                VARCHAR(64) NOT NULL DEFAULT 'Asia/Riyadh',
   quiet_hours             JSON NULL,                           -- TimeWindow; NULL = off (Rotation)
-  rotation                JSON NOT NULL DEFAULT (JSON_OBJECT('critical',60,'high',120,'normal',60,'low',45)),
+  rotation                JSON NOT NULL DEFAULT (JSON_OBJECT('critical','always','high',120,'normal',60,'low',60)),
   default_duration_min    INT NOT NULL DEFAULT 20,
   patient_name_on_screen  BOOLEAN NOT NULL DEFAULT TRUE,
   can_create_card_types   BOOLEAN NOT NULL DEFAULT FALSE,      -- set by central when the agreement allows
@@ -220,6 +220,50 @@ CREATE TABLE moment_audiences (
   KEY moment_audiences_target (target_type, target_id),
   CONSTRAINT fk_ma_moment FOREIGN KEY (moment_id) REFERENCES moments(id) ON DELETE CASCADE,
   CHECK ((target_type = 'all') = (target_id IS NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Backgrounds, Wallpapers and Screen saver: full-screen images through the day (GUIDE.md 6.9). Never cards.
+CREATE TABLE image_sets (
+  id               BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  organization_id  BIGINT NOT NULL,
+  name             VARCHAR(80) NOT NULL,
+  kind             ENUM('background','wallpaper','screen_saver') NOT NULL,
+  status           ENUM('active','paused','archived') NOT NULL DEFAULT 'active',
+  screen_types     JSON NOT NULL,                              -- ["bedside","tv","signage"]
+  start_date       DATE NULL,                                  -- on its dates a set shows instead of one with none
+  end_date         DATE NULL,
+  fade_min         INT NOT NULL DEFAULT 5,                     -- 0 = no transition
+  as_screen_saver  BOOLEAN NOT NULL DEFAULT FALSE,
+  revision         INT NOT NULL DEFAULT 1,
+  updated_by       BIGINT NOT NULL,
+  updated_at       DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  KEY image_sets_org (organization_id, status, kind),
+  CHECK (JSON_TYPE(screen_types) = 'ARRAY' AND JSON_LENGTH(screen_types) > 0),
+  CHECK (fade_min BETWEEN 0 AND 60),
+  CHECK (start_date IS NULL OR end_date IS NULL OR start_date <= end_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE image_set_groups (                                -- no rows = every screen
+  image_set_id     BIGINT NOT NULL,
+  device_group_id  BIGINT NOT NULL,
+  PRIMARY KEY (image_set_id, device_group_id),
+  CONSTRAINT fk_isg_set   FOREIGN KEY (image_set_id) REFERENCES image_sets(id) ON DELETE CASCADE,
+  CONSTRAINT fk_isg_group FOREIGN KEY (device_group_id) REFERENCES device_groups(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE image_set_images (
+  id              BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  image_set_id    BIGINT NOT NULL,
+  image_asset_id  BIGINT NOT NULL,
+  start_time      VARCHAR(8) NOT NULL,                         -- DayTime: 'HH:MM', a prayer key or 'sunrise'
+  end_time        VARCHAR(8) NOT NULL,
+  title           JSON NULL,                                   -- LocalizedText; NULL = the usual greeting
+  subtitle        JSON NULL,
+  sort_order      INT NOT NULL DEFAULT 0,
+  KEY ix_image_set_images (image_set_id, sort_order),
+  CONSTRAINT fk_isi_set   FOREIGN KEY (image_set_id) REFERENCES image_sets(id) ON DELETE CASCADE,
+  CONSTRAINT fk_isi_asset FOREIGN KEY (image_asset_id) REFERENCES media_assets(id),
+  CHECK (start_time <> end_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ── Runtime: HIS and visits ────────────────────────────────

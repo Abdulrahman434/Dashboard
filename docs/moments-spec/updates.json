@@ -4,6 +4,53 @@
   "title": "CareInn Moments — Developer Guideline",
   "releases": [
     {
+      "version": "1.7.0",
+      "date": "2026-12-22",
+      "summary": "Backgrounds, Wallpapers and Screen saver images through the day; the Screen schedule tab; a moment that has just started always shows first; Always on.",
+      "items": [
+        {
+          "tag": "new",
+          "section": "6",
+          "text": "Image sets: full-screen images, each from a clock time, a prayer or sunrise to another, with an optional start and end date, device groups, a fade, and a message in English and Arabic on each background."
+        },
+        {
+          "tag": "new",
+          "section": "8",
+          "text": "Dashboard: the Screen schedule tab shows what one screen shows, minute by minute, on one day, and why a moment is not on it."
+        },
+        {
+          "tag": "changed",
+          "section": "6",
+          "text": "Rotation: a moment that has just started shows first for its own turn, whatever the priority of the others. Always on replaces \"critical only\": any priority can be set to it, and Critical is by default."
+        },
+        {
+          "tag": "changed",
+          "section": "3",
+          "text": "The 3:1 card is live on the CareInn15 home screen (Layout 5). With no moment due it shows the background photo and message."
+        },
+        {
+          "tag": "new",
+          "section": "4",
+          "text": "Schema: ImageSet, ImageSetWrite, TimedImage, DayTime, PlanImage; DayPlan gains backgrounds and screen_saver; rotation accepts \"always\". API: /image-sets."
+        },
+        {
+          "tag": "new",
+          "section": "15",
+          "text": "Tables: image_sets, image_set_groups and image_set_images, in MySQL and PostgreSQL."
+        },
+        {
+          "tag": "changed",
+          "section": "8",
+          "text": "Screen names follow the app: Bedside is now shown as CareInn15 in the dashboard. The machine value stays bedside."
+        },
+        {
+          "tag": "open",
+          "section": "9",
+          "text": "Signage: sets can be picked for it, but no signage player reads them yet."
+        }
+      ]
+    },
+    {
       "version": "1.6.0",
       "date": "2026-12-20",
       "summary": "The server checks a moment's condition per device and leaves it out of that bedside's plan when false; quiet hours are edited and switched off in Rotation.",

@@ -1,4 +1,4 @@
-# CareInn Moments — Developer Guideline v1.6
+# CareInn Moments — Developer Guideline v1.7
 
 Moments are short cards shown on patient screens at the right time: a welcome with the
 care team after admission, the next prayer, lunch, a visiting-hours change, "discharge
@@ -11,7 +11,7 @@ dashboard, the Central Administration portal, the backend and the screen apps.
 >
 > **The pictures in this guide are drawn by the dashboard's own code** (its card and screen
 > components and its card types), so they look exactly like the app. Names follow the app:
-> Bedside, TV, Signage; Automatic and Schedule moments; Card colour. Anything the app does
+> CareInn15, TV, Signage; Automatic and Schedule moments; Card colour. Anything the app does
 > not have yet is marked **Planned**.
 
 ## 0. Files in this folder
@@ -54,6 +54,7 @@ with `node scripts/build-moments-guide.mjs`.
 | **Data API** | An outside API CareInn calls once a night per site, e.g. prayer times (admin → Third-Party Services → APIs). Its kept values are stored per day; screens never call it. |
 | **Condition** | *Only when* in a moment's Schedule: a rule on values, e.g. `{gender} = M`. The moment shows only while it is true, inside its own time, days and dates. |
 | **Version** | Planned. Another wording, colour or picture of the same moment for some patients (e.g. the feminine Arabic welcome). |
+| **Image set** | Full-screen images through the day: **Backgrounds**, **Wallpapers** or **Screen saver** (6.9). A moment in the dashboard's list, never a card. |
 | **Card colour** | Brand or Accent from the hospital's Identity settings, one of the preset colours, or Custom. |
 
 ---
@@ -80,7 +81,7 @@ flowchart TB
   E --> M
   P & A --> R
   V --> R
-  R -- plan.updated --> D[Bedside / TV / Signage]
+  R -- plan.updated --> D[CareInn15 / TV / Signage]
   D -- GET plan --> R
   D -- ack + log --> Server
   PV -- POST /preview/day-plan --> R
@@ -104,7 +105,7 @@ flowchart TB
 | Screen type | Formats | Where it shows |
 |---|---|---|
 | `bedside` | `card_16x9` | Screen saver: the card next to the clock |
-| `bedside` | `banner_3x1` | Home screen card (Layout 5). **Planned**: the editor accepts 3:1 images, the screens do not show them yet |
+| `bedside` | `banner_3x1` | Home screen card (Layout 5). With no moment due it shows the hospital's background photo and message (6.9) |
 | `tv` | `card_16x9` | Home screen card slot, as on tv.careinn.com |
 | `signage` | `card_16x9` | Home screen card slot; no patient, so no patient moments |
 
@@ -125,6 +126,8 @@ Every screen is 1920 × 1080 and every card is drawn at 675 × 380 (16:9). The r
 - One upload per ratio. The dashboard crops to the exact ratio in the editor; the server
   rejects images whose ratio is off by more than 1 %.
 - No video in `banner_3x1`.
+- With only one of the two shapes uploaded, the other format uses it, cropped.
+- Image sets (6.9): full-screen 1920 × 1080 images, WebP, JPEG or PNG.
 - All media is served from https URLs. A screen never shows a broken image: if media fails
   it shows the card's layout without the picture and logs `media_failed`.
 
@@ -162,6 +165,9 @@ erDiagram
   locations ||--o| patient_visits : "one open visit per bed"
   patient_visits ||--o{ visit_milestones : "event times"
   his_events }o--|| patient_visits : "builds"
+  image_sets ||--o{ image_set_images : "photos through the day"
+  image_sets ||--o{ image_set_groups : "none = every screen"
+  media_assets ||--o{ image_set_images : "photo"
   devices ||--o{ device_plans : "1 per day"
   devices ||--o{ moment_log : "shown / tapped"
 ```
@@ -259,11 +265,12 @@ build_plan(device, date):
               color   = resolve(version.color or moment.color, hospital identity)   # brand / accent / #hex
               items.append(PlanItem(moment, placement, window, content, color, version.key, moment.chime))
   plan_version = previous + 1 if items differ from the stored plan, else unchanged
-  return DayPlan(items sorted by start_at, rotation = settings.rotation, quiet_hours)
+  return DayPlan(items sorted by start_at, rotation = settings.rotation, quiet_hours,
+                 backgrounds, screen_saver)                           # 6.9
 ```
 
 Rebuild a device's plan when any of these change: a moment it could see, its placements or
-audiences, a card type version, the device's location or groups, the hospital's settings or
+audiences, an image set, a card type version, the device's location or groups, the hospital's settings or
 identity colours, the Data API values it uses, the visit at its bed, the day (at local midnight). After a rebuild with a new
 `plan_version`, send `plan.updated` on the device channel.
 
@@ -271,14 +278,17 @@ identity colours, the Data API values it uses, the visit at its bed, the day (at
 
 At any moment the screen shows, per format, the items whose window contains *now*:
 
-1. If any `critical` item is active, show only critical items.
-2. Otherwise order by: priority (high → normal → low), then **most recently started first**
-   (a moment that has just started shows first), then `moment_id`.
-3. Show each item for its priority's `rotation` seconds, then the next; loop.
+1. **A moment that has just started shows first**, at once and for its own turn, whatever the
+   priority of the others (Always on included). If two start together, the higher priority goes
+   first. After its turn the rotation carries on. Moments already due when the app starts are not new.
+2. If any active item's priority is set to **Always on** (`rotation = "always"`; Critical is by
+   default), only those items show; the others wait until they end. Several take 60 s each.
+3. Otherwise order by priority (critical → high → normal → low), then the latest saved. Show each
+   item for its priority's `rotation` seconds, then the next; loop.
 4. A tap pauses rotation while the user is on the card; rotation resumes 30 s after the last touch.
 5. A `chime` item plays the chime once, when its window starts, not on every rotation.
 
-The dashboard's Preview tab runs this same rule (it is ~40 lines; ship it in the shared
+The dashboard's Preview and Screen schedule tabs run this same rule (it is ~40 lines; ship it in the shared
 package, section 13) so preview and screen match second for second.
 
 ### 6.6 Tokens and the patient's name
@@ -425,6 +435,45 @@ flowchart TB
 
 <!-- specimen:cond_example -->
 
+### 6.9 Image sets: Backgrounds, Wallpapers and Screen saver
+
+An image set holds full-screen images, each from a **start** to an **end**. Either end is a clock
+time, a prayer or **sunrise**; prayers and sunrise follow that day's times for the site (6.7). It
+never joins the card rotation, and quiet hours do not hide it.
+
+| Kind | Where it shows |
+|---|---|
+| Backgrounds | Behind the TV home screen. On CareInn15: in the Layout 5 card when no moment is due, and darkened behind the screen saver clock when no other screen saver is set |
+| Wallpapers | The CareInn15 home background |
+| Screen saver | Behind the screen saver clock |
+
+<!-- specimen:image_set -->
+
+1. **Which set:** of the active sets for the screen's type and today's date, one for the screen's
+   device group wins over one for every screen, then one **with dates** over one with none (so
+   National Day replaces the usual photos on its days), then the latest saved.
+2. **Which image:** where two overlap, the one that started last. In Backgrounds, a time with no
+   image keeps the one before it.
+3. **Transition:** Fade (`fade_min`, 5 at first) from the next image's start, or None (`0`). TV.
+4. **Message** (Backgrounds): an optional message and second line in English and Arabic. They may
+   use `{patientName}`, `{firstName}` and `{room}`, filled by the server under the rules of 6.6.
+   With no name to show, screens say "valued guest" / "ضيفنا العزيز". Left empty, screens show the usual greeting (table below).
+5. **Screen saver order:** a Screen saver set, then the screen saver uploaded in Wallpaper →
+   Configure, then the background photo. *Also use as the screen saver* shows a set's images there
+   too, unless a Screen saver set is on.
+6. The server works all this out: the day plan carries `backgrounds` and `screen_saver` as ready
+   times, images and text. The screen only shows the entry whose time contains *now*.
+
+Usual greetings, when an image has no message:
+
+| From | English | Arabic |
+|---|---|---|
+| Fajr | Good morning | صباح الخير |
+| 12:00 | Have a good day | طاب يومك |
+| Maghrib | Good evening | مساء الخير |
+| 22:00 | Good night | ليلة سعيدة |
+| 00:00 | Sleep well | نومًا هنيئًا |
+
 ---
 
 ## 7. HIS messages (the proper way)
@@ -499,6 +548,7 @@ Content Manager
 └─ Moments                         ← its own page
    ├─ Automatic moments            ← tab: HIS, Data API and feed moments
    ├─ Schedule moments             ← tab: recurring and one-time moments
+   ├─ Screen schedule              ← tab: what one screen shows, minute by minute, on one day
    ├─ Preview                      ← tab: the real screen at any time, with why each moment shows
    └─ Rotation                     ← button: rotation, quiet hours, patient name consent
 ```
@@ -519,7 +569,7 @@ Shared table pattern: search, filters (Source, Screen, Status), bulk-select chec
 | Moment | Name in English and Arabic |
 | When it shows | In words: "Every day 10:00–22:00", "The day before a planned discharge, for 24 h", "10 min before Dhuhr, for 20 min" |
 | Groups | "All screens", "Ward 4A" |
-| Screens | Bedside, TV, Signage |
+| Screens | CareInn15, TV, Signage |
 | Priority | Low / Medium / High / Critical, changed in the row |
 | On | Switch |
 
@@ -536,16 +586,20 @@ The real editor: left, the **On** switch and four sections that open and close; 
 - **Content:** Title and Subtitle in English and Arabic (type `{` to add a value), Badge (None,
   Card name, Today, Event date, Time) and Action. Only fields in the card type's
   `editable_fields` can be changed.
-- **Images:** one image per ratio (16:9 now, 3:1 planned).
+- **Images:** two shapes, 16:9 (screen saver and TV) and 3:1 (Layout 5 home card), one or both; an
+  image of another shape opens a crop step.
+- **Image sets** (Backgrounds, Wallpapers, Screen saver) open the same editor with a strip of the
+  day's coverage, then one row per image: picture, Start, End and, for Backgrounds and Wallpapers,
+  Message and Second line; then the transition and *Also use as the screen saver* (6.9).
 - **Schedule:** time range, "Play a soft chime once when it starts", days, start and end date,
   and **Only when** (a checkbox; ticked, an outlined box opens with the Condition line, typed like
   the card conditions in Moments Creator). For automatic moments the card type's timing shows
   instead.
-- **Where:** Screens (Bedside, TV, Signage), Groups (none selected = all screens), Priority.
-- **Rotation** (button on the page): how long each priority stays on screen, and **Quiet hours**
+- **Where:** Screens (CareInn15, TV, Signage), Groups (none selected = all screens), Priority.
+- **Rotation** (button on the page): how long each priority stays on screen (minutes, or Always on), and **Quiet hours**
   (on/off switch, start and end time). While on, no moments and no chime from start to end.
 - **Card colour:** Brand · Accent · four preset colours · Custom.
-- **Preview:** EN / AR, Bedside / TV / Signage, Screen / Card, drawn with the real layout and the
+- **Preview:** EN / AR, CareInn15 / TV / Signage, Screen / Card, drawn with the real layout and the
   hospital's colours.
 
 <!-- specimen:conditions -->
@@ -562,7 +616,7 @@ The real editor: left, the **On** switch and four sections that open and close; 
 
 <!-- specimen:preview -->
 
-- **Screen:** Bedside / TV / Signage, English / Arabic, time, day and ward.
+- **Screen:** CareInn15 / TV / Signage, English / Arabic, time, day and ward.
 - **Patient:** a sample situation (Admitted, Discharge planned, Discharge cancelled,
   Discharged), sample **Gender** (M / F) and **Age**, and surgery journey; never a real patient.
   A moment whose condition is false says so in Why ("Only when {gender} = M: not true for this
@@ -571,6 +625,12 @@ The real editor: left, the **On** switch and four sections that open and close; 
   Not shown) and **Why**.
 - Target design: the server's `POST /preview/day-plan` gives this answer (same resolver as the
   devices), and a timeline plays the whole day fast (1 h = 1 s) with a scrubber.
+
+**Screen schedule tab.** Pick one CareInn15 screen (or the web version, which shows every moment)
+and a date. It shows a 24-hour bar coloured by priority, the periods with the reason (new, taking
+turns, Always on, quiet hours, nothing due) and chimes, then the moments that are not on a
+timetable and why: waiting for a HIS event, for other device groups, or depending on the patient.
+Target design: `POST /preview/day-plan` answers it, so it is the plan the device really gets.
 
 ### 8.5 Device Manager: moments per device (planned)
 
@@ -610,7 +670,8 @@ The real editor: left, the **On** switch and four sections that open and close; 
 2. On `plan.updated`: fetch now if `urgent`, else within 60 s (spread load); apply; `POST plan-ack`.
 3. At 23:00 fetch tomorrow's plan; at local midnight switch to it.
 4. Keep the last plan on disk. Offline, keep playing it; never invent content.
-5. Pre-load the media of items starting in the next 30 minutes.
+5. Show `backgrounds` and `screen_saver` from the plan (6.9); empty = the app's built-in photo.
+   Pre-load the media of items and images starting in the next 30 minutes.
 6. Batch `moment_log` entries; send every 5 minutes or 50 entries.
 7. Render only `layout_key`s the app knows; an unknown layout falls back to `image_full_dark` and logs it.
 8. Play no athan for a moment. The athan belongs to the screen's notification code.
@@ -649,6 +710,7 @@ The real editor: left, the **On** switch and four sections that open and close; 
 | 8 | **Central admin + integration log** | A new card type goes Draft → Published → visible to enabled hospitals only |
 | 9 | **Data APIs and prayer times** | Two sites in different cities get their own times; changing an API's URL refetches its 7 days and moves the windows on every screen; a card type on Sunrise works like one on Dhuhr |
 | 10 | **Conditions and versions** | A moment with `{gender} = M` shows only where the value is M and only inside its time, days and dates; an A08 changing the value shows or hides it within 10 s; a missing value or a broken condition never shows it |
+| 11 | **Image sets** | Sunrise and prayer times move the photos each day; a set with dates replaces the usual one on its days only; a TV-only set never becomes the CareInn15 wallpaper |
 
 ---
 
@@ -736,6 +798,7 @@ own database user.
 | `moment_settings` | Read and write own (not `can_create_card_types`) | Read and write | — | — | Read |
 | `moments`, `moment_placements`, `moment_audiences` | Read and write own (`moments.edit`) | Read | — | — | Read |
 | `locations`, `devices`, `device_groups`, `device_group_members` | Read and write own | Read | Own row: `last_seen_at`, acks | — | Read |
+| `image_sets`, `image_set_groups`, `image_set_images` | Read and write own (`moments.edit`) | Read | — | — | Read |
 | `media_assets` | Read and write own; read central | Read and write | — | — | Read |
 | `his_events` | — | Read (integration log) | — | Insert only, through `POST /his/events` | Read and write |
 | `patient_visits`, `visit_milestones` | — | — | — | — | Read and write |

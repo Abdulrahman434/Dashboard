@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: CareInn Moments API
-  version: 1.1.0
+  version: 1.2.0
   summary: Moments for bedside tablets (CareInn15), patient TVs and signage.
   description: |
     Target API for Moments. Data definitions live in `moments.schema.json`
@@ -33,6 +33,8 @@ tags:
     description: Card types a hospital can use.
   - name: Hospital · Moments
     description: A hospital's moments, placements and audiences.
+  - name: Hospital · Image sets
+    description: Backgrounds, wallpapers and screen saver images through the day.
   - name: Hospital · Devices
     description: Devices, groups, beds and the Device Manager bulk action.
   - name: Hospital · Preview
@@ -559,6 +561,79 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /image-sets:
+    get:
+      tags: [Hospital · Image sets]
+      operationId: listImageSets
+      summary: List image sets
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - name: kind
+          in: query
+          schema: {$ref: './moments.schema.json#/$defs/ImageSetKind'}
+      responses:
+        '200':
+          description: The hospital's image sets.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count, results]
+                properties:
+                  count: {type: integer}
+                  next: {type: [string, 'null']}
+                  previous: {type: [string, 'null']}
+                  results: {type: array, items: {$ref: './moments.schema.json#/$defs/ImageSet'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+    post:
+      tags: [Hospital · Image sets]
+      operationId: createImageSet
+      summary: Create image set
+      description: Every image needs a start and an end that differ. The plans of the screens it reaches are rebuilt.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: './moments.schema.json#/$defs/ImageSetWrite'}
+            examples:
+              backgrounds:
+                $ref: '#/components/examples/BackgroundsSet'
+      responses:
+        '201': {$ref: '#/components/responses/ImageSet'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+
+  /image-sets/{id}:
+    parameters: [$ref: '#/components/parameters/Id']
+    get:
+      tags: [Hospital · Image sets]
+      operationId: getImageSet
+      summary: Get image set
+      responses:
+        '200': {$ref: '#/components/responses/ImageSet'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    put:
+      tags: [Hospital · Image sets]
+      operationId: updateImageSet
+      summary: Replace image set
+      parameters: [$ref: '#/components/parameters/IfMatch']
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: './moments.schema.json#/$defs/ImageSetWrite'}
+      responses:
+        '200': {$ref: '#/components/responses/ImageSet'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationFailed'}
+    delete:
+      tags: [Hospital · Image sets]
+      operationId: archiveImageSet
+      summary: Archive image set
+      responses:
+        '204': {description: Archived.}
+        '404': {$ref: '#/components/responses/NotFound'}
+
   /settings:
     get:
       tags: [Hospital · Settings & media]
@@ -905,6 +980,15 @@ components:
       content:
         application/json:
           schema: {$ref: './moments.schema.json#/$defs/Moment'}
+    ImageSet:
+      description: The image set.
+      headers:
+        ETag:
+          description: The set's revision.
+          schema: {type: string}
+      content:
+        application/json:
+          schema: {$ref: './moments.schema.json#/$defs/ImageSet'}
     NotFound:
       description: Not found (or not in the caller's hospital).
       content:
@@ -929,7 +1013,7 @@ components:
 
   examples:
     AnnouncementMoment:
-      summary: Visiting hours change, on Bedside (16:9 and the planned 3:1) and TV, Ward 3A only.
+      summary: Visiting hours change, on Bedside (16:9 and 3:1) and TV, Ward 3A only.
       value:
         card_type_id: 12
         name: Visiting hours — Ramadan
@@ -1012,6 +1096,25 @@ components:
           - {screen_type: tv, format: card_16x9, enabled: true}
         audiences:
           - {target_type: all, mode: include}
+    BackgroundsSet:
+      summary: Three TV photos through the day, on National Day only, with a message on the first.
+      value:
+        name: National Day backgrounds
+        kind: background
+        status: active
+        screen_types: [tv]
+        start_date: '2027-09-22'
+        end_date: '2027-09-24'
+        fade_min: 5
+        as_screen_saver: true
+        images:
+          - image_asset_id: 801
+            start: sunrise
+            end: dhuhr
+            title: {en: 'Happy National Day, {firstName}', ar: 'يوم وطني سعيد {firstName}'}
+            subtitle: {en: Wishing you a full recovery, ar: طهور إن شاء الله}
+          - {image_asset_id: 802, start: dhuhr, end: maghrib}
+          - {image_asset_id: 803, start: maghrib, end: sunrise}
     HisAdmit:
       summary: A01 admit to Ward 3A, room 301, bed B.
       value:
@@ -1044,8 +1147,14 @@ components:
         timezone: Asia/Riyadh
         plan_version: 42
         generated_at: '2027-01-03T07:12:03Z'
-        rotation: {critical: 60, high: 120, normal: 60, low: 45}
+        rotation: {critical: always, high: 120, normal: 60, low: 60}
         quiet_hours: {start: '22:00', end: '06:00'}
+        backgrounds:
+          - start_at: '2027-01-03T03:32:00Z'
+            end_at: '2027-01-03T08:37:00Z'
+            image_url: 'https://cdn.careinn.com/m/4/morning.webp'
+            title: {en: 'Good morning, Sara', ar: صباح الخير سارة}
+            subtitle: {en: Wishing you a full recovery, ar: طهور إن شاء الله}
         items:
           - item_id: 31-card_16x9-2027-01-03T07:00:00Z
             moment_id: 31
