@@ -3,7 +3,8 @@
  * Supabase table "dashboard_state" (supabase/sql/dashboard_backend.sql), so it is kept and shared.
  *
  * - On sign-in, the saved rows are loaded into localStorage before the app starts, so every store reads them.
- *   A key with no saved row yet is uploaded from this browser (first-time move of existing data).
+ *   A key with no saved row yet is uploaded from this browser (first-time move of existing data), unless this
+ *   browser's data belongs to another site: that is removed first, so one site never gets another's identity.
  * - Every later localStorage write of a synced key is uploaded (debounced, last write wins per key).
  * - Changes saved by someone else arrive live; the app offers a reload to show them.
  *
@@ -32,7 +33,7 @@ const CENTRAL = new Set([
 const LOCAL_ONLY = new Set([
   'careinn-logged-in', 'careinn-user-info', 'careinn-active-page', 'careinn-hospital-id', 'careinn_admin_session',
   'careinn-pending-filter', 'careinn-pending-device', 'content-library-pending-filter', 'app-input-history',
-  'careinn-leaving-site',
+  'careinn-leaving-site', 'careinn-data-site',
 ]);
 const isLocal = (k: string) => LOCAL_ONLY.has(k) || k.startsWith('careinn-auth') || k.startsWith('sb-') || k.startsWith('careinn_file');
 
@@ -58,6 +59,8 @@ let failed = false;
 /** Another tab opened a different site or signed out: this browser's saved data is no longer this tab's. */
 let detached = false;
 const LEAVING = 'careinn-leaving-site';
+/** The site whose saved data this browser holds. */
+const DATA_SITE = 'careinn-data-site';
 
 const SETTINGS = 'careinn_moment_settings';
 /** The settings as last read from or saved to the server, to tell what changed here. */
@@ -108,6 +111,12 @@ export async function startSync(a: Access): Promise<void> {
   if (error) throw new Error(error.message);
   const remote = new Map((data ?? []).map(r => [r.key as string, r.value as string | null]));
   settingsBase = remote.get(SETTINGS) ?? null;
+  const site = a.orgId ?? 'central', holds = localStorage.getItem(DATA_SITE);
+  if (holds !== null && holds !== site) {
+    const left = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!).filter(k => !isLocal(k) && !CENTRAL.has(k));
+    left.forEach(k => rawRemove.call(localStorage, k));
+  }
+  rawSet.call(localStorage, DATA_SITE, site);
   remote.forEach((v, k) => { if (v === null) rawRemove.call(localStorage, k); else rawSet.call(localStorage, k, v); });
   for (let i = 0; i < localStorage.length; i++) {
     const k = localStorage.key(i)!;

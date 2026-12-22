@@ -1,5 +1,6 @@
 import type { CustomFont, FontFile } from './brandFonts';
 import { CAREINN_SITE, brandOf, type Platform } from './hospitalBrands';
+import { withoutCareInn } from './careinnIdentity';
 export type { Platform };
 
 export const IDENTITY_STORAGE_KEY = 'careinn-identity-settings';
@@ -67,12 +68,13 @@ export type PlatformOverrides = Partial<Record<Platform, Partial<IdentitySetting
 const readSaved = (): Record<string, any> => { try { return JSON.parse(localStorage.getItem(IDENTITY_STORAGE_KEY) || 'null') ?? {}; } catch { return {}; } };
 
 /** Per-platform overrides as saved. */
-export const readPlatformOverrides = (): PlatformOverrides => readSaved().platforms ?? {};
+export const readPlatformOverrides = (): PlatformOverrides =>
+  Object.fromEntries(Object.entries(readSaved().platforms ?? {}).map(([p, o]) => [p, withoutCareInn(siteId(), o as Partial<IdentitySettings>)]));
 
 /** The fields this hospital set itself. */
 export function ownIdentity(site = siteId()): Partial<IdentitySettings> {
   try {
-    const { version, platforms, ...saved } = readSaved();
+    const { version, platforms, ...all } = readSaved(), saved = withoutCareInn(site, all);
     if (version !== 2) for (const [k, v] of Object.entries(OLD_DEFAULTS)) if (saved[k] === v) delete saved[k];
     // No image = the hospital's current one.
     for (const [img, name] of [['logo', 'logoName'], ['logoDark', 'logoDarkName'], ['hospitalImage', 'hospitalImageName']]) if (!saved[img]) { delete saved[img]; delete saved[name]; }
@@ -87,13 +89,13 @@ export const readIdentitySettings = (): IdentitySettings => ({ ...defaultIdentit
 const changedFromBase = (s: IdentitySettings, base: IdentitySettings) =>
   Object.fromEntries(Object.entries(s).filter(([k, v]) => k !== 'customFonts' && v !== (base as any)[k])) as Partial<IdentitySettings>;
 
-/** A TV has a dark tile surface (its primary) and one strong colour for icons and the selected tile (its secondary).
- *  Where that strong colour is the hospital's main colour (BITS red, Fakeeh teal), a new main colour goes there too. */
+/** A TV's tiles are its primary, its icons and selected tile its secondary. Where that secondary is the hospital's
+ *  main colour (BITS red, Fakeeh teal), a new main colour becomes both. */
 function forPlatform(changed: Partial<IdentitySettings>, platform: Platform, site: string): Partial<IdentitySettings> {
   const tv = brandOf(site, 'caretv'), bed = brandOf(site);
   if (platform !== 'caretv' || tv === bed || tv.accent === bed.accent) return changed;
   const { primaryColor, secondaryColor: _, ...rest } = changed;
-  return primaryColor ? { ...rest, secondaryColor: primaryColor } : rest;
+  return primaryColor ? { ...rest, primaryColor, secondaryColor: primaryColor } : rest;
 }
 
 /** How a platform's tab looks: the platform's own look, then the default the hospital set, then that tab's own values. */
@@ -122,7 +124,7 @@ export function saveIdentitySettings(s: IdentitySettings, platforms: PlatformOve
 /** What the bedside screens receive (moment settings → "identity"): only what the hospital set itself, plus its Arabic name. */
 export interface ScreenIdentity {
   name?: string; name_ar?: string; short_name?: string;
-  /** Colours, only when the hospital set them (primary; accent = secondary). On the TV: primary = tile surface, accent = icons and selected tile. */
+  /** Colours, only when the hospital set them (primary; accent = secondary). On the TV: primary = the tiles, accent = icons and selected tile. */
   primary?: string; accent?: string;
   logo?: string; logo_dark?: string; background?: string;
   font_en?: ScreenFont; font_ar?: ScreenFont;

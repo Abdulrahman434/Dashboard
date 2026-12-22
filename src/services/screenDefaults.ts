@@ -11,6 +11,7 @@ import type { ScreenProfile } from './profileScreens';
 import type { ScreenChannels } from './channelScreens';
 import type { MomentSettings } from '../moments/types';
 import { siteLook } from './identitySettings';
+import { screensWithoutCareInn } from './careinnIdentity';
 
 const CAREINN = 'org-demo';
 const PUBLIC_DASHBOARD = ((import.meta as any).env?.VITE_PUBLIC_DASHBOARD_URL as string | undefined) || 'https://dashboard.careinn.com';
@@ -39,7 +40,9 @@ export const emptySettings = (site: string): MomentSettings => ({
 const filled = <T extends object>(o: T | undefined) => Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v != null)) as Partial<T>;
 
 /** The site's settings with its defaults filled in. */
-export function withScreenDefaults(site: string, saved: MomentSettings | undefined): MomentSettings | null {
+export function withScreenDefaults(site: string, settings: MomentSettings | undefined): MomentSettings | null {
+  const saved = settings && { ...settings };
+  for (const k of ['identity', 'identity_tv', 'identity_sign'] as const) if (saved?.[k]) saved[k] = screensWithoutCareInn(site, saved[k]);
   const profile = saved?.profile ?? HOSPITAL_PROFILES[site];
   const channels = saved?.channels ?? (site === CAREINN ? careinnChannels() : undefined);
   // A site with a look of its own: its bedside screens get all of it, with what it saved in Identity settings over it.

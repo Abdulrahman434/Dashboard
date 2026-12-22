@@ -7,6 +7,7 @@
  */
 import { useEffect, useState } from 'react';
 import { brandOf } from '../../services/hospitalBrands';
+import { withoutCareInn } from '../../services/careinnIdentity';
 import type { CategoryTone } from '../../services/careSuiteService';
 
 const IDENTITY_KEY = 'careinn-identity-settings'; // written by IdentitySettingsPage
@@ -22,7 +23,7 @@ function startPrimary(): string {
 function readPrimary(): string {
   try {
     const raw = localStorage.getItem(IDENTITY_KEY);
-    const c = raw ? JSON.parse(raw)?.primaryColor : null;
+    const c = raw ? withoutCareInn(localStorage.getItem('careinn-hospital-id') || 'org-demo', JSON.parse(raw) ?? {}).primaryColor : null;
     return typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : startPrimary();
   } catch {
     return startPrimary();
