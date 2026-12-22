@@ -50,8 +50,9 @@ import { careSignDeviceService, careSignTypeService } from "../../services/careS
    Design tokens
    ========================================================================= */
 const C = {
-  navy: "#16274D",
-  cyan: "#4EBEE3",
+  navy: "var(--brand-ink, #16274D)",
+  // Statuses take the site's second colour: its main one may be red, which means urgent here.
+  cyan: "var(--brand-fill, #4EBEE3)",
   cyanDark: "#3DA5CA",
   green: "#1f9e75",
   amber: "#b9770b",
@@ -113,7 +114,7 @@ function GenderPictogram({ gender }: { gender?: string }) {
 const EVENT_TONE: Record<string, { chipBg: string; chipColor: string; iconBg: string }> = {
   urgent: { chipBg: "#fcebe9", chipColor: "#c0392b", iconBg: "#c0392b" },
   pending: { chipBg: "#fbf1de", chipColor: "#b9770b", iconBg: "#b9770b" },
-  active: { chipBg: "#eaf7fc", chipColor: "#1d7da3", iconBg: "#4EBEE3" },
+  active: { chipBg: "var(--brand-tint, #eaf7fc)", chipColor: "var(--brand-fill, #1d7da3)", iconBg: C.cyan },
   vc: { chipBg: "#e0f2fe", chipColor: "#0284C7", iconBg: "#0284C7" },
   completed: { chipBg: "#e7f6f0", chipColor: "#1f9e75", iconBg: "#1f9e75" },
 };
@@ -143,7 +144,7 @@ function RoomCard({
 }: any) {
   const hs = typeHeaderStyle(type);
   const toneColor =
-    requestTone === "urgent" ? C.red : requestTone === "pending" ? C.amber : requestTone === "active" ? "#1d7da3" : C.muted;
+    requestTone === "urgent" ? C.red : requestTone === "pending" ? C.amber : requestTone === "active" ? "var(--brand-fill, #1d7da3)" : C.muted;
 
   return (
     <article
@@ -195,8 +196,8 @@ function RoomCard({
                   <span
                     className="px-2 py-0.5 rounded text-[9px] font-extrabold tracking-wide uppercase"
                     style={{
-                      color: kitchenOrder.status === "Submitted" ? "#b9770b" : kitchenOrder.status === "Printed" ? "#1d7da3" : "#1f9e75",
-                      background: kitchenOrder.status === "Submitted" ? "#fbf1de" : kitchenOrder.status === "Printed" ? "#eaf7fc" : "#e7f6f0",
+                      color: kitchenOrder.status === "Submitted" ? "#b9770b" : kitchenOrder.status === "Printed" ? "var(--brand-fill, #1d7da3)" : "#1f9e75",
+                      background: kitchenOrder.status === "Submitted" ? "#fbf1de" : kitchenOrder.status === "Printed" ? "var(--brand-tint, #eaf7fc)" : "#e7f6f0",
                     }}
                   >
                     {kitchenOrder.status}
@@ -1326,7 +1327,7 @@ function PatientActionsPanel({
     [Monitor, "Send to Terminal", () => toast.success("Sent to terminal")],
     [RefreshCw, "Refresh Terminal", () => toast.success("Refresh signal sent to terminal")],
   ];
-  const toneColor = summary.tone === "urgent" ? C.red : summary.tone === "pending" ? C.amber : "#1d7da3";
+  const toneColor = summary.tone === "urgent" ? C.red : summary.tone === "pending" ? C.amber : "var(--brand-fill, #1d7da3)";
 
   return (
     <aside className="w-[320px] shrink-0 bg-white border border-[#e7e9f0] rounded-xl flex flex-col self-start max-h-[calc(100vh-220px)] overflow-auto">
@@ -1356,7 +1357,7 @@ function PatientActionsPanel({
 
         {/* Active request */}
         {summary.tone !== "normal" && (
-          <div className="mt-3 flex items-center gap-2.5 rounded-xl border p-3.5" style={{ borderColor: toneColor + "55", background: toneColor + "0d", color: toneColor }}>
+          <div className="mt-3 flex items-center gap-2.5 rounded-xl border p-3.5" style={{ borderColor: `color-mix(in srgb, ${toneColor} 33.3%, transparent)`, background: `color-mix(in srgb, ${toneColor} 5.1%, transparent)`, color: toneColor }}>
             {summary.tone === "urgent" ? <ShieldAlert size={17} /> : summary.tone === "pending" ? <Utensils size={17} /> : <Video size={17} />}
             <span className="min-w-0">
               <small className="block text-[9px] uppercase tracking-wide">Active request</small>

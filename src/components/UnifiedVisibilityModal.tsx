@@ -209,7 +209,7 @@ export function UnifiedVisibilityModal({
                           checked={filteredTerminals.length > 0 && filteredTerminals.every(t => selectedTerminals.includes(t.id))}
                           onChange={handleSelectAll}
                           className="w-[18px] h-[18px] rounded border-2 border-gray-300 text-[#4EBEE3] focus:ring-2 focus:ring-[#4EBEE3]/20 cursor-pointer"
-                          style={{ accentColor: '#4EBEE3' }}
+                          style={{ accentColor: 'var(--brand-main, #4EBEE3)' }}
                         />
                       </th>
                       <th className="py-4 px-5 text-left text-[13px] font-semibold text-[#16274D] font-['Poppins',sans-serif] whitespace-nowrap">
@@ -250,7 +250,7 @@ export function UnifiedVisibilityModal({
                             checked={selectedTerminals.includes(terminal.id)}
                             onChange={() => handleTerminalSelect(terminal.id)}
                             className="w-[18px] h-[18px] rounded border-2 border-gray-300 text-[#4EBEE3] focus:ring-2 focus:ring-[#4EBEE3]/20 cursor-pointer"
-                            style={{ accentColor: '#4EBEE3' }}
+                            style={{ accentColor: 'var(--brand-main, #4EBEE3)' }}
                           />
                         </td>
                         <td className="py-4 px-5 text-[14px] text-[#16274D] font-['Poppins',sans-serif]">

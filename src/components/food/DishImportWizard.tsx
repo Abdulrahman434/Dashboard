@@ -55,8 +55,8 @@ function splitAllergens(raw: string): string[] {
   return raw.split(';').map((x) => x.trim()).filter(Boolean);
 }
 
-const CYAN = '#4EBEE3';
-const NAVY = '#16274D';
+const CYAN = 'var(--brand-main, #4EBEE3)';
+const NAVY = 'var(--brand-ink, #16274D)';
 
 // --- tiny CSV parser (handles quoted fields with embedded commas) -----------
 function parseCsv(text: string): string[][] {

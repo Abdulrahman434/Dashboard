@@ -17,7 +17,7 @@ export function KPIWithSparkline({
   change,
   trend,
   sparklineData,
-  valueColor = '#16274D',
+  valueColor = 'var(--brand-ink, #16274D)',
   labelSize = '11px',
   valueSize = '14px'
 }: KPIWithSparklineProps) {

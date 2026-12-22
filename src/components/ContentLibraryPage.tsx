@@ -1,3 +1,4 @@
+import { brandOf } from '../services/hospitalBrands';
 import { useState, useEffect, useRef } from 'react';
 import { Plus, Search, Edit2, Trash2, Upload, X, Link as LinkIcon, FileText, Smartphone, Settings2, Image as ImageIcon, Video, Package, Globe, Eye, RefreshCw, Database } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
@@ -71,6 +72,9 @@ export default function ContentLibraryPage() {
     if (saved) {
       existingAssets = JSON.parse(saved);
     }
+    // CareInn's own brochure stays off a site whose dashboard follows its own brand.
+    const ownLook = !!brandOf(localStorage.getItem('careinn-hospital-id') || '').dashboard;
+    if (ownLook) existingAssets = existingAssets.filter(asset => asset.id !== 'careinn-ui-initial-entry');
     
     // Check if entries already exist
     const hasChessEntry = existingAssets.some(asset => asset.id === 'chess-initial-entry');
@@ -156,7 +160,7 @@ export default function ContentLibraryPage() {
     }
     
     // Add CareInn Updated UI entry if it doesn't exist
-    if (!hasCareInnUIEntry) {
+    if (!hasCareInnUIEntry && !ownLook) {
       newEntries.push({
         id: 'careinn-ui-initial-entry',
         nameEn: 'CareInn Updated UI',

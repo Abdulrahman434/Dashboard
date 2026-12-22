@@ -3,6 +3,8 @@ import { CAREINN_SITE, brandOf, type Platform } from './hospitalBrands';
 export type { Platform };
 
 export const IDENTITY_STORAGE_KEY = 'careinn-identity-settings';
+/** Sent after a save, so what already shows the identity updates. */
+export const IDENTITY_EVENT = 'careinn:identity-changed';
 
 export interface IdentitySettings {
   logo: string | null;
@@ -105,6 +107,7 @@ export function saveIdentitySettings(s: IdentitySettings, platforms: PlatformOve
   }
   if (Object.keys(kept).length) out.platforms = kept;
   localStorage.setItem(IDENTITY_STORAGE_KEY, JSON.stringify(out));
+  window.dispatchEvent(new Event(IDENTITY_EVENT));
 }
 
 /** What the bedside screens receive (moment settings → "identity"): only what the hospital set itself, plus its Arabic name. */

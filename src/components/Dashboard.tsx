@@ -27,6 +27,7 @@ import ChannelsPage from './ChannelsPage';
 import ChannelTypePage from './ChannelTypePage';
 import ChannelManagerPage from './ChannelManagerPage';
 import CareInnPage from './CareInnPage';
+import { useSiteLook } from '../theme/DashboardLook';
 import CareTVPage from './CareTVPage';
 import CareSignPage from './CareSignPage';
 import FeedbackManagerPage from './FeedbackManagerPage';
@@ -68,6 +69,7 @@ interface DashboardProps {
 }
 
 export default function Dashboard({ onLogout }: DashboardProps) {
+  const siteLook = useSiteLook();
   const [activeItem, setActiveItem] = useState(() => {
     // Load the last active page from localStorage on mount
     const savedPage = localStorage.getItem('careinn-active-page');
@@ -384,7 +386,7 @@ export default function Dashboard({ onLogout }: DashboardProps) {
               ? (nurseStationService.get(activeItem.slice(10))?.name || 'Ward')
               : activeItem.startsWith('ns:')
               ? (nurseStationService.get(activeItem.slice(3))?.name || 'Ward')
-              : 'CareInn — System Management Portal'}
+              : `${siteLook?.name ?? 'CareInn'} — System Management Portal`}
           </h1>
           
           <div className="flex items-center gap-2 md:gap-3">

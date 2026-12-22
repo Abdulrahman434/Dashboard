@@ -8,6 +8,7 @@ import { SIPProvider } from './contexts/SIPContext';
 import { initializeDevices } from './services/deviceInitializer';
 import AdminApp from './admin/AdminApp';
 import { isAdminPath } from './admin/router';
+import DashboardLook from './theme/DashboardLook';
 import './styles/chart-animations.css';
 
 // Extend Window interface for our custom property
@@ -224,6 +225,7 @@ export default function App() {
   if (isPrintViewMode) {
     return (
       <SIPProvider>
+        <DashboardLook />
         <AnalyticsPrintView />
         <Toaster />
       </SIPProvider>
@@ -251,6 +253,7 @@ export default function App() {
 
   return (
     <SIPProvider>
+      <DashboardLook />
       <Dashboard onLogout={handleLogout} />
       <Toaster />
     </SIPProvider>

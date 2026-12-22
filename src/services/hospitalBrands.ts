@@ -24,6 +24,7 @@ import dsfhRiyadhLogoDark from '../assets/brands/dsfh-riyadh-logo-dark.webp';
 import dsfhRiyadhBg from '../assets/brands/dsfh-riyadh-background.webp';
 import bitsLogo from '../assets/brands/bits-arabia-logo.svg';
 import bitsLogoDark from '../assets/brands/bits-arabia-logo-dark.svg';
+import bitsIcon from '../assets/brands/bits-arabia-icon.svg';
 import bitsBg from '../assets/brands/bits-arabia-background.webp';
 import imcLogo from '../assets/brands/imc-logo.webp';
 import imcBg from '../assets/brands/imc-background.webp';
@@ -33,6 +34,8 @@ export interface HospitalBrand {
   logo: string; logoDark: string | null; background: string;
   primary: string; accent: string;
   englishFont: string; arabicFont: string;
+  /** Set when the site's own dashboard follows its brand (theme/DashboardLook) instead of CareInn's; icon = its small square mark. */
+  dashboard?: { icon: string };
 }
 
 /** The only site whose screens follow its Identity settings for now. */
@@ -48,7 +51,7 @@ const BRANDS: Record<string, HospitalBrand> = {
   // Fakeeh Riyadh: the Fakeeh brand without the Jeddah line in the logo, and the Riyadh building.
   'dsfh-riyadh': { name: 'Dr. Soliman Fakeeh Hospital Riyadh', nameAr: 'مستشفى الدكتور سليمان فقيه الرياض', shortName: 'DSFH Riyadh', logo: dsfhRiyadhLogo, logoDark: dsfhRiyadhLogoDark, background: dsfhRiyadhBg, primary: '#008AAB', accent: '#D10044', englishFont: 'Mulish', arabicFont: 'Almarai' },
   // BITS Arabia: logo and colours from its brand guideline.
-  'bits-arabia': { name: 'BITS Arabia', nameAr: 'بيتس أرابيا', shortName: 'BITS', logo: bitsLogo, logoDark: bitsLogoDark, background: bitsBg, primary: '#EC2137', accent: '#646667', englishFont: 'Poppins', arabicFont: 'Tajawal' },
+  'bits-arabia': { name: 'BITS Arabia', nameAr: 'بيتس أرابيا', shortName: 'BITS', logo: bitsLogo, logoDark: bitsLogoDark, background: bitsBg, primary: '#EC2137', accent: '#646667', englishFont: 'Poppins', arabicFont: 'Tajawal', dashboard: { icon: bitsIcon } },
   imc: { name: 'International Medical Center', nameAr: 'المركز الطبي الدولي', shortName: 'IMC', logo: imcLogo, logoDark: null, background: imcBg, primary: '#015A9C', accent: '#B68A35', englishFont: 'Mulish', arabicFont: 'Almarai' },
 };
 

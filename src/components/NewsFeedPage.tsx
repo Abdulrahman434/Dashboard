@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { Newspaper, Plus, X, Trash2, Search, AlertTriangle, Rss, Settings, Upload, Minus, FileText, Link2, Globe } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
+import { SITE_NEWS } from '../data/siteNews';
 import InlineInput from './InlineInput';
 import InlineTextarea from './InlineTextarea';
 import { SingleSelectDropdown } from './UnifiedDropdown';
@@ -313,7 +314,7 @@ function AddNewsFeedModal({ isOpen, onClose, onSave }: AddNewsFeedModalProps) {
   );
 }
 
-const defaultNewsFeeds: NewsFeed[] = [
+const sampleNews: NewsFeed[] = [
   {
     id: '1',
     type: 'manual',
@@ -341,6 +342,16 @@ const defaultNewsFeeds: NewsFeed[] = [
   },
 ];
 
+/** What a site starts with: its own news when it has some, else the samples. */
+const ownNews = SITE_NEWS[localStorage.getItem('careinn-hospital-id') || ''];
+const defaultNewsFeeds: NewsFeed[] = ownNews ?? sampleNews;
+/** On a site with its own news, the samples saved before it had them give way to its news. */
+const withoutSamples = (list: NewsFeed[]): NewsFeed[] => {
+  if (!ownNews) return list;
+  const kept = list.filter(n => !sampleNews.some(s => s.id === n.id && s.title === n.title && s.englishDescription === n.englishDescription));
+  return kept.length === list.length ? list : [...ownNews.filter(n => !kept.some(k => k.id === n.id)), ...kept];
+};
+
 export default function NewsFeedPage() {
   const [newsFeeds, setNewsFeeds] = useState<NewsFeed[]>(() => {
     // Load from localStorage on initial render
@@ -362,7 +373,7 @@ export default function NewsFeedPage() {
           if (parsed.length === 0) {
             return defaultNewsFeeds;
           }
-          return parsed;
+          return withoutSamples(parsed);
         } catch (e) {
           return defaultNewsFeeds;
         }

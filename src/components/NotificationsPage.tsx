@@ -1500,7 +1500,7 @@ export default function NotificationsPage() {
                       value={scheduleDate}
                       onChange={(e) => setScheduleDate(e.target.value)}
                       className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4EBEE3]/50 focus:border-[#4EBEE3] transition-all text-[14px] text-[#16274D]"
-                      style={{ accentColor: '#4EBEE3' }}
+                      style={{ accentColor: 'var(--brand-main, #4EBEE3)' }}
                     />
                   </div>
                   <div>
@@ -1513,7 +1513,7 @@ export default function NotificationsPage() {
                       value={scheduleTime}
                       onChange={(e) => setScheduleTime(e.target.value)}
                       className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4EBEE3]/50 focus:border-[#4EBEE3] transition-all text-[14px] text-[#16274D]"
-                      style={{ accentColor: '#4EBEE3' }}
+                      style={{ accentColor: 'var(--brand-main, #4EBEE3)' }}
                     />
                   </div>
                 </div>
@@ -1562,7 +1562,7 @@ export default function NotificationsPage() {
                       value={scheduleTime}
                       onChange={(e) => setScheduleTime(e.target.value)}
                       className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4EBEE3]/50 focus:border-[#4EBEE3] transition-all text-[14px] text-[#16274D]"
-                      style={{ accentColor: '#4EBEE3' }}
+                      style={{ accentColor: 'var(--brand-main, #4EBEE3)' }}
                     />
                   </div>
 
@@ -1802,7 +1802,7 @@ export default function NotificationsPage() {
                       value={scheduleDate}
                       onChange={(e) => setScheduleDate(e.target.value)}
                       className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4EBEE3]/50 focus:border-[#4EBEE3] transition-all text-[14px] text-[#16274D]"
-                      style={{ accentColor: '#4EBEE3' }}
+                      style={{ accentColor: 'var(--brand-main, #4EBEE3)' }}
                     />
                   </div>
                   <div>
@@ -1815,7 +1815,7 @@ export default function NotificationsPage() {
                       value={scheduleTime}
                       onChange={(e) => setScheduleTime(e.target.value)}
                       className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4EBEE3]/50 focus:border-[#4EBEE3] transition-all text-[14px] text-[#16274D]"
-                      style={{ accentColor: '#4EBEE3' }}
+                      style={{ accentColor: 'var(--brand-main, #4EBEE3)' }}
                     />
                   </div>
                 </div>
@@ -1864,7 +1864,7 @@ export default function NotificationsPage() {
                       value={scheduleTime}
                       onChange={(e) => setScheduleTime(e.target.value)}
                       className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4EBEE3]/50 focus:border-[#4EBEE3] transition-all text-[14px] text-[#16274D]"
-                      style={{ accentColor: '#4EBEE3' }}
+                      style={{ accentColor: 'var(--brand-main, #4EBEE3)' }}
                     />
                   </div>
 

@@ -3,6 +3,7 @@
   import react from '@vitejs/plugin-react';
   import tailwindcss from '@tailwindcss/vite';
   import path from 'path';
+  import { brandColors } from './src/theme/brandColors';
 
 function figmaAssetResolver() {
   return {
@@ -17,7 +18,7 @@ function figmaAssetResolver() {
 }
 
   export default defineConfig({
-    plugins: [react(), tailwindcss(), figmaAssetResolver()],
+    plugins: [react(), tailwindcss(), brandColors(), figmaAssetResolver()],
     resolve: {
       extensions: ['.js', '.jsx', '.ts', '.tsx', '.json'],
       alias: {

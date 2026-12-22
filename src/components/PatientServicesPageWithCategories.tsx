@@ -537,7 +537,7 @@ export default function PatientServicesPageWithCategories() {
                         checked={paginatedServices.length > 0 && paginatedServices.every(s => selectedServices.has(s.id))}
                         onChange={(e) => handleSelectAll(e.target.checked)}
                         className="w-4 h-4 rounded border-2 border-gray-400 text-[#4EBEE3] focus:ring-2 focus:ring-[#4EBEE3] cursor-pointer"
-                        style={{ accentColor: '#4EBEE3' }}
+                        style={{ accentColor: 'var(--brand-main, #4EBEE3)' }}
                       />
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-600 font-['Poppins',sans-serif] w-16">
@@ -593,7 +593,7 @@ export default function PatientServicesPageWithCategories() {
                           checked={selectedServices.has(service.id)}
                           onChange={(e) => handleSelectService(service.id, e.target.checked)}
                           className="w-4 h-4 rounded border-2 border-gray-400 text-[#4EBEE3] focus:ring-2 focus:ring-[#4EBEE3] cursor-pointer"
-                          style={{ accentColor: '#4EBEE3' }}
+                          style={{ accentColor: 'var(--brand-main, #4EBEE3)' }}
                         />
                       </td>
                       <td className="px-6 py-4">
@@ -855,7 +855,7 @@ export default function PatientServicesPageWithCategories() {
                             handleToggleItem(channel.id);
                           }}
                           className="w-4 h-4 rounded border-2 border-gray-400 text-[#4EBEE3] focus:ring-2 focus:ring-[#4EBEE3] cursor-pointer flex-shrink-0"
-                          style={{ accentColor: '#4EBEE3' }}
+                          style={{ accentColor: 'var(--brand-main, #4EBEE3)' }}
                         />
 
                         {/* Channel Image */}
@@ -913,7 +913,7 @@ export default function PatientServicesPageWithCategories() {
                               }
                             }}
                             className="w-4 h-4 rounded border-2 border-gray-400 text-[#4EBEE3] focus:ring-2 focus:ring-[#4EBEE3] cursor-pointer flex-shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
-                            style={{ accentColor: '#4EBEE3' }}
+                            style={{ accentColor: 'var(--brand-main, #4EBEE3)' }}
                           />
 
                           {/* Icon */}

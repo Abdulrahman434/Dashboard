@@ -17,8 +17,8 @@ const RANGES = { 'Today': 0, 'Last 30 days': 30, 'Last Quarter': 90, 'Last Year'
 type TimeRange = keyof typeof RANGES;
 const ALL = 'All';
 const KIND: Record<UsageRow['kind'], { type: string; color: string }> = {
-  app: { type: 'App', color: '#637381' }, module: { type: 'Screen', color: '#4EBEE3' },
-  channel: { type: 'Channel', color: '#16274D' }, pdf: { type: 'Document', color: '#637381' },
+  app: { type: 'App', color: '#637381' }, module: { type: 'Screen', color: 'var(--brand-main, #4EBEE3)' },
+  channel: { type: 'Channel', color: 'var(--brand-fill, #16274D)' }, pdf: { type: 'Document', color: '#637381' },
 };
 const total = (rows: UsageRow[]) => Object.values(secondsBySerial(rows)).reduce((n, s) => n + s, 0);
 
@@ -363,7 +363,7 @@ export default function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
                   <span 
                     className="px-3 py-1 rounded-full text-[11px] font-medium font-['Poppins',sans-serif]"
                     style={{ 
-                      backgroundColor: `${KIND[item.kind].color}10`, 
+                      backgroundColor: `color-mix(in srgb, ${KIND[item.kind].color} 6.3%, transparent)`, 
                       color: KIND[item.kind].color 
                     }}
                   >

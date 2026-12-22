@@ -14,6 +14,10 @@ import { isTvType, useSiteDevices } from '../usage/siteDevices';
 import { backendOn, currentSiteId, supabase } from '../backend/sync';
 import { getConfig, useOsenseConfig, useOsenseLog, useOsensePolling } from '../osense/feed';
 import { readIdentitySettings } from '../services/identitySettings';
+import { brandOf } from '../services/hospitalBrands';
+import { CAREINN_CHANNELS } from '../data/careinnChannels';
+import { SITE_NEWS } from '../data/siteNews';
+import hospitalProfiles from '../data/hospitalProfiles.json';
 import { duration, fetchUsage, isOnline, useLiveDevices, type LiveDevice, type UsageRow } from '../usage/tablets';
 import { useTabletFields } from '../usage/overrides';
 import { SampleTag } from '../usage/sample';
@@ -97,7 +101,16 @@ export function useSiteUsage(since: Date, lastSync: string | null) {
 export const daysAgo = (n: number) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - n); return d; };
 
 /** How many items a configuration page has saved. */
-const savedCount = (key: string): number => { try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v.length : 0; } catch { return 0; } };
+const savedCount = (key: string): number => { try { const v = JSON.parse(localStorage.getItem(key) || 'null'); return Array.isArray(v) ? v.length : startingCount(key); } catch { return 0; } };
+/** What a site with its own look starts with, until its page is first opened and saves it. */
+function startingCount(key: string): number {
+  const site = localStorage.getItem('careinn-hospital-id') || '';
+  if (!brandOf(site).dashboard) return 0;
+  if (key === 'careinn_news_feeds') return SITE_NEWS[site]?.length ?? 0;
+  if (key === 'careinn_channels') return CAREINN_CHANNELS.length;
+  if (key === 'careinn_profile_content') return (hospitalProfiles as Record<string, { categories: unknown[] }>)[site]?.categories.length ?? 0;
+  return 0;
+}
 const CONFIGURATIONS = [
   { id: 'wallpaper', title: 'Wallpaper', icon: ImagePlus, key: 'careinn_wallpapers', navKey: 'wallpaper-library' },
   { id: 'welcome', title: 'Welcome Note', icon: MessageCircle, key: 'careinn_welcome_notes', navKey: 'greeting-message' },

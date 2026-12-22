@@ -476,8 +476,8 @@ function EventsTab({
       {/* Stat cards */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
         {[
-          { label: 'EVENTS', value: totalEvents, color: '#4EBEE3' },
-          { label: 'MAIN EVENTS', value: mainEvents, color: '#4EBEE3' },
+          { label: 'EVENTS', value: totalEvents, color: 'var(--brand-fill, #4EBEE3)' },
+          { label: 'MAIN EVENTS', value: mainEvents, color: 'var(--brand-fill, #4EBEE3)' },
           { label: 'NON MAIN', value: nonMainEvents, color: '#F59E0B' },
           { label: 'INTEGRATED', value: integrated, color: '#10B981' },
           { label: 'NON INTEGRATED', value: nonIntegrated, color: '#EF4444' },
@@ -490,7 +490,7 @@ function EventsTab({
               <p className="text-[11px] font-semibold text-[#637381] uppercase tracking-wider mb-1">{stat.label}</p>
               <p className="text-[24px] font-bold text-[#16274D]">{stat.value}</p>
             </div>
-            <div className="w-9 h-9 rounded-lg flex items-center justify-center" style={{ backgroundColor: `${stat.color}18` }}>
+            <div className="w-9 h-9 rounded-lg flex items-center justify-center" style={{ backgroundColor: `color-mix(in srgb, ${stat.color} 9.4%, transparent)` }}>
               <Calendar size={18} style={{ color: stat.color }} />
             </div>
           </div>
@@ -1247,7 +1247,7 @@ function DeviceTab({
       {/* Stat cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
         {[
-          { label: 'TOTAL DEVICES', value: totalDevices, color: '#4EBEE3', icon: Monitor },
+          { label: 'TOTAL DEVICES', value: totalDevices, color: 'var(--brand-fill, #4EBEE3)', icon: Monitor },
           { label: 'CONNECTED', value: connected, color: '#10B981', icon: Wifi },
           { label: 'DISCONNECTED', value: disconnected, color: '#EF4444', icon: WifiOff },
           { label: 'WITH PATIENTS', value: withPatients, color: '#8B5CF6', icon: Users },
@@ -1262,7 +1262,7 @@ function DeviceTab({
                 <p className="text-[11px] font-semibold uppercase tracking-wider mb-1" style={{ color: stat.color }}>{stat.label}</p>
                 <p className="text-[26px] font-bold text-[#16274D]">{stat.value}</p>
               </div>
-              <div className="w-9 h-9 rounded-lg flex items-center justify-center" style={{ backgroundColor: `${stat.color}18` }}>
+              <div className="w-9 h-9 rounded-lg flex items-center justify-center" style={{ backgroundColor: `color-mix(in srgb, ${stat.color} 9.4%, transparent)` }}>
                 <StatIcon size={18} style={{ color: stat.color }} />
               </div>
             </div>

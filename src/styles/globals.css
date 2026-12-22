@@ -222,7 +222,7 @@ body {
 *[dir="rtl"]:not([data-brand-font]),
 input[dir="rtl"],
 textarea[dir="rtl"] {
-  font-family: 'Baloo Bhaijaan 2', 'Poppins', sans-serif !important;
+  font-family: var(--brand-arabic, 'Baloo Bhaijaan 2'), 'Poppins', sans-serif !important;
 }
 
 /* Fix for cropped text in labels and headings - ensure proper line-height */

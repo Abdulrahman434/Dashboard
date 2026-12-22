@@ -166,8 +166,8 @@ function PillButton({
       className="px-4 py-1.5 rounded-lg text-[13px] font-semibold transition-all font-['Poppins',sans-serif]"
       style={{
         backgroundColor: active ? '#E0F7FD' : '#F3F4F6',
-        color: active ? '#4EBEE3' : '#6B7280',
-        border: `1.5px solid ${active ? '#4EBEE3' : 'transparent'}`,
+        color: active ? 'var(--brand-main, #4EBEE3)' : '#6B7280',
+        border: `1.5px solid ${active ? 'var(--brand-main, #4EBEE3)' : 'transparent'}`,
       }}
     >
       {label}

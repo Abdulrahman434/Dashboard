@@ -6,19 +6,26 @@
  * the same recipe the patient app should use.
  */
 import { useEffect, useState } from 'react';
+import { brandOf } from '../../services/hospitalBrands';
 import type { CategoryTone } from '../../services/careSuiteService';
 
 const IDENTITY_KEY = 'careinn-identity-settings'; // written by IdentitySettingsPage
 export const DEFAULT_PRIMARY = '#4EBEE3';
 export const ALERT_RED = '#E5484D';
 
+/** Until a colour is saved: the brand's, for a site whose dashboard follows it. */
+function startPrimary(): string {
+  const b = brandOf(localStorage.getItem('careinn-hospital-id') || '');
+  return b.dashboard ? b.primary : DEFAULT_PRIMARY;
+}
+
 function readPrimary(): string {
   try {
     const raw = localStorage.getItem(IDENTITY_KEY);
     const c = raw ? JSON.parse(raw)?.primaryColor : null;
-    return typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : DEFAULT_PRIMARY;
+    return typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : startPrimary();
   } catch {
-    return DEFAULT_PRIMARY;
+    return startPrimary();
   }
 }
 

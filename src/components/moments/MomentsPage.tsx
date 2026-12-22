@@ -1152,7 +1152,7 @@ function PreviewTab({ hospital }: { hospital: string }) {
 }
 
 // ── Screen schedule ──────────────────────────────────────────────────────────
-const PRIORITY_COLOR: Record<Priority, string> = { critical: '#EF4444', high: '#F59E0B', normal: '#4EBEE3', low: '#94A3B8' };
+const PRIORITY_COLOR: Record<Priority, string> = { critical: '#EF4444', high: '#F59E0B', normal: 'var(--brand-fill, #4EBEE3)', low: '#94A3B8' };
 const priorityLabel = (p: Priority) => PRIORITIES.find(x => x.value === p)?.label ?? p;
 
 /** What one bedside screen shows through a day, worked out with the bedside's own rotation rules (src/moments/plan.ts). */

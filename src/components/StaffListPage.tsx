@@ -45,7 +45,7 @@ function Avatar({
   type: 'Doctor' | 'Nurse';
   size?: number;
 }) {
-  const bg = type === 'Doctor' ? '#8B5CF6' : '#4EBEE3';
+  const bg = type === 'Doctor' ? '#8B5CF6' : 'var(--brand-fill, #4EBEE3)';
   const initial = name.trim().charAt(0).toUpperCase() || '?';
   return (
     <div
@@ -84,8 +84,8 @@ function TypeBadge({ type }: { type: 'Doctor' | 'Nurse' }) {
     <span
       className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[12px] font-medium font-['Poppins',sans-serif]"
       style={{
-        backgroundColor: isDoctor ? '#EDE9FE' : '#E0F7FD',
-        color: isDoctor ? '#8B5CF6' : '#4EBEE3',
+        backgroundColor: isDoctor ? '#EDE9FE' : 'var(--brand-tint, #E0F7FD)',
+        color: isDoctor ? '#8B5CF6' : 'var(--brand-fill, #4EBEE3)',
       }}
     >
       {type}

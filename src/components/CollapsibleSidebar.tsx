@@ -93,6 +93,7 @@ import {
 } from 'lucide-react';
 import { Fingerprint, Sparkles, UsersRound } from 'lucide-react';
 import imgCareInnLogo from "figma:asset/1527704e7ade377192f897bbb5d87c3293623da3.png";
+import { useSiteLook } from "../theme/DashboardLook";
 import { useNurseStations } from '../hooks/useNurseStations';
 import { useCareSuiteTeams } from '../hooks/useCareSuite';
 
@@ -287,6 +288,7 @@ const navigationItems: MenuItem[] = [
 ];
 
 export default function CollapsibleSidebar({ activeItem, onItemClick, onLogout, isMobileMenuOpen, onMobileMenuClose, onUpdatePassword, onUpdateTerminalPassword }: CollapsibleSidebarProps) {
+  const siteLook = useSiteLook();
   // The account signed in on this browser (set at sign-in).
   const signedIn = (() => { try { const u = JSON.parse(localStorage.getItem('careinn-user-info') || 'null'); return { name: u?.name || 'Admin', email: u?.email || '' }; } catch { return { name: 'Admin', email: '' }; } })();
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -429,18 +431,18 @@ export default function CollapsibleSidebar({ activeItem, onItemClick, onLogout, 
         <div className="h-[100px] flex items-center justify-center border-b border-gray-200 relative shrink-0">
           <div className="flex items-center justify-center">
             {isCollapsed ? (
-              <div className="w-[70px] h-[88px]">
+              <div className={siteLook ? 'w-[42px] h-[42px]' : 'w-[70px] h-[88px]'}>
                 <img 
-                  src={imgCareInnLogo} 
-                  alt="CareInn" 
+                  src={siteLook?.icon ?? imgCareInnLogo} 
+                  alt={siteLook?.name ?? 'CareInn'} 
                   className="w-full h-full object-contain" 
                 />
               </div>
             ) : (
-              <div className="w-[170px] h-[85px]">
+              <div className={siteLook ? 'w-[140px] h-[60px]' : 'w-[170px] h-[85px]'}>
                 <img 
-                  src={imgCareInnLogo} 
-                  alt="CareInn" 
+                  src={siteLook?.logo ?? imgCareInnLogo} 
+                  alt={siteLook?.name ?? 'CareInn'} 
                   className="w-full h-full object-contain" 
                 />
               </div>

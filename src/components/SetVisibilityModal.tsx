@@ -242,7 +242,7 @@ export default function SetVisibilityModal({
                           checked={filteredAndSortedTerminals.length > 0 && filteredAndSortedTerminals.every(t => selectedTerminals.includes(t.id))}
                           onChange={handleSelectAll}
                           className="w-5 h-5 rounded border-2 border-gray-300 text-[#4EBEE3] focus:ring-2 focus:ring-[#4EBEE3]/20 cursor-pointer"
-                          style={{ accentColor: '#4EBEE3' }}
+                          style={{ accentColor: 'var(--brand-main, #4EBEE3)' }}
                         />
                       </th>
                       <th 
@@ -314,7 +314,7 @@ export default function SetVisibilityModal({
                             checked={selectedTerminals.includes(terminal.id)}
                             onChange={() => handleTerminalSelect(terminal.id)}
                             className="w-5 h-5 rounded border-2 border-gray-300 text-[#4EBEE3] focus:ring-2 focus:ring-[#4EBEE3]/20 cursor-pointer"
-                            style={{ accentColor: '#4EBEE3' }}
+                            style={{ accentColor: 'var(--brand-main, #4EBEE3)' }}
                             onClick={(e) => e.stopPropagation()}
                           />
                         </td>
