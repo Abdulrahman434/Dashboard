@@ -36,11 +36,14 @@ export interface HospitalBrand {
   englishFont: string; arabicFont: string;
   /** Set when the site's own dashboard follows its brand (theme/DashboardLook) instead of CareInn's; icon = its small square mark. */
   dashboard?: { icon: string };
+  /** Set when the site's bedside screens show its brand instead of CareInn's: its images as public links (this build's files can't be loaded there). */
+  screens?: { logo: string; logoDark: string; background: string };
 }
 
 /** The only site whose screens follow its Identity settings for now. */
 export const CAREINN_SITE = 'org-demo';
 
+const TV = 'https://tv.careinn.com';
 const BRANDS: Record<string, HospitalBrand> = {
   [CAREINN_SITE]: { name: 'CareInn Hospital', nameAr: 'مستشفى كير إن', shortName: 'CareInn', logo: careinnLogo, logoDark: careinnLogoDark, background: careinnBg, primary: '#16274D', accent: '#4EBEE3', englishFont: 'Mulish', arabicFont: 'Almarai' },
   burjeel: { name: 'Burjeel Hospital', nameAr: 'مستشفى برجيل', shortName: 'Burjeel', logo: burjeelLogo, logoDark: null, background: burjeelBg, primary: '#871C55', accent: '#C5A571', englishFont: 'Montserrat', arabicFont: 'Almarai' },
@@ -51,14 +54,13 @@ const BRANDS: Record<string, HospitalBrand> = {
   // Fakeeh Riyadh: the Fakeeh brand without the Jeddah line in the logo, and the Riyadh building.
   'dsfh-riyadh': { name: 'Dr. Soliman Fakeeh Hospital Riyadh', nameAr: 'مستشفى الدكتور سليمان فقيه الرياض', shortName: 'DSFH Riyadh', logo: dsfhRiyadhLogo, logoDark: dsfhRiyadhLogoDark, background: dsfhRiyadhBg, primary: '#008AAB', accent: '#D10044', englishFont: 'Mulish', arabicFont: 'Almarai' },
   // BITS Arabia: logo and colours from its brand guideline.
-  'bits-arabia': { name: 'BITS Arabia', nameAr: 'بيتس أرابيا', shortName: 'BITS', logo: bitsLogo, logoDark: bitsLogoDark, background: bitsBg, primary: '#EC2137', accent: '#646667', englishFont: 'Poppins', arabicFont: 'Tajawal', dashboard: { icon: bitsIcon } },
+  'bits-arabia': { name: 'BITS Arabia', nameAr: 'بيتس أرابيا', shortName: 'BITS', logo: bitsLogo, logoDark: bitsLogoDark, background: bitsBg, primary: '#EC2137', accent: '#646667', englishFont: 'Poppins', arabicFont: 'Tajawal', dashboard: { icon: bitsIcon }, screens: { logo: `${TV}/media/bits-arabia/logo.svg`, logoDark: `${TV}/media/bits-arabia/logo-white.svg`, background: `${TV}/media/bits-arabia/circ-4.jpg` } },
   imc: { name: 'International Medical Center', nameAr: 'المركز الطبي الدولي', shortName: 'IMC', logo: imcLogo, logoDark: null, background: imcBg, primary: '#015A9C', accent: '#B68A35', englishFont: 'Mulish', arabicFont: 'Almarai' },
 };
 
 /** The patient TVs (CareInn TV, tv.careinn.com): how each hospital's TV looks today (its brand file there).
  *  The starting point of the CareTV tab in Identity settings. Hospitals without a TV look of their own show the
  *  CareInn TV design in their bedside look. Images are public links on tv.careinn.com. */
-const TV = 'https://tv.careinn.com';
 const TV_LOOKS: Record<string, HospitalBrand> = {
   [CAREINN_SITE]: { name: 'CareInn Demo Hospital', nameAr: 'مستشفى كير إن التجريبي', shortName: 'CareInn', logo: `${TV}/_blob/5ec943ed145f4db0f43e19efaa46976e`, logoDark: null, background: `${TV}/media/careinn/circ-1.jpg`, primary: '#0E1E2C', accent: '#4EBEE3', englishFont: 'Nunito Sans', arabicFont: 'Tajawal' },
   dallah: { name: 'Dallah Hospital Al Nakheel', nameAr: 'مستشفى دله النخيل', shortName: 'Dallah', logo: `${TV}/media/dallah/logo-white.png`, logoDark: null, background: `${TV}/media/dallah/circ-6.jpg`, primary: '#141A1E', accent: '#3CCBDA', englishFont: 'Mulish', arabicFont: 'Almarai' },

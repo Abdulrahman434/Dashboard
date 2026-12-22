@@ -7,7 +7,7 @@ import { useState, type ReactNode } from 'react';
 import { ChevronRight, Loader2, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import { useAdminDb } from '../store/adminStore';
-import { cityByName } from '../store/cities';
+import { cityByName, clockOf } from '../store/cities';
 import { Btn, ConfirmDialog, DataTable, IconBtn, Modal, StatusBadge, fmtAgo, type Column } from '../ui';
 import { fetchOnce, refreshApis, useApiState } from '../../moments/apis';
 import { uid, updateMoments, useMomentsDb } from '../../moments/store';
@@ -105,7 +105,7 @@ function ApiDialog({ initial, isNew, onClose }: { initial: DataApi; isNew: boole
           </label>
           <Btn variant="secondary" disabled={testing} onClick={test}>{testing ? <Loader2 size={15} className="animate-spin" /> : <ChevronRight size={15} />}Test</Btn>
         </div>
-        {city && <div className="text-[12px] text-[#6B7280]">{city.name}, {city.country} · {city.lat}, {city.lng} · {city.tz}</div>}
+        {city && <div className="text-[12px] text-[#6B7280]">{city.name}, {city.country} · {city.lat}, {city.lng} · {clockOf(city.tz)}</div>}
         {err && <div className="text-[13px] text-red-600">{err}</div>}
         {a.variables.length > 0 && (
           <div><Label>Variables</Label>

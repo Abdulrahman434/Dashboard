@@ -87,9 +87,18 @@ export const readIdentitySettings = (): IdentitySettings => ({ ...defaultIdentit
 const changedFromBase = (s: IdentitySettings, base: IdentitySettings) =>
   Object.fromEntries(Object.entries(s).filter(([k, v]) => k !== 'customFonts' && v !== (base as any)[k])) as Partial<IdentitySettings>;
 
+/** A TV has a dark tile surface (its primary) and one strong colour for icons and the selected tile (its secondary).
+ *  Where that strong colour is the hospital's main colour (BITS red, Fakeeh teal), a new main colour goes there too. */
+function forPlatform(changed: Partial<IdentitySettings>, platform: Platform, site: string): Partial<IdentitySettings> {
+  const tv = brandOf(site, 'caretv'), bed = brandOf(site);
+  if (platform !== 'caretv' || tv === bed || tv.accent === bed.accent) return changed;
+  const { primaryColor, secondaryColor: _, ...rest } = changed;
+  return primaryColor ? { ...rest, secondaryColor: primaryColor } : rest;
+}
+
 /** How a platform's tab looks: the platform's own look, then the default the hospital set, then that tab's own values. */
 export function platformView(s: IdentitySettings, platform: Platform, over: PlatformOverrides, site = siteId()): IdentitySettings {
-  return { ...defaultIdentityFor(site, platform), ...changedFromBase(s, defaultIdentityFor(site)), ...over[platform], customFonts: s.customFonts };
+  return { ...defaultIdentityFor(site, platform), ...forPlatform(changedFromBase(s, defaultIdentityFor(site)), platform, site), ...over[platform], customFonts: s.customFonts };
 }
 
 /** Throws when the browser has no space left. Platform tabs keep only what differs from the default. */
@@ -101,7 +110,7 @@ export function saveIdentitySettings(s: IdentitySettings, platforms: PlatformOve
   for (const { id } of PLATFORMS) {
     const o = platforms[id];
     if (!o) continue;
-    const under = { ...defaultIdentityFor(siteId(), id), ...changedFromBase(s, base) };
+    const under = platformView(s, id, {});
     const diff = Object.fromEntries(Object.entries(o).filter(([k, v]) => k !== 'customFonts' && v !== (under as any)[k]));
     if (Object.keys(diff).length) kept[id] = diff;
   }
@@ -112,8 +121,8 @@ export function saveIdentitySettings(s: IdentitySettings, platforms: PlatformOve
 
 /** What the bedside screens receive (moment settings → "identity"): only what the hospital set itself, plus its Arabic name. */
 export interface ScreenIdentity {
-  name?: string; name_ar?: string;
-  /** Colours, only when the hospital set them (primary; accent = secondary). */
+  name?: string; name_ar?: string; short_name?: string;
+  /** Colours, only when the hospital set them (primary; accent = secondary). On the TV: primary = tile surface, accent = icons and selected tile. */
   primary?: string; accent?: string;
   logo?: string; logo_dark?: string; background?: string;
   font_en?: ScreenFont; font_ar?: ScreenFont;
@@ -123,10 +132,11 @@ export interface ScreenFont { name: string; files?: FontFile[] }
 /** What one platform's screens receive: the default, with what that platform's tab overrides.
  *  CareInn15 → settings.identity, CareTV → settings.identity_tv, CareSign → settings.identity_sign. */
 export function screenIdentity(platform: Platform = 'careinn15'): ScreenIdentity {
-  const base = defaultIdentityFor();
   const over = readPlatformOverrides()[platform] ?? {};
   const own: Partial<IdentitySettings> = { ...ownIdentity(), ...over };
   const all = { ...readIdentitySettings(), ...over };
+  const { primaryColor, secondaryColor } = changedFromBase(readIdentitySettings(), defaultIdentityFor());
+  const colours = { ...forPlatform({ primaryColor, secondaryColor }, platform, siteId()), ...over };
   const link = (v?: string | null) => (v && /^https?:/.test(v) ? v : undefined);
   const font = (name?: string): ScreenFont | undefined => {
     if (!name) return undefined;
@@ -134,11 +144,22 @@ export function screenIdentity(platform: Platform = 'careinn15'): ScreenIdentity
     return { name, ...(files?.length ? { files } : {}) };
   };
   return {
-    name: own.hospitalName, name_ar: (over.hospitalNameAr ?? all.hospitalNameAr) || undefined,
-    primary: own.primaryColor && (own.primaryColor !== base.primaryColor || over.primaryColor) ? own.primaryColor : undefined,
-    accent: own.secondaryColor && (own.secondaryColor !== base.secondaryColor || over.secondaryColor) ? own.secondaryColor : undefined,
+    name: own.hospitalName, name_ar: (over.hospitalNameAr ?? all.hospitalNameAr) || undefined, short_name: own.hospitalShortName || undefined,
+    primary: colours.primaryColor || undefined, accent: colours.secondaryColor || undefined,
     logo: link(own.logo), logo_dark: link(own.logoDark), background: link(own.hospitalImage),
     font_en: font(own.englishFont), font_ar: font(own.arabicFont),
+  };
+}
+
+/** The look a site's bedside screens start from when it isn't CareInn's (BITS Arabia): what Identity settings shows
+ *  before the hospital changes anything. What it saved goes over it. Undefined for the other sites. */
+export function siteLook(site: string): ScreenIdentity | undefined {
+  const b = brandOf(site);
+  if (!b.screens) return undefined;
+  return {
+    name: b.name, name_ar: b.nameAr, short_name: b.shortName, primary: b.primary, accent: b.accent,
+    logo: b.screens.logo, logo_dark: b.screens.logoDark, background: b.screens.background,
+    font_en: { name: b.englishFont }, font_ar: { name: b.arabicFont },
   };
 }
 

@@ -29,4 +29,9 @@ export const CITIES: City[] = [
   { name: 'Cairo', nameAr: 'القاهرة', country: 'Egypt', countryCode: 'EG', lat: 30.0444, lng: 31.2357, tz: 'Africa/Cairo' },
 ];
 
+/** A time zone as its difference from GMT ("GMT+3"). Zones are named after one city for a whole country (Jeddah's is
+ *  "Asia/Riyadh"), which reads as the wrong city. */
+export const clockOf = (tz: string) =>
+  new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'shortOffset' }).formatToParts(new Date()).find(p => p.type === 'timeZoneName')?.value ?? tz;
+
 export const cityByName = (name: string | undefined) => CITIES.find(c => c.name.toLowerCase() === (name ?? '').trim().toLowerCase());

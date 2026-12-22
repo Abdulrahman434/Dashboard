@@ -10,6 +10,7 @@ import hospitalProfiles from '../data/hospitalProfiles.json';
 import type { ScreenProfile } from './profileScreens';
 import type { ScreenChannels } from './channelScreens';
 import type { MomentSettings } from '../moments/types';
+import { siteLook } from './identitySettings';
 
 const CAREINN = 'org-demo';
 const PUBLIC_DASHBOARD = ((import.meta as any).env?.VITE_PUBLIC_DASHBOARD_URL as string | undefined) || 'https://dashboard.careinn.com';
@@ -35,10 +36,15 @@ export const emptySettings = (site: string): MomentSettings => ({
   quiet_hours_start: '22:00', quiet_hours_end: '06:00', default_show_for_min: 20, signage_allowed: false,
 });
 
+const filled = <T extends object>(o: T | undefined) => Object.fromEntries(Object.entries(o ?? {}).filter(([, v]) => v != null)) as Partial<T>;
+
 /** The site's settings with its defaults filled in. */
 export function withScreenDefaults(site: string, saved: MomentSettings | undefined): MomentSettings | null {
   const profile = saved?.profile ?? HOSPITAL_PROFILES[site];
   const channels = saved?.channels ?? (site === CAREINN ? careinnChannels() : undefined);
-  if (!saved && !profile && !channels) return null;
-  return { ...(saved ?? emptySettings(site)), ...(profile ? { profile } : {}), ...(channels ? { channels } : {}) };
+  // A site with a look of its own: its bedside screens get all of it, with what it saved in Identity settings over it.
+  const look = siteLook(site);
+  const identity = look && { ...look, ...filled(saved?.identity) };
+  if (!saved && !profile && !channels && !identity) return null;
+  return { ...(saved ?? emptySettings(site)), ...(profile ? { profile } : {}), ...(channels ? { channels } : {}), ...(identity ? { identity } : {}) };
 }

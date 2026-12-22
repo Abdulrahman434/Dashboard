@@ -17,7 +17,12 @@ import { getMomentsDb } from './store';
 
 /** values[apiId][site][YYYY-MM-DD][variable] = value */
 export type ApiValues = Record<string, Record<string, Record<string, Record<string, string>>>>;
-interface ApiState { values: ApiValues; ran: Record<string, { at: string; error: string | null }> }
+interface ApiState {
+  values: ApiValues;
+  ran: Record<string, { at: string; error: string | null }>;
+  /** cities[apiId][site]: the city its values were fetched for, to notice a site that moved. */
+  cities?: Record<string, Record<string, string>>;
+}
 
 const KEY = 'careinn_api_values';
 const read = (): ApiState => { try { return { values: {}, ran: {}, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { values: {}, ran: {} }; } };
@@ -64,12 +69,17 @@ export const sitesWithCity = () => getAdminDb().organizations.filter(o => !o.hid
 export async function refreshApis(apis: DataApi[], sites = sitesWithCity()): Promise<void> {
   const values: ApiValues = structuredClone(state.values);
   const ran = { ...state.ran };
+  const cities = structuredClone(state.cities ?? {});
   const today = ymd(new Date());
   for (const api of apis) {
     let error: string | null = null;
     for (const site of sites) {
       const vars = siteVars(site); if (!vars) continue;
       const per = (values[api.id] ??= {})[site] ??= {};
+      // The site moved: the days kept from its old city are wrong here, even if the new ones can't be fetched.
+      const from = cities[api.id] ??= {};
+      if (from[site] && from[site] !== vars['site.city']) for (const d of Object.keys(per)) delete per[d];
+      from[site] = vars['site.city'];
       for (let i = 0; i < Math.max(1, api.days); i++) {
         const day = new Date(); day.setDate(day.getDate() + i);
         try {
@@ -87,16 +97,33 @@ export async function refreshApis(apis: DataApi[], sites = sitesWithCity()): Pro
     }
     ran[api.id] = { at: new Date().toISOString(), error };
   }
-  save({ values, ran });
+  save({ values, ran, cities });
   schedulePublish(getMomentsDb);
 }
 
-/** Refresh once a day while the dashboard is open (the server job does it at night), and when a variable was added since. */
-export function refreshIfStale(apis: DataApi[]) {
-  const today = ymd(new Date());
-  const added = (a: DataApi) => Object.values(state.values[a.id] ?? {}).some(days => days[today] && a.variables.some(v => !(v in days[today])));
-  const stale = apis.filter(a => { const r = state.ran[a.id]; return !r || ymd(new Date(r.at)) !== today || r.error || added(a); });
-  if (stale.length) void refreshApis(stale);
+/** Sites without today's values, or with another city's: added, shown again or moved since the last refresh. */
+export function sitesToFetch(values: ApiValues[string] | undefined, sites: { id: string; city: string }[], cities: Record<string, string> | undefined, today: string): string[] {
+  return sites.filter(s => !values?.[s.id]?.[today] || (cities?.[s.id] && cities[s.id] !== s.city)).map(s => s.id);
+}
+
+let refreshing = false;
+/** Refresh once a day while the dashboard is open (the server job does it at night), when a variable was added since,
+ *  and at once for a site that has none of today's values yet or changed city. */
+export async function refreshIfStale(apis: DataApi[]): Promise<void> {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    const today = ymd(new Date());
+    const added = (a: DataApi) => Object.values(state.values[a.id] ?? {}).some(days => days[today] && a.variables.some(v => !(v in days[today])));
+    const isStale = (a: DataApi) => { const r = state.ran[a.id]; return !r || ymd(new Date(r.at)) !== today || !!r.error || added(a); };
+    const stale = apis.filter(isStale), rest = apis.filter(a => !isStale(a));
+    if (stale.length) await refreshApis(stale);
+    const places = sitesWithCity().map(id => ({ id, city: siteVars(id)!['site.city'] }));
+    for (const a of rest) {
+      const missing = sitesToFetch(state.values[a.id], places, state.cities?.[a.id], today);
+      if (missing.length) await refreshApis([a], missing);
+    }
+  } finally { refreshing = false; }
 }
 
 /** A third-party card's time on a date: from the fetched values, else (for prayers) the sample time, marked not live. */
