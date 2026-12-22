@@ -7,7 +7,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { MonitorSmartphone, Plus, ArrowLeftRight, Trash2, Info } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import { useAdminDb, mutate, uid, orgName, can } from '../store/adminStore';
-import { recentlySeen, setRegistrySite, setRegistryStatus, useLiveAcross, useRegistry } from '../lib/deviceLink';
+import { placeAll, placeInRegistry, recentlySeen, retryHint, typeOfApp, useLiveAcross, useRegistry } from '../lib/deviceLink';
 import type { AdminDb, Device, DeviceType, Product } from '../store/types';
 import {
   PageHeader, PageBody, Btn, IconBtn, DataTable, StatusBadge, FilterSelect, FormDrawer, ConfirmDialog, Modal, EmptyState, Checkbox,
@@ -63,9 +63,9 @@ export default function DevicesPage() {
     const orgIds = new Set(db.organizations.map(o => o.id));
     // Web visitors (browser tests) and test rows are not devices.
     return registry.filter(r => r.status !== 'ignored' && r.info.app !== 'browser-test' && !/^CT-TEST-/i.test(r.serial) && !known.has(r.serial.toLowerCase())).map((r): Device => ({
-      id: `reg-${r.serial}`, deviceId: r.serial, serial: r.serial, type: r.info.app === 'com.careinn.tv' ? 'set-top-box' : 'bedside', model: [r.info.manufacturer, r.info.model].filter(Boolean).join(' '),
+      id: `reg-${r.serial}`, deviceId: r.serial, serial: r.serial, type: typeOfApp(r.info.app), model: [r.info.manufacturer, r.info.model].filter(Boolean).join(' '),
       androidVersion: (r.info as { android?: string }).android ?? '', careinnVersion: r.info.appVersion || r.info.uiVersion || '', ip: r.info.ip ?? '',
-      orgId: r.site && orgIds.has(r.site) ? r.site : null, registered: false,
+      orgId: r.site && orgIds.has(r.site) ? r.site : null, registered: r.status === 'registered',
       online: false, proxyRegistered: false, lastSeen: r.last_seen,
       building: '', floor: '', room: '', bed: '', groupIds: [],
     }));
@@ -87,21 +87,24 @@ export default function DevicesPage() {
       else { const x = draft.devices.find(y => y.id === d.id); if (x) x.registered = on; }
     });
     if (!ok) return;
-    await setRegistryStatus(d.serial, on ? 'registered' : 'detected');
+    const saved = await placeInRegistry(d.serial, d.orgId, on ? 'registered' : 'detected');
     reload();
+    if (!saved) return toast.error(`${d.deviceId}: could not reach the device list`, { description: retryHint(on) });
     toast.success(`${d.deviceId} ${on ? 'registered' : 'unregistered'}`);
   };
 
   /** Inline site change. Group memberships belong to one site, so they are cleared. */
-  const moveTo = (d: Device, orgId: string | null) => {
+  const moveTo = async (d: Device, orgId: string | null) => {
     if (orgId === d.orgId) return;
     const ok = mutate('device.reassign', { action: 'Reassign devices', resource: `Device ${d.deviceId}`, orgId,
       detail: `${orgName(db, d.orgId)} → ${orgName(db, orgId)}` }, draft => {
-      if (d.id.startsWith('reg-')) draft.devices.push({ ...d, id: uid('dev'), orgId, online: false, groupIds: [] });
+      if (d.id.startsWith('reg-')) draft.devices.push({ ...d, id: uid('dev'), orgId, registered: !!orgId && d.registered, online: false, groupIds: [] });
       else { const x = draft.devices.find(y => y.id === d.id); if (x) { x.orgId = orgId; x.groupIds = []; if (!orgId) x.registered = false; } }
     });
     if (!ok) return toast.error('You do not have permission to change the site');
-    setRegistrySite(d.serial, orgId).then(reload);
+    const saved = await placeInRegistry(d.serial, orgId, d.registered ? 'registered' : undefined);
+    reload();
+    if (!saved) return toast.error(`${d.deviceId}: could not reach the device list`, { description: retryHint(!!orgId && d.registered) });
     toast.success(`${d.deviceId} moved to ${orgName(db, orgId)}`);
   };
 
@@ -217,7 +220,7 @@ export default function DevicesPage() {
 />
       )}
       {details && <DeviceDetails db={db} id={details} updateFor={updateFor} onClose={() => setDetails(null)} onAssign={() => setAssign({ ids: [details] })} />}
-      {assign && <AssignDialog db={db} ids={assign.ids} onClose={() => setAssign(null)} onDone={() => { assign.clear?.(); setAssign(null); }} />}
+      {assign && <AssignDialog db={db} devices={allDevices.filter(d => assign.ids.includes(d.id))} onClose={() => setAssign(null)} onDone={() => { assign.clear?.(); setAssign(null); reload(); }} />}
       {bulkDelete && (() => {
         const sel = db.devices.filter(d => bulkDelete.ids.includes(d.id));
         const deletable = sel.filter(d => d.orgId === null);
@@ -238,15 +241,14 @@ export default function DevicesPage() {
   );
 }
 
-function AssignDialog({ db, ids, onClose, onDone }: { db: AdminDb; ids: string[]; onClose: () => void; onDone: () => void }) {
-  const devices = db.devices.filter(d => ids.includes(d.id));
+function AssignDialog({ db, devices, onClose, onDone }: { db: AdminDb; devices: Device[]; onClose: () => void; onDone: () => void }) {
   const [target, setTarget] = useState('');
   const [confirm, setConfirm] = useState(false);
   const toId = target === UNASSIGNED ? null : target || undefined;
   const from = [...new Set(devices.map(d => orgName(db, d.orgId)))].join(', ');
   const moving = devices.filter(d => toId !== undefined && d.orgId !== toId);
 
-  const apply = () => {
+  const apply = async () => {
     if (toId === undefined) return;
     const ok = mutate('device.reassign', {
       action: 'Reassign devices', resource: moving.length === 1 ? `Device ${moving[0].deviceId}` : `${moving.length} devices`,
@@ -254,9 +256,14 @@ function AssignDialog({ db, ids, onClose, onDone }: { db: AdminDb; ids: string[]
     }, d => {
       const set = new Set(moving.map(m => m.id));
       d.devices = d.devices.map(x => set.has(x.id) ? { ...x, orgId: toId, groupIds: [], registered: toId ? x.registered : false } : x);
+      // Devices that only reported themselves so far join the inventory at that site.
+      moving.filter(m => m.id.startsWith('reg-')).forEach(m => d.devices.push({ ...m, id: uid('dev'), orgId: toId, registered: !!toId && m.registered, online: false, groupIds: [] }));
     });
-    if (ok) { toast.success(`${moving.length} device${moving.length === 1 ? '' : 's'} moved to ${orgName(db, toId)}`); onDone(); }
-    else { toast.error('You do not have permission to reassign devices'); onClose(); }
+    if (!ok) { toast.error('You do not have permission to reassign devices'); return onClose(); }
+    const failed = await placeAll(moving.map(m => ({ serial: m.serial, site: toId, status: m.registered ? 'registered' as const : undefined })));
+    if (failed.length) toast.error(`Could not reach the device list for ${failed.join(', ')}`, { description: retryHint(!!toId && moving.every(m => m.registered)) });
+    else toast.success(`${moving.length} device${moving.length === 1 ? '' : 's'} moved to ${orgName(db, toId)}`);
+    onDone();
   };
 
   if (confirm) return (

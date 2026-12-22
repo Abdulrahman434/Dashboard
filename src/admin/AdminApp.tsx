@@ -3,7 +3,7 @@
  * Navy chrome = central administration; organization workspaces add a cyan
  * organization bar so admins always see which hospital they are configuring.
  */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Gauge, Building2, MonitorSmartphone, Package, LayoutGrid, Tv, Palette, Plug,
   Rocket, Server, SlidersHorizontal, ScrollText, BookOpen, ChevronLeft, ChevronRight, LogOut, UserCog,
@@ -11,7 +11,8 @@ import {
 } from 'lucide-react';
 import { navigate, useAdminPath } from './router';
 import { cx } from './ui';
-import { getSession } from './store/adminStore';
+import { can, getDb, getSession, mutate } from './store/adminStore';
+import { alignRegistry } from './lib/deviceLink';
 import { FormDrawer } from './ui';
 import { toast } from 'sonner@2.0.3';
 import OverviewPage from './pages/OverviewPage';
@@ -83,6 +84,13 @@ export default function AdminApp({ onLogout }: { onLogout: () => void }) {
   const [collapsed, setCollapsed] = useState(false);
   const [account, setAccount] = useState(false);
   const session = getSession();
+  // Devices already placed at a site here, but not yet in the list the hospital and the devices read.
+  useEffect(() => {
+    if (!can('device.manage')) return;
+    void alignRegistry(getDb()).then(serials => {
+      if (serials.length) mutate('device.manage', { action: 'Devices put at their site', resource: `${serials.length} device(s)`, detail: serials.join(', ') }, () => {});
+    });
+  }, []);
 
   const section = seg[0] ?? '';
   const inOrg = section === 'organizations' && !!seg[1];

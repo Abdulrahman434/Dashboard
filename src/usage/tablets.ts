@@ -6,8 +6,10 @@
  * - Hospital logins without tablets get sample terminals instead (sample.tsx).
  * Needs the dashboard backend (VITE_DASHBOARD_BACKEND=supabase); without it every hook returns nothing.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { backendOn, getAccess, supabase } from '../backend/sync';
+import { useAdminDb } from '../admin/store/adminStore';
+import { placedElsewhere } from './siteDevices';
 import { sampleSite, sampleSync, sampleUsage, useSampleDevices } from './sample';
 
 export interface LiveDevice {
@@ -46,7 +48,10 @@ export function useLiveDevices(): { devices: LiveDevice[]; now: number; ready: b
     const tick = setInterval(() => setNow(Date.now()), 15_000); // online turns offline after 90 s without news
     return () => { alive = false; clearInterval(tick); void sb.removeChannel(ch); };
   }, []);
-  return sample ? samples : { devices, now, ready };
+  // A tablet moved to another site in admin reports for its old one until it picks up the change: not this site's any more.
+  const db = useAdminDb();
+  const mine = useMemo(() => devices.filter(d => !placedElsewhere(db, d.serial, currentSite())), [devices, db]);
+  return sample ? samples : { devices: mine, now, ready };
 }
 
 const PAGE = 1000; // the server returns at most this many rows per request

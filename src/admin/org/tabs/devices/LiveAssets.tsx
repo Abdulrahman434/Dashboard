@@ -4,7 +4,7 @@ import { DataTable, FilterSelect, IconBtn, StatusBadge, fmtAgo, type Column } fr
 import type { Device } from '../../../store/types';
 import { orgDevices, type OrgTabProps } from '../../shared';
 import RemoteControl from './RemoteControl';
-import { recentlySeen, useLiveAcross, useRegistry } from '../../../lib/deviceLink';
+import { recentlySeen, typeOfApp, useLiveAcross, useRegistry } from '../../../lib/deviceLink';
 
 const connection = (d: Device) => (d.online ? 'online' : d.lastSeen ? 'offline' : 'never');
 
@@ -35,7 +35,7 @@ export default function LiveAssets({ org, db }: OrgTabProps) {
   const inInventory = new Set(db.devices.map(d => d.serial.toLowerCase()));
   const stored = orgDevices(db, org.id).filter(d => d.registered);
   const fromRegistry: Device[] = registry.filter(r => r.site === org.id && r.status === 'registered' && !inInventory.has(r.serial.toLowerCase())).map(r => ({
-    id: `reg-${r.serial}`, deviceId: r.serial, serial: r.serial, type: r.info.app === 'com.careinn.tv' ? 'set-top-box' : 'bedside', model: r.info.model || '', androidVersion: '',
+    id: `reg-${r.serial}`, deviceId: r.serial, serial: r.serial, type: typeOfApp(r.info.app), model: r.info.model || '', androidVersion: '',
     careinnVersion: r.info.uiVersion || '', ip: r.info.ip || '', orgId: org.id, registered: true, online: false,
     proxyRegistered: false, lastSeen: r.last_seen, building: '', floor: '', room: '', bed: '',
   } as unknown as Device));

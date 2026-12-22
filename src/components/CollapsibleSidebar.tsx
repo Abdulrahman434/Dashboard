@@ -211,7 +211,7 @@ const navigationItems: MenuItem[] = [
     subItems: [
       { id: 'careinn', label: 'CareInn15', icon: Tablet },
       { id: 'caresign', label: 'CareSign', icon: MonitorIcon },
-      { id: 'android-tv', label: 'Android TV', icon: Smartphone },
+      { id: 'android-tv', label: 'CareTV', icon: Tv },
       { id: 'bacnet-integration', label: 'Bacnet Integration', icon: Database }
     ]
   },

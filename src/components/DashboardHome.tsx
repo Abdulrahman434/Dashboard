@@ -10,8 +10,8 @@ import {
 } from 'lucide-react';
 import { XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line } from 'recharts';
 import { useAdminDb } from '../admin/store/adminStore';
-import { useRegistry } from '../admin/lib/deviceLink';
-import { backendOn, getAccess, supabase } from '../backend/sync';
+import { isTvType, useSiteDevices } from '../usage/siteDevices';
+import { backendOn, currentSiteId, supabase } from '../backend/sync';
 import { getConfig, useOsenseConfig, useOsenseLog, useOsensePolling } from '../osense/feed';
 import { readIdentitySettings } from '../services/identitySettings';
 import { duration, fetchUsage, isOnline, useLiveDevices, type LiveDevice, type UsageRow } from '../usage/tablets';
@@ -49,21 +49,21 @@ export interface Terminal {
 
 /** The site's registered tablets with their live status. Also used by the performance page. */
 export function useTerminals() {
-  const site = getAccess()?.orgId ?? 'org-demo';
+  const site = currentSiteId();
   const { devices, now, ready } = useLiveDevices();
-  const { rows: registry } = useRegistry(site);
+  const siteDevices = useSiteDevices(site);
   const fields = useTabletFields();
   const terminals = useMemo<Terminal[]>(() => {
-    const registered = registry.filter(r => r.status === 'registered');
+    const registered = siteDevices.filter(d => d.registered && !isTvType(d.type));
     return [...new Set([...devices.map(d => d.serial), ...registered.map(r => r.serial)])].sort().map(serial => {
       const live = devices.find(d => d.serial === serial);
       const f = fields[serial];
       return {
-        serial, live, firstSeen: registered.find(r => r.serial === serial)?.first_seen, online: !!live && isOnline(live, now),
+        serial, live, firstSeen: registered.find(r => r.serial === serial)?.registry?.first_seen, online: !!live && isOnline(live, now),
         activated: f?.isActive ?? true, room: f?.roomNo || live?.room || '', group: f?.group || '',
       };
     });
-  }, [devices, registry, fields, now]);
+  }, [devices, siteDevices, fields, now]);
   const lastSync = devices.reduce<string | null>((m, d) => d.last_usage_upload && (!m || d.last_usage_upload > m) ? d.last_usage_upload : m, null);
   const online = terminals.filter(t => t.online);
   return {

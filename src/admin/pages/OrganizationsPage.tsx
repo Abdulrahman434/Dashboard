@@ -6,9 +6,9 @@ import { useLiveDb } from '../lib/deviceLink';
  */
 import { CITIES } from '../store/cities';
 import { useEffect, useState } from 'react';
-import { backendOn } from '../../backend/sync';
+import { backendOn, openSiteDashboard } from '../../backend/sync';
 import { fetchSiteKeys, rotateSiteKey, type SiteKey } from '../../usage/tablets';
-import { Building2, Plus, Eye, EyeOff, LayoutList, LayoutGrid, KeyRound, Copy } from 'lucide-react';
+import { Building2, Plus, Eye, EyeOff, LayoutList, LayoutGrid, KeyRound, Copy, MonitorSmartphone } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import { useAdminDb, mutate, uid, orgDeviceStats, subscriptionStatus } from '../store/adminStore';
 import type { Organization, DeploymentType, Group } from '../store/types';
@@ -98,6 +98,7 @@ export default function OrganizationsPage() {
       : <span className="text-[#9CA3AF]">None</span>; } }] : []),
     { key: 'actions', header: '', className: 'w-10', render: o => (
       <span onClick={e => e.stopPropagation()} className="inline-flex">
+        <IconBtn label={`Open the dashboard of ${o.name}`} perm="org.manage" onClick={() => { openSiteDashboard(o.id).catch(e => toast.error(e instanceof Error ? e.message : String(e))); }}><MonitorSmartphone size={15} /></IconBtn>
         {backendOn && <IconBtn label={`Tablet key for ${o.name}`} perm="org.manage" onClick={() => setKeyFor(o)}><KeyRound size={15} /></IconBtn>}
         {o.hidden
           ? <IconBtn label={`Show ${o.name}`} perm="org.manage" onClick={() => setHidden(o, false)}><Eye size={15} /></IconBtn>

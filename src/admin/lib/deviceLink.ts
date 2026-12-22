@@ -99,6 +99,10 @@ export function connectDevice(orgId: string, state: () => DeviceState, run: (typ
 
 /* ─── Shared registry (Supabase "devices" table) and visitor totals ─── */
 
+/** What a device is, from the app it runs: CareInn TV on a set-top box, CareInn TV for Samsung on the TV itself, CareInn on a bedside terminal. */
+export const APP_TYPES: Record<string, 'bedside' | 'set-top-box' | 'tv'> = { 'com.careinn.bedside': 'bedside', 'com.careinn.tv': 'set-top-box', 'com.careinn.tv.samsung': 'tv' };
+export const typeOfApp = (app?: string) => APP_TYPES[app ?? ''] ?? 'bedside';
+
 export interface RegistryDevice {
   serial: string; site: string | null; status: 'detected' | 'registered' | 'ignored';
   info: { model?: string; manufacturer?: string; androidId?: string; ip?: string; app?: string; appVersion?: string; uiVersion?: string; screen?: string; language?: string };
@@ -125,11 +129,40 @@ export async function setRegistryStatus(serial: string, status: RegistryDevice['
   return r.ok;
 }
 
-/** Point a reported device at another site in the shared registry. */
-export async function setRegistrySite(serial: string, siteId: string | null): Promise<boolean> {
-  if (!deviceLinkConfigured) return false;
-  const r = await rest(`devices?serial=eq.${encodeURIComponent(serial)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ site: siteId }) });
-  return r.ok;
+/** Puts a device at a site in the shared registry, which the hospital's pages, the tablets and the TVs read.
+ *  Leaving a site also ends its registration. A device that never reported has no row yet: nothing to change. */
+export async function placeInRegistry(serial: string, siteId: string | null, status?: 'registered' | 'detected'): Promise<boolean> {
+  if (!deviceLinkConfigured) return true;
+  const st = siteId ? status : 'detected';
+  try {
+    const r = await rest(`devices?serial=eq.${encodeURIComponent(serial)}`, { method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ site: siteId, ...(st ? { status: st } : {}) }) });
+    return r.ok;
+  } catch { return false; }
+}
+
+/** What to do when a change could not reach the registry: registered devices are sent again on the next load (alignRegistry). */
+export const retryHint = (resent: boolean) => resent ? 'Saved here only. Reload this page to send it again.' : 'Saved here only: the device still follows its old place. Undo the change, then make it again.';
+
+/** Places several devices; returns the serials that could not be saved. */
+export async function placeAll(list: { serial: string; site: string | null; status?: 'registered' | 'detected' }[]): Promise<string[]> {
+  const ok = await Promise.all(list.map(d => placeInRegistry(d.serial, d.site, d.status)));
+  return list.filter((_, i) => !ok[i]).map(d => d.serial);
+}
+
+/** Once per page load, registered devices whose registry row says otherwise are put at their site: devices assigned
+ *  before the registry followed, and ones registered by serial before they first reported. Only on load, while the
+ *  inventory is fresh, so a page left open never undoes a later move. */
+let checkedRegistry = false;
+export async function alignRegistry(db: AdminDb): Promise<string[]> {
+  if (checkedRegistry || !deviceLinkConfigured) return [];
+  checkedRegistry = true;
+  const rows = await fetchRegistry('*').catch(() => []);
+  const wrong = db.devices.filter(d => d.orgId && d.registered).flatMap(d => {
+    const r = rows.find(x => x.serial.toLowerCase() === d.serial.toLowerCase());
+    return r && r.status !== 'ignored' && (r.site !== d.orgId || r.status !== 'registered') ? [{ serial: r.serial, site: d.orgId, status: 'registered' as const }] : [];
+  });
+  const failed = await placeAll(wrong);
+  return wrong.map(w => w.serial).filter(s => !failed.includes(s));
 }
 
 /** Devices that keep no live connection (CareInn TV on Android TV / set-top boxes) report to the registry every

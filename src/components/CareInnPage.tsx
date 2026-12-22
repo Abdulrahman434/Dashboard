@@ -4,8 +4,8 @@ import { toast } from 'sonner@2.0.3';
 import { SingleSelectDropdown } from './UnifiedDropdown';
 import DeviceModal from './DeviceModal';
 import { isOnline, useLiveDevices } from '../usage/tablets';
-import { useRegistry, useLiveDevices as usePresence } from '../admin/lib/deviceLink';
-import { backendOn, getAccess } from '../backend/sync';
+import { isTvType, useSiteDevices } from '../usage/siteDevices';
+import { backendOn, currentSiteId } from '../backend/sync';
 import { setTabletField, useTabletFields } from '../usage/overrides';
 import { SampleTag } from '../usage/sample';
 import { patientAt, useCurrentPatients, useOsensePolling } from '../osense/feed';
@@ -122,7 +122,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
   
   // Row Actions states
   const [openRowMenuId, setOpenRowMenuId] = useState<string | null>(null);
-  const [menuPosition, setMenuPosition] = useState<{ top: number; left: number } | null>(null);
+  const [menuPosition, setMenuPosition] = useState<{ top?: number; bottom?: number; left: number } | null>(null);
   const [selectedRowDeviceId, setSelectedRowDeviceId] = useState<string>('');
   const [selectedRowServer, setSelectedRowServer] = useState<string>('');
   
@@ -359,11 +359,11 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
 
   // Real tablets reporting to the server (live status), listed first; the rest is the sample inventory.
   const { devices: liveDevices, now: liveNow } = useLiveDevices();
-  // Tablets registered in admin → Devices (registry), online while connected to the site's live channel.
-  const site = getAccess()?.orgId ?? 'org-demo';
-  const { rows: registry } = useRegistry(site);
-  const presence = usePresence(site);
-  const registered = registry.filter(r => r.status === 'registered');
+  // Every device admin put at this site, online while connected to the site's live channel. TVs are on Device Manager → CareTV.
+  const site = currentSiteId();
+  const siteDevices = useSiteDevices(site);
+  const placed = siteDevices.filter(d => !isTvType(d.type));
+  const placedOf = (serial: string) => siteDevices.find(d => d.serial === serial);
   const fields = useTabletFields();
   useOsensePolling();
   const patients = useCurrentPatients();
@@ -376,33 +376,35 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
   /** A real tablet's row: server status + what staff set here + the O-sense patient in its room and bed. */
   const realRow = (serial: string, base: { reporting: boolean; online: boolean; group: string; ui?: string }): Device => {
     const f = fields[serial] ?? {};
-    const room = f.roomNo ?? (liveDevices.find(l => l.serial === serial)?.room ?? '');
-    const bed = f.bedNo ?? '';
+    const inv = placedOf(serial)?.inventory; // what admin set, until staff set it here
+    const room = f.roomNo ?? (liveDevices.find(l => l.serial === serial)?.room || inv?.room || '');
+    const bed = f.bedNo ?? inv?.bed ?? '';
     const p = patientAt(patients, room, bed);
-    const warning = !base.online ? undefined
+    const warning = placedOf(serial)?.registered === false ? 'At this site, but not registered yet. CareInn registers it in admin → Device Inventory.'
+      : !base.online ? undefined
       : !base.reporting ? `Connected, but not sending its status${base.ui ? ` (UI ${base.ui})` : ''}. Update the screen to UI ${MIN_UI} or later.`
       : older(base.ui, MIN_UI) ? `Running an old version (UI ${base.ui}). Update to UI ${MIN_UI} or later.`
       : !room && !bed ? 'Room and bed are not set, so no patient can be matched to this tablet.'
       : undefined;
     return {
-      id: `real-${serial}`, deviceId: serial, mrn: p?.mrn ?? '', roomNo: room, bedNo: bed, building: f.building ?? '', floor: f.floor ?? '',
+      id: `real-${serial}`, deviceId: serial, mrn: p?.mrn ?? '', roomNo: room, bedNo: bed, building: f.building ?? inv?.building ?? '', floor: f.floor ?? inv?.floor ?? '',
       poc: f.poc ?? '', group: f.group ?? '', server: 'CareInn cloud', isConnected: base.online, isActive: f.isActive ?? true, tag: f.tag ?? '',
       selected: realSelected.has(serial), warning,
     };
   };
   const liveRows: Device[] = [
     ...liveDevices.filter(l => !devices.some(d => d.deviceId === l.serial)).map(l => {
-      const reg = registry.find(r => r.serial === l.serial);
-      return realRow(l.serial, { reporting: isOnline(l, liveNow), online: isOnline(l, liveNow) || !!presence[l.serial], group: 'Live tablet', ui: presence[l.serial]?.version || reg?.info.uiVersion });
+      const p = placedOf(l.serial);
+      return realRow(l.serial, { reporting: isOnline(l, liveNow), online: isOnline(l, liveNow) || !!p?.online, group: 'Live tablet', ui: p?.presence?.version || p?.registry?.info.uiVersion });
     }),
-    ...registered.filter(r => !liveDevices.some(l => l.serial === r.serial) && !devices.some(d => d.deviceId === r.serial)).map(r =>
-      realRow(r.serial, { reporting: false, online: !!presence[r.serial], group: 'Registered tablet', ui: presence[r.serial]?.version || r.info.uiVersion })),
+    ...placed.filter(r => !liveDevices.some(l => l.serial === r.serial) && !devices.some(d => d.deviceId === r.serial)).map(r =>
+      realRow(r.serial, { reporting: false, online: r.online, group: 'Registered tablet', ui: r.presence?.version || r.registry?.info.uiVersion })),
   ];
   const isReal = (id: string) => id.startsWith('real-');
   const serialOf = (id: string) => id.slice(5);
   // With the backend on, only real tablets are listed: no sample terminals in any tab.
   const realInfos: DeviceInfo[] = liveRows.map(d => {
-    const reg = registry.find(r => r.serial === d.deviceId); const p = presence[d.deviceId]; const l = liveDevices.find(x => x.serial === d.deviceId);
+    const s = placedOf(d.deviceId); const reg = s?.registry; const p = s?.presence; const l = liveDevices.find(x => x.serial === d.deviceId);
     return { id: d.id, deviceId: d.deviceId, mrn: d.mrn, appVersion: l?.app_version || p?.version || reg?.info.appVersion || '', ipAddress: p?.ip || reg?.info.ip || '',
       patientId: '', deviceExtension: '', connected: d.isConnected, logs: '', selected: false };
   });
@@ -511,7 +513,9 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
   const paginatedDeviceActions = getCurrentPageData(filteredDeviceActions);
   const paginatedDeviceServices = getCurrentPageData(filteredDeviceServices);
 
-  const hasSelectedDevices = devices.some(device => device.selected);
+  // Ticked rows, sample terminals and real tablets alike.
+  const selectedRows = [...liveRows, ...withLive(devices)].filter(d => d.selected);
+  const hasSelectedDevices = selectedRows.length > 0;
 
   // Inline edit handler
   const handleInlineEdit = (id: string, field: string, newValue: any) => {
@@ -543,6 +547,11 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
 
   const handleToggleSelectAll = () => {
     const allSelected = paginatedDevices.every(device => device.selected);
+    setRealSelected(prev => {
+      const n = new Set(prev);
+      paginatedDevices.filter(d => isReal(d.id)).forEach(d => { if (allSelected) n.delete(d.deviceId); else n.add(d.deviceId); });
+      return n;
+    });
     setDevices(prev => prev.map(device => {
       if (paginatedDevices.find(pd => pd.id === device.id)) {
         return { ...device, selected: !allSelected };
@@ -702,11 +711,27 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
   };
 
   // Bulk Actions handlers
-  const getSelectedDevices = () => {
-    return devices.filter(d => d.selected);
+  const getSelectedDevices = () => selectedRows;
+  /** Remote commands don't reach real tablets yet: say so instead of showing success. */
+  const notSentToReal = (what: string) => {
+    if (!selectedRows.some(d => isReal(d.id))) return false;
+    toast.info(`${what} not sent`, { description: `${what} can't be sent to the tablets from here yet.` });
+    return true;
+  };
+  const setActive = (on: boolean) => {
+    selectedRows.filter(d => isReal(d.id)).forEach(d => setTabletField(d.deviceId, { isActive: on }));
+    setDevices(prev => prev.map(d => d.selected ? { ...d, isActive: on } : d));
+    toast.success(on ? 'Terminals Activated' : 'Terminals Deactivated', {
+      description: `${selectedRows.length} terminal(s) ${on ? 'activated' : 'deactivated'}`, duration: 2000,
+    });
+  };
+  const handleBulkRestart = () => {
+    if (notSentToReal('Restart')) return;
+    toast.success('Terminals Restarted', { description: `${selectedRows.length} terminal(s) are restarting`, duration: 2000 });
   };
 
   const handleBulkRefresh = () => {
+    if (notSentToReal('Refresh')) return;
     const selected = getSelectedDevices();
     toast.success('Terminals Refreshed', {
       description: `${selected.length} terminal(s) have been refreshed`,
@@ -715,6 +740,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
   };
 
   const handleBulkClearData = () => {
+    if (notSentToReal('Clear Data')) return;
     const selected = getSelectedDevices();
     if (confirm(`Are you sure you want to clear data for ${selected.length} terminal(s)? This action cannot be undone.`)) {
       toast.success('Data Cleared', {
@@ -758,6 +784,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
 
   const handleDeselectAll = () => {
     setDevices(prev => prev.map(d => ({ ...d, selected: false })));
+    setRealSelected(new Set());
   };
 
   const handleDeviceClick = (deviceId: string) => {
@@ -957,11 +984,11 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
                     <div className="flex items-center gap-2">
                       <div className="w-8 h-8 bg-[#4EBEE3] rounded-lg flex items-center justify-center">
                         <span className="text-white text-[14px] font-semibold font-['Poppins',sans-serif]">
-                          {devices.filter(d => d.selected).length}
+                          {selectedRows.length}
                         </span>
                       </div>
                       <span className="text-[14px] font-medium text-[#16274D] font-['Poppins',sans-serif]">
-                        {devices.filter(d => d.selected).length === 1 ? 'terminal' : 'terminals'} selected
+                        {selectedRows.length === 1 ? 'terminal' : 'terminals'} selected
                       </span>
                     </div>
                     
@@ -1032,15 +1059,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
                           </button>
                           <button
                             onClick={() => {
-                              const selected = getSelectedDevices();
-                              const updatedDevices = devices.map(d => 
-                                d.selected ? { ...d, isActive: true } : d
-                              );
-                              setDevices(updatedDevices);
-                              toast.success('Terminals Activated', {
-                                description: `${selected.length} terminal(s) have been activated`,
-                                duration: 2000,
-                              });
+                              setActive(true);
                               setIsQuickActionsOpen(false);
                             }}
                             className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors text-left border-t border-gray-100"
@@ -1054,15 +1073,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
                           </button>
                           <button
                             onClick={() => {
-                              const selected = getSelectedDevices();
-                              const updatedDevices = devices.map(d => 
-                                d.selected ? { ...d, isActive: false } : d
-                              );
-                              setDevices(updatedDevices);
-                              toast.success('Terminals Deactivated', {
-                                description: `${selected.length} terminal(s) have been deactivated`,
-                                duration: 2000,
-                              });
+                              setActive(false);
                               setIsQuickActionsOpen(false);
                             }}
                             className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors text-left border-t border-gray-100"
@@ -1506,10 +1517,11 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
                             <button
                               onClick={(e) => {
                                 const rect = e.currentTarget.getBoundingClientRect();
-                                setMenuPosition({
-                                  top: rect.top - 8,
-                                  left: rect.right - 224 // 224px = width of menu (w-56 = 14rem = 224px)
-                                });
+                                // 224px = menu width (w-56); about 250px tall. Near the bottom it opens upward.
+                                const left = rect.right - 224;
+                                setMenuPosition(window.innerHeight - rect.bottom < 260
+                                  ? { bottom: window.innerHeight - rect.top + 4, left }
+                                  : { top: rect.bottom + 4, left });
                                 setOpenRowMenuId(openRowMenuId === device.id ? null : device.id);
                                 setSelectedRowDeviceId(device.deviceId);
                               }}
@@ -1536,7 +1548,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
         server={selectedDeviceServer}
         onClose={handleCloseModal}
         live={liveDevices.find(l => l.serial === selectedDeviceId)}
-        real={registered.some(r => r.serial === selectedDeviceId)}
+        real={siteDevices.some(d => d.serial === selectedDeviceId)}
         groups={liveRows.some(r => r.deviceId === selectedDeviceId) ? groupNames : undefined}
         group={liveRows.find(r => r.deviceId === selectedDeviceId)?.group}
         onGroupChange={g => { if (liveRows.some(r => r.deviceId === selectedDeviceId)) { setTabletField(selectedDeviceId, { group: g }); toast.success('Terminal Updated', { description: 'Changes saved' }); } }}
@@ -2077,7 +2089,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
                     Management
                   </h2>
                   <p className="text-[13px] text-[#637381] font-['Poppins',sans-serif] mt-0.5">
-                    Manage {devices.filter(d => d.selected).length} selected terminal(s)
+                    Manage {selectedRows.length} selected terminal(s)
                   </p>
                 </div>
               </div>
@@ -2288,7 +2300,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
                     <button
                       onClick={() => {
                         toast.success('Refresh Terminal', {
-                          description: `Refreshing ${devices.filter(d => d.selected).length} terminal(s)`,
+                          description: `Refreshing ${selectedRows.length} terminal(s)`,
                           duration: 2000,
                         });
                       }}
@@ -2305,7 +2317,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
                     <button
                       onClick={() => {
                         toast.success('Restart', {
-                          description: `Restarting ${devices.filter(d => d.selected).length} terminal(s)`,
+                          description: `Restarting ${selectedRows.length} terminal(s)`,
                           duration: 2000,
                         });
                       }}
@@ -2322,7 +2334,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
                     <button
                       onClick={() => {
                         toast.success('Clear Data', {
-                          description: `Clearing data on ${devices.filter(d => d.selected).length} terminal(s)`,
+                          description: `Clearing data on ${selectedRows.length} terminal(s)`,
                           duration: 2000,
                         });
                       }}
@@ -2339,7 +2351,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
                     <button
                       onClick={() => {
                         toast.success('Activate', {
-                          description: `Activating ${devices.filter(d => d.selected).length} terminal(s)`,
+                          description: `Activating ${selectedRows.length} terminal(s)`,
                           duration: 2000,
                         });
                       }}
@@ -2356,7 +2368,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
                     <button
                       onClick={() => {
                         toast.success('Deactivate', {
-                          description: `Deactivating ${devices.filter(d => d.selected).length} terminal(s)`,
+                          description: `Deactivating ${selectedRows.length} terminal(s)`,
                           duration: 2000,
                         });
                       }}
@@ -2376,7 +2388,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
               {/* Selected Terminals List */}
               <div>
                 <h3 className="text-[16px] font-semibold text-[#16274D] font-['Poppins',sans-serif] mb-4">
-                  Selected Terminals ({devices.filter(d => d.selected).length})
+                  Selected Terminals ({selectedRows.length})
                 </h3>
                 <div className="max-h-48 overflow-y-auto border-2 border-gray-200 rounded-lg">
                   {devices.filter(d => d.selected).map((device) => (
@@ -2411,7 +2423,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
               <button
                 onClick={() => {
                   toast.success('Management Applied', {
-                    description: `Changes applied to ${devices.filter(d => d.selected).length} terminal(s)`,
+                    description: `Changes applied to ${selectedRows.length} terminal(s)`,
                     duration: 2000,
                   });
                   setIsManagementModalOpen(false);
@@ -2430,8 +2442,9 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
         <div 
           className="fixed w-56 bg-white rounded-lg shadow-xl border-2 border-gray-200 z-[100] overflow-hidden row-actions-menu"
           style={{
-            top: `${menuPosition.top}px`,
-            left: `${menuPosition.left}px`
+            top: menuPosition.top,
+            bottom: menuPosition.bottom,
+            left: menuPosition.left
           }}
         >
           <button
@@ -2481,7 +2494,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
           
           <button
             onClick={() => {
-              const device = devices.find(d => d.id === openRowMenuId);
+              const device = [...liveRows, ...withLive(devices)].find(d => d.id === openRowMenuId);
               if (device) {
                 setIsMoreActionsModalOpen(true);
                 setSelectedRowDeviceId(device.deviceId);
@@ -2559,7 +2572,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
       <BulkActionsModal
         isOpen={isBulkActionsModalOpen}
         onClose={() => setIsBulkActionsModalOpen(false)}
-        selectedCount={devices.filter(d => d.selected).length}
+        selectedCount={selectedRows.length}
         sipExtension={sipExtension}
         setSipExtension={setSipExtension}
         sipUsername={sipUsername}
@@ -2582,7 +2595,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
         setPrayerTimes={setPrayerTimes}
         onUpdateAPK={() => {
           toast.success('APK Update Initiated', {
-            description: `CareInn APK update has been queued for ${devices.filter(d => d.selected).length} terminal(s)`,
+            description: `CareInn APK update has been queued for ${selectedRows.length} terminal(s)`,
             duration: 2000,
           });
         }}

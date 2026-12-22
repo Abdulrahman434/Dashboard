@@ -1,0 +1,137 @@
+/**
+ * Device Manager → CareTV: the TVs and set-top boxes at this site. CareInn puts each one at a site in admin
+ * (Device Inventory); the TV then shows that site's screens. The room and bed set here are what the TV shows
+ * (device_place reads careinn-device-overrides). Online: the box reported within the last 2.5 minutes.
+ */
+import { useState } from 'react';
+import { ArrowUpDown, Circle, ExternalLink, MonitorOff, Search, Tv, Wifi } from 'lucide-react';
+import { toast } from 'sonner@2.0.3';
+import { currentSiteId } from '../backend/sync';
+import { setTabletField, useTabletFields, type TabletFields } from '../usage/overrides';
+import { isTvType, useSiteDevices } from '../usage/siteDevices';
+import { DEVICE_TYPE_LABEL, fmtAgo } from '../admin/ui';
+import InlineEditCell from './InlineEditCell';
+import TablePagination from './TablePagination';
+
+const FONT = "font-['Poppins',sans-serif]";
+const PLACE = [['roomNo', 'Room'], ['bedNo', 'Bed'], ['building', 'Bldg'], ['floor', 'Floor']] as const;
+type Conn = 'all' | 'connected' | 'disconnected';
+
+export default function CareTVPage() {
+  const site = currentSiteId();
+  const all = useSiteDevices(site).filter(d => isTvType(d.type));
+  const fields = useTabletFields();
+  const [q, setQ] = useState('');
+  const [conn, setConn] = useState<Conn>('all');
+  const [sort, setSort] = useState<{ key: string; asc: boolean }>({ key: 'serial', asc: true });
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(25);
+
+  const rows = all.map(d => {
+    const f = fields[d.serial] ?? {}, i = d.inventory, r = d.registry?.info;
+    return {
+      serial: d.serial, online: d.online, registered: d.registered, lastSeen: d.lastSeen,
+      type: DEVICE_TYPE_LABEL[d.type], model: [r?.manufacturer, r?.model].filter(Boolean).join(' ') || i?.model || '',
+      roomNo: f.roomNo ?? i?.room ?? '', bedNo: f.bedNo ?? i?.bed ?? '', building: f.building ?? i?.building ?? '', floor: f.floor ?? i?.floor ?? '',
+      app: r?.appVersion || i?.careinnVersion || '', ip: d.presence?.ip || r?.ip || i?.ip || '',
+    };
+  });
+  const online = rows.filter(r => r.online).length;
+  const shown = rows
+    .filter(r => conn === 'all' || (conn === 'connected') === r.online)
+    .filter(r => `${r.serial} ${r.type} ${r.model} ${r.roomNo} ${r.bedNo} ${r.ip}`.toLowerCase().includes(q.trim().toLowerCase()))
+    .sort((a, b) => String((a as any)[sort.key]).localeCompare(String((b as any)[sort.key]), undefined, { numeric: true }) * (sort.asc ? 1 : -1));
+  const pages = Math.max(1, Math.ceil(shown.length / perPage));
+  const at = Math.min(page, pages);
+  const visible = shown.slice((at - 1) * perPage, at * perPage);
+
+  const save = (serial: string, key: keyof TabletFields, value: string) => {
+    setTabletField(serial, { [key]: value });
+    toast.success('TV updated', { description: 'The TV shows it within a minute.' });
+  };
+
+  const th = `px-3 py-4 text-left text-[13px] font-semibold text-[#16274D] ${FONT} tracking-wide`;
+  const td = `px-3 py-4 text-[13px] text-[#16274D] ${FONT}`;
+  const head = (key: string, label: string) => (
+    <th key={key} className={`${th} cursor-pointer hover:bg-gray-100 transition-colors`} onClick={() => setSort(s => ({ key, asc: s.key === key ? !s.asc : true }))}>
+      <span className="inline-flex items-center gap-2">{label}<ArrowUpDown size={14} className={sort.key === key ? 'text-[#4EBEE3]' : 'text-gray-400'} /></span>
+    </th>
+  );
+
+  return (
+    <div className="h-full overflow-auto p-3 md:p-5 lg:p-7">
+      <div className="mb-5 md:mb-6 flex items-center gap-3">
+        <div className="w-10 h-10 bg-[#4EBEE3]/10 rounded-lg flex items-center justify-center"><Tv size={20} className="text-[#4EBEE3]" /></div>
+        <div className="flex-1">
+          <h2 className={`text-[24px] font-semibold text-[#16274D] ${FONT}`}>CareTV</h2>
+          <p className={`text-[14px] text-[#6B7280] ${FONT}`}>TVs and set-top boxes at this hospital</p>
+        </div>
+        <a href={`https://tv.careinn.com/?site=${encodeURIComponent(site)}`} target="_blank" rel="noreferrer"
+          className={`h-[42px] px-4 inline-flex items-center gap-2 rounded-lg bg-[#4EBEE3] text-white text-[14px] font-medium hover:bg-[#3da8cc] ${FONT}`}>
+          <ExternalLink size={16} />Open this hospital's TV
+        </a>
+      </div>
+
+      <div className="grid grid-cols-3 gap-4 mb-6">
+        {([['all', 'Total TVs', rows.length, Tv], ['connected', 'Connected', online, Wifi], ['disconnected', 'Disconnected', rows.length - online, MonitorOff]] as const).map(([id, label, n, Icon]) => (
+          <button key={id} aria-pressed={conn === id} onClick={() => { setConn(id); setPage(1); }}
+            className={`bg-white rounded-xl border-2 shadow-sm hover:shadow-md transition-all text-left flex items-center justify-between px-6 py-3 ${conn === id ? 'border-[#4EBEE3] ring-2 ring-[#4EBEE3]/20' : 'border-gray-200'}`}>
+            <span className="flex flex-col gap-1.5">
+              <span className={`text-[13px] font-medium text-[#637381] ${FONT}`}>{label}</span>
+              <span className={`text-[28px] font-semibold text-[#16274D] ${FONT} leading-none`}>{n}</span>
+            </span>
+            <span className="flex items-center justify-center w-[52px] h-[52px] rounded-lg bg-[#4EBEE3]/10"><Icon size={22} className="text-[#4EBEE3]" /></span>
+          </button>
+        ))}
+      </div>
+
+      <div className="bg-white rounded-xl border-2 border-gray-200 shadow-sm overflow-hidden">
+        <div className="p-4 border-b-2 border-gray-200">
+          <div className="relative max-w-sm">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input value={q} onChange={e => { setQ(e.target.value); setPage(1); }} placeholder="Search serial, room or model" aria-label="Search TVs"
+              className={`w-full pl-9 pr-3 py-2.5 border-2 border-gray-200 rounded-lg text-[14px] ${FONT} focus:outline-none focus:border-[#4EBEE3]`} />
+          </div>
+        </div>
+        {visible.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead><tr className="bg-gray-50 border-b-2 border-gray-200">
+                {head('serial', 'Device ID')}{head('type', 'Type')}{head('model', 'Model')}{PLACE.map(([k, l]) => head(k, l))}{head('app', 'App')}{head('ip', 'IP address')}<th className={th}>Status</th>
+              </tr></thead>
+              <tbody>
+                {visible.map(r => (
+                  <tr key={r.serial} className="border-b border-gray-100 hover:bg-gray-50">
+                    <td className={`${td} font-medium`}>{r.serial}</td>
+                    <td className={td}>{r.type}</td>
+                    <td className={td}>{r.model || '—'}</td>
+                    {PLACE.map(([k]) => <td key={k} className={td}><InlineEditCell value={r[k]} placeholder="Not set" onSave={v => save(r.serial, k, v)} /></td>)}
+                    <td className={td}>{r.app || '—'}</td>
+                    <td className={td}>{r.ip || '—'}</td>
+                    <td className={`${td} whitespace-nowrap`}>
+                      {r.registered ? (
+                        <span className="inline-flex items-center gap-2"><Circle size={12} strokeWidth={0} className={r.online ? 'fill-green-600' : 'fill-red-600'} />{r.online ? 'Online' : r.lastSeen ? `Offline · ${fmtAgo(r.lastSeen)}` : 'Never connected'}</span>
+                      ) : (
+                        <span className="inline-flex items-center gap-2" title="At this site, but not registered yet. CareInn registers it in admin → Device Inventory; until then the TV does not show this hospital.">
+                          <span className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-amber-400 text-white text-[12px] font-bold leading-none">!</span>Not registered
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center text-center py-14 px-5">
+            <div className="w-14 h-14 rounded-full bg-[#f7f8fb] flex items-center justify-center text-[#9099ab] mb-3"><Tv size={26} /></div>
+            <div className={`font-semibold text-[#16274D] ${FONT}`}>{rows.length ? 'No TVs match' : 'No TVs at this hospital yet'}</div>
+            <div className={`text-[13px] text-[#5d6678] mt-1 ${FONT}`}>{rows.length ? 'Clear the search or pick Total TVs.' : 'A TV appears here once CareInn puts it at this site.'}</div>
+          </div>
+        )}
+        <TablePagination currentPage={at} totalItems={shown.length} itemsPerPage={perPage} onPageChange={setPage}
+          onItemsPerPageChange={n => { setPerPage(n); setPage(1); }} itemLabel="TVs" />
+      </div>
+    </div>
+  );
+}

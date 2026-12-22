@@ -9,9 +9,9 @@ import { Activity, BedDouble, ChevronDown, Clock, Download, FileText, HeartHands
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { toast } from 'sonner@2.0.3';
 import { SingleSelectDropdown } from './UnifiedDropdown';
-import { getAccess } from '../backend/sync';
+import { currentSiteId } from '../backend/sync';
 import { useAdminDb } from '../admin/store/adminStore';
-import { useRegistry } from '../admin/lib/deviceLink';
+import { isTvType, useSiteDevices } from '../usage/siteDevices';
 import { duration, fetchUsage, isOnline, requestSync, useLiveDevices, type UsageRow } from '../usage/tablets';
 import { useTabletFields } from '../usage/overrides';
 import { SampleTag } from '../usage/sample';
@@ -34,11 +34,11 @@ export default function AnalyticsPage({ isPrintView = false }: { onNavigate?: (p
   const [error, setError] = useState('');
   const [syncing, setSyncing] = useState(false);
 
-  const site = getAccess()?.orgId ?? 'org-demo';
+  const site = currentSiteId();
   const org = useAdminDb().organizations.find(o => o.id === site);
   const logo = useMemo(readLogo, []);
   const { devices: live, now } = useLiveDevices();
-  const { rows: registry } = useRegistry(site);
+  const siteDevices = useSiteDevices(site);
   const fields = useTabletFields();
 
   const lastSync = live.reduce<string | null>((m, d) => d.last_usage_upload && (!m || d.last_usage_upload > m) ? d.last_usage_upload : m, null);
@@ -55,12 +55,12 @@ export default function AnalyticsPage({ isPrintView = false }: { onNavigate?: (p
   }, [since, lastSync]);
 
   const terminals = useMemo(() => {
-    const serials = new Set([...live.map(d => d.serial), ...registry.filter(r => r.status === 'registered').map(r => r.serial)]);
+    const serials = new Set([...live.map(d => d.serial), ...siteDevices.filter(d => d.registered && !isTvType(d.type)).map(r => r.serial)]);
     return [...serials].sort().map(serial => {
       const d = live.find(x => x.serial === serial);
       return { serial, live: d, online: !!d && isOnline(d, now), room: fields[serial]?.roomNo || d?.room || '', group: fields[serial]?.group || '', ward: fields[serial]?.poc || '' };
     });
-  }, [live, registry, fields, now]);
+  }, [live, siteDevices, fields, now]);
   const online = terminals.filter(t => t.online);
 
   const keyOf = (serial: string) => viewBy === 'By Patient Groups' ? fields[serial]?.group || 'No group' : fields[serial]?.poc || 'No ward';

@@ -27,6 +27,7 @@ import ChannelsPage from './ChannelsPage';
 import ChannelTypePage from './ChannelTypePage';
 import ChannelManagerPage from './ChannelManagerPage';
 import CareInnPage from './CareInnPage';
+import CareTVPage from './CareTVPage';
 import CareSignPage from './CareSignPage';
 import FeedbackManagerPage from './FeedbackManagerPage';
 import FeedbackReportPage from './FeedbackReportPage';
@@ -259,7 +260,7 @@ export default function Dashboard({ onLogout }: DashboardProps) {
       case 'caresign':
         return <CareSignPage />;
       case 'android-tv':
-        return <EmptyState title="Android TV" />;
+        return <CareTVPage />;
       case 'bacnet-integration':
         return <EmptyState title="Bacnet Integration" />;
 

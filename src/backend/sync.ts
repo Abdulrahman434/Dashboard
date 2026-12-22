@@ -37,6 +37,8 @@ const isLocal = (k: string) => LOCAL_ONLY.has(k) || k.startsWith('careinn-auth')
 export interface Access { email: string; role: 'super-admin' | 'site-admin'; orgId: string | null }
 let access: Access | null = null;
 export const getAccess = () => access;
+/** The site this dashboard is showing. */
+export const currentSiteId = () => access?.orgId ?? (localStorage.getItem('careinn-hospital-id') || 'org-demo');
 
 const scopeOf = (k: string) => (CENTRAL.has(k) ? 'central' : access?.orgId ?? 'central');
 
@@ -107,6 +109,19 @@ export async function signOut() {
   if (pending.size) await flush();
   await supabase().auth.signOut();
   clearSiteData();
+}
+
+/** Opens another site's dashboard (full-access account only). The site on screen is saved and cleared from this
+ *  browser first, so nothing of it is copied to the other one. */
+export async function openSiteDashboard(site: string) {
+  if (backendOn) {
+    if (access?.role !== 'super-admin') throw new Error('Only the full-access account can open another site.');
+    if (pending.size) await flush();
+    if (pending.size) throw new Error('The last changes are not saved to the server yet. Try again in a moment.');
+    clearSiteData();
+  }
+  rawSet.call(localStorage, 'careinn-hospital-id', site);
+  window.location.href = '/';
 }
 
 /** Removes the saved data of the account that was signed in, so the next account loads only its own. */

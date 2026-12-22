@@ -8,11 +8,14 @@ import {
 } from '../../../ui';
 import type { AdminDb, Device, DeviceType } from '../../../store/types';
 import { DEVICE_TYPES, orgDevices, orgGroups, type OrgTabProps } from '../../shared';
-import { setRegistryStatus } from '../../../lib/deviceLink';
+import { placeAll, placeInRegistry, retryHint } from '../../../lib/deviceLink';
 import DetectedDevices from './DetectedDevices';
 
 interface LocForm { building: string; floor: string; room: string; bed: string; groupIds: string[] }
 interface NewForm { serial: string }
+
+/** The change is saved here; says so when the list the hospital and the devices read could not be reached. */
+const warnUnsaved = (serials: string[], resent = false) => { if (serials.length) toast.error(`Could not reach the device list for ${serials.join(', ')}`, { description: retryHint(resent) }); };
 
 /** Returns an error message when registering `count` more devices of `type` would exceed the license. */
 function capacityError(db: AdminDb, orgId: string, type: DeviceType, count: number): string | null {
@@ -54,6 +57,7 @@ export default function RegisterAssets({ org, db }: OrgTabProps) {
       });
     });
     if (!ok) return toast.error('You do not have permission to manage devices.');
+    void placeAll(targets.map(d => ({ serial: d.serial, site: org.id, status: value ? 'registered' : 'detected' }))).then(f => warnUnsaved(f, value));
     toast.success(`${targets.length} device(s) ${value ? 'registered' : 'unregistered'}`);
   };
 
@@ -80,6 +84,7 @@ export default function RegisterAssets({ org, db }: OrgTabProps) {
       if (x) Object.assign(x, { orgId: null, registered: false, groupIds: [], building: '', floor: '', room: '', bed: '' });
     });
     if (!ok) return toast.error('You do not have permission to reassign devices.');
+    void placeAll([{ serial: d.serial, site: null }]).then(f => warnUnsaved(f));
     toast.success(`${d.serial} returned to inventory`);
   };
 
@@ -186,7 +191,7 @@ export default function RegisterAssets({ org, db }: OrgTabProps) {
               });
             });
             if (!ok) return toast.error('You do not have permission to manage devices.');
-            setRegistryStatus(serial, 'registered'); // if it already reported from the APK
+            void placeInRegistry(serial, org.id, 'registered').then(saved => warnUnsaved(saved ? [] : [serial], true)); // if it already reported
             toast.success(`${serial} registered — its type is set when it connects`);
             setCreating(false);
           }}
@@ -223,6 +228,7 @@ function InventoryPicker({ db, orgId, onClose }: { db: AdminDb; orgId: string; o
       });
     });
     if (!ok) return toast.error('You do not have permission to reassign devices.');
+    void placeAll(pool.filter(d => ids.includes(d.id)).map(d => ({ serial: d.serial, site: orgId, status: 'detected' as const }))).then(f => warnUnsaved(f));
     toast.success(`${ids.length} device(s) added — register them to start using a license`);
     onClose();
   };

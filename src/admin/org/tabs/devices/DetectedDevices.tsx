@@ -4,7 +4,7 @@ import { toast } from 'sonner@2.0.3';
 import { mutate, uid } from '../../../store/adminStore';
 import { Btn, DataTable, fmtAgo, type Column } from '../../../ui';
 import type { AdminDb, Organization } from '../../../store/types';
-import { setRegistryStatus, useRegistry, type RegistryDevice } from '../../../lib/deviceLink';
+import { APP_TYPES, setRegistryStatus, typeOfApp, useRegistry, type RegistryDevice } from '../../../lib/deviceLink';
 
 /**
  * Devices running the CareInn APK that reported themselves for this site but are not
@@ -23,8 +23,8 @@ export default function DetectedDevices({ org, db }: { org: Organization; db: Ad
       detail: [r.info.manufacturer, r.info.model, r.info.appVersion && `app ${r.info.appVersion}`].filter(Boolean).join(' · ') }, draft => {
       draft.devices.push({
         id: uid('dev'), deviceId: r.serial, serial: r.serial,
-        // The type follows the app the device runs: CareInn TV on a set-top box, the CareInn APK on a bedside terminal.
-        type: r.info.app === 'com.careinn.tv' ? 'set-top-box' : 'bedside', typeKnown: r.info.app === 'com.careinn.bedside' || r.info.app === 'com.careinn.tv',
+        // The type follows the app the device runs: CareInn TV on a set-top box or a Samsung TV, the CareInn APK on a bedside terminal.
+        type: typeOfApp(r.info.app), typeKnown: !!APP_TYPES[r.info.app ?? ''],
         model: r.info.model ?? '', androidVersion: '', careinnVersion: r.info.appVersion || r.info.uiVersion || '', ip: r.info.ip ?? '',
         orgId: org.id, registered: true, online: false, proxyRegistered: false, lastSeen: r.last_seen,
         building: '', floor: '', room: '', bed: '', groupIds: [],
@@ -46,7 +46,7 @@ export default function DetectedDevices({ org, db }: { org: Organization; db: Ad
   const columns: Column<RegistryDevice>[] = [
     { key: 'serial', header: 'Serial number', sort: r => r.serial, render: r => <span className="font-medium font-mono text-[13px]">{r.serial}</span> },
     { key: 'model', header: 'Device', render: r => [r.info.manufacturer, r.info.model].filter(Boolean).join(' ') || '—' },
-    { key: 'app', header: 'App', render: r => r.info.appVersion ? `${r.info.app === 'com.careinn.tv' ? 'CareInn TV' : 'CareInn'} ${r.info.appVersion}` : (r.info.app === 'browser-test' ? 'Browser test' : '—') },
+    { key: 'app', header: 'App', render: r => r.info.appVersion ? `${typeOfApp(r.info.app) === 'bedside' ? 'CareInn' : 'CareInn TV'} ${r.info.appVersion}` : (r.info.app === 'browser-test' ? 'Browser test' : '—') },
     { key: 'ip', header: 'IP address', render: r => r.info.ip || '—' },
     { key: 'first', header: 'First seen', sort: r => r.first_seen, render: r => fmtAgo(r.first_seen) },
     { key: 'last', header: 'Last seen', sort: r => r.last_seen, render: r => fmtAgo(r.last_seen) },
