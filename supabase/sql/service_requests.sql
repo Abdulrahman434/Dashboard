@@ -75,6 +75,9 @@ create table if not exists public.service_beds (
   tablet_at timestamptz,             -- the last time a tablet told us the patient (the hospital system's answer)
   primary key (site, place)
 );
+-- false until anyone told us who is in this bed: "not known yet" is not "empty" (known, with no mrn).
+alter table public.service_beds add column if not exists known boolean not null default false;
+update public.service_beds set known = true where not known and (tablet_at is not null or mrn <> '');
 create index if not exists service_beds_mrn on public.service_beds (site, mrn);
 alter table public.service_beds enable row level security;
 revoke all on public.service_beds from anon, authenticated;
@@ -118,10 +121,17 @@ begin
   select * into b from public.service_beds where site = p_site and place = p_place for update;
   if p_mrn is not null then m := btrim(p_mrn);
   elsif b.tablet_at > now() - interval '1 day' then m := b.mrn; -- the bed's tablet knows best
-  else m := coalesce(public.service_patient(p_site, p_place), b.mrn);
+  else m := public.service_patient(p_site, p_place);
   end if;
-  if m <> b.mrn or (p_mrn is not null and (b.tablet_at is null or b.tablet_at < now() - interval '10 minutes')) then
-    update public.service_beds set mrn = m, since = case when m <> b.mrn then now() else since end,
+  if m is null then return b; end if; -- nobody knows (yet)
+  if not b.known and m <> '' then
+    -- Not a new patient: we only learn now who was there (a tablet that has just started asks the hospital system for
+    -- some seconds). What this bed asked for meanwhile is theirs; never what is older than an hour.
+    update public.service_requests set mrn = m where site = p_site and place = p_place and mrn = ''
+      and created_at >= greatest(b.since, now() - interval '1 hour');
+  end if;
+  if m <> b.mrn or not b.known or (p_mrn is not null and (b.tablet_at is null or b.tablet_at < now() - interval '10 minutes')) then
+    update public.service_beds set mrn = m, known = true, since = case when m <> b.mrn then now() else since end,
       tablet_at = case when p_mrn is not null then now() else tablet_at end
       where site = p_site and place = p_place returning * into b;
   end if;
