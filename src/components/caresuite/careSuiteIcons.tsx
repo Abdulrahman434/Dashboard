@@ -14,6 +14,7 @@ import {
   Armchair, Footprints, Moon, Ear, BookOpen, Newspaper, Gamepad2, Music, DoorOpen, Key, Lock, Blinds, Sun, VolumeX,
   Wind, Scissors, Package, Gift, Flower2, Pill, Syringe, WashingMachine, Refrigerator, Microwave, CircleHelp,
 } from 'lucide-react';
+import { TV_ICONS, TV_ICON_LABELS } from './tvIcons';
 
 export const CARESUITE_ICONS: Record<string, LucideIcon> = {
   'hand-helping': HandHelping,
@@ -91,9 +92,12 @@ export const CARESUITE_ICONS: Record<string, LucideIcon> = {
 };
 
 export const ICON_NAMES = Object.keys(CARESUITE_ICONS);
+/** CareTV's own icons, by the name they are stored under. */
+export const TV_ICON_NAMES = Object.keys(TV_ICONS).map((n) => `tv:${n}`);
 
 /** Readable label for the picker ("air-vent" → "Air vent"). */
 export const iconLabel = (name: string) => {
+  if (name.startsWith('tv:')) name = TV_ICON_LABELS[name.slice(3)] ?? name.slice(3);
   const s = name.replace(/-\d+$/, '').replace(/-/g, ' ');
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
@@ -126,8 +130,16 @@ export function useAllIcons(enabled = true): Record<string, LucideIcon> | null {
 
 export function CareSuiteIcon({ name, size = 20, className, strokeWidth = 2 }: { name?: string; size?: number; className?: string; strokeWidth?: number }) {
   const curated = name ? CARESUITE_ICONS[name] : undefined;
+  const tv = name?.startsWith('tv:') ? TV_ICONS[name.slice(3)] : undefined;
   // names outside the suggested set come from the full library
-  const all = useAllIcons(!!name && !curated);
+  const all = useAllIcons(!!name && !curated && !tv);
+  if (tv) {
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
+        {tv.map((d) => <path key={d} d={d} />)}
+      </svg>
+    );
+  }
   const Icon = curated || (name && all?.[name]) || CircleHelp;
   return <Icon size={size} className={className} strokeWidth={strokeWidth} />;
 }

@@ -50,10 +50,28 @@ association, and enables **Delete category** only after a choice:
 
 In every case the category is removed from all teams; requests are never modified.
 
-## For the patient-facing app (separate project)
+## Live on the screens (2026-12-23)
 
-The patient app must show exactly what this dashboard saved. Everything it needs is in the
-CareSuite store, and one function computes the patient view:
+- **Services.** Each change in CareSuite Manager is published to the Supabase table
+  `services_published` (one row per site, `src/services/servicesPublish.ts`): the categories,
+  items and workflow below in snake_case, the icons as SVG, and images as public links.
+- **Which screens.** An item has `platforms` (`bedside` = CareInn15, `tv` = CareTV). The
+  tablet shows the photo or icon by the category's card style; the TV always shows the icon.
+  A `tv:<name>` icon is one of CareTV's own (`src/components/caresuite/tvIcons.ts`).
+- **Requests.** Registered tablets and TVs send them with `service_request_create` and read
+  their bed's requests with `service_requests_list` (`supabase/sql/service_requests.sql`).
+  One request can hold several items; each keeps the names, type and priority it had when it
+  was sent, so deleting an item never changes a request.
+- **Same bed.** Same MRN when both are known, else the same room and bed (or only the bed).
+- **Statuses** come from Workflow, with an Arabic name (`statusAr`). Staff move them; nothing
+  moves on by itself. Renaming a status renames it on its requests.
+- **Sample data** on the CareSuite Dashboard is view only and never reaches a screen.
+- **First run.** A site gets the services its tablets and TVs already had. Samples nobody
+  changed are replaced; anything the hospital made, changed or deleted stays that way.
+
+## What the screens get
+
+One function computes the patient view:
 
 ```ts
 careSuiteService.listPatientMenu(): {
@@ -91,9 +109,9 @@ Rules it applies (the patient app should apply the same if it reads raw data):
 - Stored records written before this change have none of the new fields until an admin edits
   them, so read through these rules (or `listPatientMenu()`), not the raw fields alone.
 
-Storage today (localStorage, `// TODO(backend)` in `src/services/careSuiteService.ts`):
-`careinn_caresuite_categories`, `careinn_caresuite_library`. Changes fire the
-`careinn:caresuite-changed` window event.
+Saved per site in `careinn_caresuite_categories` and `careinn_caresuite_library` (kept in
+`dashboard_state` with the backend on). Changes fire the `careinn:caresuite-changed` window
+event, which also publishes them.
 
 ### New fields (all optional, defaulted at read time — no migration)
 
@@ -112,6 +130,8 @@ Storage today (localStorage, `// TODO(backend)` in `src/services/careSuiteServic
 | Item | `groups` | from legacy `group`; empty = every group |
 | Item | `type` | `Service Request` → `Amenity`, `Issue` → `Service` |
 | Category | `iconSvg` | none |
+| Item | `platforms` | both screens |
+| Status | `statusAr` | CareInn's Arabic for its own statuses, else none |
 
 ### Drawing categories on the patient screen
 
@@ -138,28 +158,14 @@ Storage today (localStorage, `// TODO(backend)` in `src/services/careSuiteServic
 - **Photo cards** show `item.image` as uploaded. Ask admins for product shots on a plain
   light or transparent background; the app supplies the card frame and title.
 - **Several items** (`allowMultiple`): the patient selects items, then sends once. Off:
-  tapping an item sends immediately. How a multi-item request is stored is still open (see
-  below).
-## Remaining integration work
+  tapping an item sends immediately.
 
-1. **Backend persistence and API.** The dashboard still saves to the browser's localStorage,
-   so the separate patient app cannot read it yet. A backend needs to store the fields above
-   and expose an endpoint equivalent to `listPatientMenu()` (or the raw categories + items).
-   Every write in `careSuiteService.ts` is marked `TODO(backend)`.
-2. **Patient app**: read that endpoint, show categories and items in the saved order with
-   the display names, and hide inactive categories, inactive / archived / uncategorized items.
-3. **Multi-item requests (not built yet, agreed for later).** Today one request holds one
-   `libraryItemId`. For categories with `allowMultiple`, the recommendation is one request
-   carrying a list of item ids, so the team handles them together; the Admin / team
-   dashboards and the Nurse Station would then need to show several items per request.
-4. **Request creation (patient app)**: keep sending `libraryItemId`; routing to teams is by
-   the item's category exactly as today, so no change is needed there.
-5. **Archived items in the backend**: keep archived item records (or snapshot the item name
-   onto requests) so request history stays readable after an item or category is deleted.
-   Consider an admin "restore archived item" screen.
-6. **Live refresh**: the patient app should pick up order / Active changes without a
-   reinstall (poll or push), since admins change them at any time.
-7. **Out of scope this round** (agreed): Team Members and team Active fields on the team form.
+## Remaining work
+
+1. **Meal orders** are not live yet; they stay a demo on the tablet and the TV.
+2. **A secret per device.** Today a registered serial is enough to get the site key.
+3. An admin "restore archived item" screen.
+4. Team Members and team Active fields on the team form (agreed as out of scope).
 
 ## Behaviour to be aware of
 

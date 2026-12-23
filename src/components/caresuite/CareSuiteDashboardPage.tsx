@@ -1,18 +1,37 @@
 import { useMemo, useState, useEffect } from 'react';
-import { LayoutGrid, CheckCircle2, ArrowRight, MessageSquare, UserCircle2, Search, X } from 'lucide-react';
-import { careSuiteService } from '../../services/careSuiteService';
-import { useCareSuite, useTick } from '../../hooks/useCareSuite';
+import { LayoutGrid, CheckCircle2, ArrowRight, MessageSquare, UserCircle2, Search, X, Tablet, Tv } from 'lucide-react';
+import { careSuiteService, requestTitle, SCREEN_PLATFORMS } from '../../services/careSuiteService';
+import { setSample } from '../../services/sampleRequests';
+import { useCareSuite, useServiceRooms, useTick } from '../../hooks/useCareSuite';
 import { userService, USER_EVENT, User } from '../../services/userService';
 import type { CSRequest } from '../../services/careSuiteService';
-import { cx, Btn, Badge, Card, rowCls, CareSuitePage, Metric, PriorityPill, TypeBadge, StatusPill, ElapsedBadge, Chip, ListHeader } from './careSuiteAtoms';
+import { cx, Btn, Badge, Card, rowCls, CareSuitePage, Metric, PriorityPill, TypeBadge, StatusPill, ElapsedBadge, Toggle, ListHeader } from './careSuiteAtoms';
 
 type PriorityFilter = 'All' | 'High' | 'Medium' | 'Low';
 type KPIFilter = 'All' | 'Open' | 'HighOpen' | 'Escalated' | 'CompletedToday';
 
+/** What the page shows right now: sample data, live requests, or why they are not live. */
+function DataPill({ sample, live }: Pick<ReturnType<typeof useCareSuite>, 'sample' | 'live'>) {
+  const ok = !sample && live.status === 'live';
+  const label = sample ? 'Sample data · View only' : ok ? 'Live Data' : live.status === 'connecting' ? 'Connecting…' : 'Not live';
+  return (
+    <span
+      title={sample ? undefined : live.error ?? undefined}
+      className={cx('inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full select-none shrink-0', ok ? 'text-[#1f9e75] bg-[#e7f6f0]' : 'text-[#b9770b] bg-[#fbf1de]')}
+    >
+      <span className={cx('w-1.5 h-1.5 rounded-full', ok ? 'bg-[#1f9e75] animate-pulse' : 'bg-[#b9770b]')} />
+      {label}
+    </span>
+  );
+}
+
+const sourceLabel = (s: CSRequest['source']) => SCREEN_PLATFORMS.find((p) => p.value === s)?.label ?? s;
+
 export default function CareSuiteDashboardPage({ scope, onNavigate, restrictToRoomNos }: { scope: 'admin' | string; onNavigate: (route: string) => void; restrictToRoomNos?: string[] }) {
   useTick(30000);
 
-  const { library, workflow, teams, requests } = useCareSuite();
+  const { workflow, teams, requests, sample, live } = useCareSuite();
+  const rooms = useServiceRooms(sample);
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('All');
   const [kpiFilter, setKpiFilter] = useState<KPIFilter>('All');
   const [searchQuery, setSearchQuery] = useState('');
@@ -47,18 +66,18 @@ export default function CareSuiteDashboardPage({ scope, onNavigate, restrictToRo
   }, [searchQuery, priorityFilter, teamFilter, typeFilter, dateFilter, kpiFilter]);
 
   const visibleDevices = useMemo(() => {
-    let devices = careSuiteService.listDevices();
+    let devices = rooms;
     if (scope !== 'admin') {
       const currentTeam = teams.find(t => t.id === scope);
       if (!currentTeam) return [];
       const allowedDeviceIds = new Set(currentTeam.roomDeviceIds);
-      devices = devices.filter(d => allowedDeviceIds.has(d.id));
+      devices = devices.filter(d => allowedDeviceIds.has(d.id) || allowedDeviceIds.has(d.deviceId));
     }
     if (restrictToRoomNos) {
       devices = devices.filter(d => restrictToRoomNos.includes(d.roomNo));
     }
     return devices;
-  }, [teams, scope, restrictToRoomNos]);
+  }, [rooms, teams, scope, restrictToRoomNos]);
 
   const terminalStatus = workflow[workflow.length - 1]?.status;
 
@@ -80,12 +99,12 @@ export default function CareSuiteDashboardPage({ scope, onNavigate, restrictToRo
 
   const filtered = visible
     .filter((r) => {
-      const item = library.find((l) => l.id === r.libraryItemId);
       if (searchQuery) {
         const q = searchQuery.toLowerCase();
         if (
           !r.room.toLowerCase().includes(q) &&
-          !item?.nameEn.toLowerCase().includes(q) &&
+          !requestTitle(r).toLowerCase().includes(q) &&
+          !r.mrn.toLowerCase().includes(q) &&
           !r.comment?.toLowerCase().includes(q)
         ) {
           return false;
@@ -93,7 +112,7 @@ export default function CareSuiteDashboardPage({ scope, onNavigate, restrictToRo
       }
       if (priorityFilter !== 'All' && r.priority !== priorityFilter) return false;
       if (teamFilter !== 'All' && r.assignedTeamId !== teamFilter) return false;
-      if (typeFilter !== 'All' && item?.type !== typeFilter) return false;
+      if (typeFilter !== 'All' && r.type !== typeFilter) return false;
       if (dateFilter === 'Today') {
         if (new Date(r.createdAt).toDateString() !== new Date().toDateString()) return false;
       } else if (dateFilter === 'Last 7 Days') {
@@ -132,13 +151,15 @@ export default function CareSuiteDashboardPage({ scope, onNavigate, restrictToRo
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-[24px] font-semibold text-[#16274D] font-['Poppins',sans-serif]">{title}</h1>
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1f9e75] bg-[#e7f6f0] px-2 py-0.5 rounded-full select-none shrink-0">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#1f9e75] animate-pulse" />
-                Live Data
-              </span>
+              <DataPill sample={sample} live={live} />
             </div>
             <div className="text-[14px] text-[#6B7280]">{subtitle}</div>
           </div>
+        </div>
+        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2 text-[13px] text-[#5d6678] select-none" title="Shows made-up requests, only to look at. Nothing here is sent or saved.">
+          Sample data
+          <Toggle on={sample} onClick={() => { setSelectedRequest(null); setSample(!sample); }} />
         </div>
         <div className="flex bg-[#eef1f7] p-1 rounded-lg">
           <button 
@@ -153,6 +174,7 @@ export default function CareSuiteDashboardPage({ scope, onNavigate, restrictToRo
           >
             Ward View
           </button>
+        </div>
         </div>
       </div>
 
@@ -210,7 +232,10 @@ export default function CareSuiteDashboardPage({ scope, onNavigate, restrictToRo
               <LayoutGrid size={32} className="mx-auto text-[#9099ab]" />
               <div className="font-semibold text-[#16274D] mt-3">No requests</div>
               <div className="text-[#5d6678] mt-1">
-                {scope === 'admin' ? 'No requests yet.' : 'Nothing assigned to this team yet.'}
+                {!sample && live.error ? live.error
+                  : visible.length ? 'No requests match the filters.'
+                  : scope !== 'admin' ? 'Nothing assigned to this team yet.'
+                  : 'Requests from registered CareInn15 and CareTV screens appear here as they are sent.'}
               </div>
             </div>
           ) : (
@@ -230,7 +255,6 @@ export default function CareSuiteDashboardPage({ scope, onNavigate, restrictToRo
                   ]}
                 />
                 {filtered.map((r) => {
-                  const item = library.find((l) => l.id === r.libraryItemId);
                   const matchingStep = workflow.find((s) => s.status === r.status);
                   const stepIdx = matchingStep ? workflow.findIndex((s) => s.id === matchingStep.id) : -1;
                   const nextStep = stepIdx >= 0 ? workflow[stepIdx + 1] : undefined;
@@ -244,16 +268,17 @@ export default function CareSuiteDashboardPage({ scope, onNavigate, restrictToRo
                       onClick={() => setSelectedRequest(r)}
                     >
                       <div className="w-[80px] flex-shrink-0">
-                        <span className="font-mono text-[12.5px] px-2 py-0.5 rounded-[6px] bg-[#f7f8fb] text-[#16274D]">{r.room}</span>
+                        <span className="font-mono text-[12.5px] px-2 py-0.5 rounded-[6px] bg-[#f7f8fb] text-[#16274D] whitespace-nowrap" title={r.serial ? `${sourceLabel(r.source)} ${r.serial}` : undefined}>{r.room}</span>
                       </div>
 
                       <div className="flex-1 min-w-0 flex items-center gap-1.5">
-                        <span className="font-medium text-[#19233a] truncate">{item?.nameEn ?? 'Unknown item'}</span>
-                        {r.comment && <MessageSquare size={14} className="text-[#9099ab] flex-shrink-0" title={r.comment} />}
+                        <span className="text-[#9099ab] flex-shrink-0" title={`From ${sourceLabel(r.source)}`}>{r.source === 'tv' ? <Tv size={14} /> : <Tablet size={14} />}</span>
+                        <span className="font-medium text-[#19233a] truncate" title={requestTitle(r)}>{requestTitle(r)}</span>
+                        {r.comment && <span className="text-[#9099ab] flex-shrink-0" title={r.comment}><MessageSquare size={14} /></span>}
                       </div>
 
                       <div className="w-[130px] flex-shrink-0">
-                        <TypeBadge type={item?.type ?? 'Service'} />
+                        <TypeBadge type={r.type} />
                       </div>
                       <div className="w-[120px] flex-shrink-0">
                         <StatusPill status={r.status} />
@@ -288,7 +313,7 @@ export default function CareSuiteDashboardPage({ scope, onNavigate, restrictToRo
                             <CheckCircle2 size={13} className="mr-1" />
                             Done
                           </Badge>
-                        ) : nextStep ? (
+                        ) : nextStep && !sample ? (
                           <Btn variant="neutral" onClick={(e: any) => {
                             e.stopPropagation();
                             careSuiteService.setRequestStatus(r.id, nextStep.status);
@@ -309,10 +334,10 @@ export default function CareSuiteDashboardPage({ scope, onNavigate, restrictToRo
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
           {visibleDevices.filter((dev) => {
             if (!isAnyFilterActive) return true;
-            const devRequests = filtered.filter(r => r.room === dev.roomNo);
+            const devRequests = filtered.filter(r => r.place === dev.place);
             return devRequests.length > 0;
           }).map((dev) => {
-            const displayRequests = filtered.filter(r => r.room === dev.roomNo);
+            const displayRequests = filtered.filter(r => r.place === dev.place);
             const activeRequests = displayRequests.filter(r => r.status !== terminalStatus);
             const pendingCount = activeRequests.length;
 
@@ -324,14 +349,14 @@ export default function CareSuiteDashboardPage({ scope, onNavigate, restrictToRo
                 {/* Card Header */}
                 <div className="flex items-center justify-between px-3 py-2 text-white font-semibold text-[11px] uppercase bg-[#16274D]">
                   <span>Single Room</span>
-                  <span className="opacity-85 font-mono">{dev.bedNo || 'Bed A'}</span>
+                  <span className="opacity-85 font-mono">{dev.bedNo ? `Bed ${dev.bedNo}` : '—'}</span>
                 </div>
 
                 {/* Card Body */}
                 <div className="p-4 flex-1 flex flex-col justify-between bg-white">
                   <div>
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-[18px] font-bold text-[#16274D] tracking-tight">{dev.roomNo}</span>
+                      <span className={cx('font-bold text-[#16274D] tracking-tight', dev.roomNo ? 'text-[18px]' : 'text-[13px]')} title={dev.roomNo ? undefined : dev.place}>{dev.roomNo || 'No room set'}</span>
                       <span className={cx(
                         'px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider',
                         pendingCount > 0 ? 'bg-[#fcebe9] text-[#c0392b]' : 'bg-[#e7f6f0] text-[#1f9e75]'
@@ -342,7 +367,7 @@ export default function CareSuiteDashboardPage({ scope, onNavigate, restrictToRo
 
                     <div className="text-[11px] text-[#5d6678] space-y-1">
                       <div><span className="text-gray-400">MRN:</span> <span className="font-semibold text-gray-800">{dev.mrn || '—'}</span></div>
-                      <div><span className="text-gray-400">DOA:</span> <span className="font-sans">{dev.poc || '—'}</span></div>
+                      <div><span className="text-gray-400">{sample ? 'DOA' : 'Screens'}:</span> <span className="font-sans">{(sample ? dev.poc : dev.tag) || '—'}</span></div>
                     </div>
 
                     {/* CareSuite Requests/Orders section */}
@@ -353,7 +378,6 @@ export default function CareSuiteDashboardPage({ scope, onNavigate, restrictToRo
                       ) : (
                         <div className="space-y-1.5 max-h-[160px] overflow-y-auto pr-1">
                           {displayRequests.map(r => {
-                            const item = library.find(l => l.id === r.libraryItemId);
                             return (
                               <div 
                                 key={r.id} 
@@ -366,7 +390,7 @@ export default function CareSuiteDashboardPage({ scope, onNavigate, restrictToRo
                                 )}
                               >
                                 <div className="flex justify-between items-start gap-1 mb-1">
-                                  <div className="font-medium text-[#16274D] truncate">{item?.nameEn}</div>
+                                  <div className="font-medium text-[#16274D] truncate" title={requestTitle(r)}>{requestTitle(r)}</div>
                                   <span className={cx(
                                     "px-1.5 py-0.5 rounded-full text-[9px] font-bold",
                                     r.priority === 'High' ? 'bg-[#fcebe9] text-[#c0392b]' :
@@ -396,51 +420,17 @@ export default function CareSuiteDashboardPage({ scope, onNavigate, restrictToRo
           requestId={selectedRequest.id} 
           onClose={() => setSelectedRequest(null)} 
           users={users} 
-          library={library} 
-          teams={teams}
+          sample={sample}
           requests={requests}
-          workflow={workflow}
         />
       )}
     </CareSuitePage>
   );
 }
 
-function RequestModal({ requestId, onClose, users, library, teams, requests, workflow }: any) {
-  const request = requests.find((r: any) => r.id === requestId);
+function RequestModal({ requestId, onClose, users, sample, requests }: { requestId: string; onClose: () => void; users: User[]; sample: boolean; requests: CSRequest[] }) {
+  const request = requests.find((r) => r.id === requestId);
   if (!request) return null;
-
-  const item = library.find((l: any) => l.id === request.libraryItemId);
-
-  // Dynamically synthesize request history trail if it is missing or incomplete
-  const historyList = useMemo(() => {
-    if (request.history && request.history.length > 0) {
-      if (request.history.some((h: any) => h.status === request.status)) {
-        return request.history;
-      }
-    }
-
-    const currentStepIdx = workflow.findIndex((w: any) => w.status === request.status);
-    if (currentStepIdx < 0) {
-      return [{ status: 'Sent', timestamp: request.createdAt }];
-    }
-
-    const stepsToRender = workflow.slice(0, currentStepIdx + 1);
-    const start = request.createdAt;
-    const end = request.lastStatusChangeAt;
-    const count = stepsToRender.length;
-
-    return stepsToRender.map((w: any, idx: number) => {
-      let timestamp = start;
-      if (count > 1) {
-        timestamp = start + ((end - start) * idx) / (count - 1);
-      }
-      return {
-        status: w.status,
-        timestamp: Math.round(timestamp)
-      };
-    });
-  }, [request.history, request.status, request.createdAt, request.lastStatusChangeAt, workflow]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#16274D]/40 backdrop-blur-sm p-4">
@@ -452,8 +442,13 @@ function RequestModal({ requestId, onClose, users, library, teams, requests, wor
         <div className="p-6 overflow-y-auto max-h-[70vh]">
           <div className="space-y-6">
             <div>
-              <div className="text-sm text-[#5d6678] mb-1">Item</div>
-              <div className="font-medium text-[#16274D]">{item?.nameEn ?? 'Unknown'}</div>
+              <div className="text-sm text-[#5d6678] mb-1">{request.items.length > 1 ? 'Items' : 'Item'}</div>
+              {request.items.map((i) => (
+                <div key={i.id} className="font-medium text-[#16274D] flex justify-between gap-4">
+                  <span>{i.nameEn}</span>
+                  {i.nameAr && <span dir="rtl" className="font-normal text-[#5d6678]">{i.nameAr}</span>}
+                </div>
+              ))}
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -463,6 +458,14 @@ function RequestModal({ requestId, onClose, users, library, teams, requests, wor
               <div>
                 <div className="text-sm text-[#5d6678] mb-1">Priority</div>
                 <PriorityPill priority={request.priority} />
+              </div>
+              <div>
+                <div className="text-sm text-[#5d6678] mb-1">Patient MRN</div>
+                <div className="text-[14px] text-[#16274D]">{request.mrn || '—'}</div>
+              </div>
+              <div>
+                <div className="text-sm text-[#5d6678] mb-1">Sent from</div>
+                <div className="text-[14px] text-[#16274D] truncate" title={request.serial}>{sourceLabel(request.source)}{request.serial && <span className="text-[#9099ab] text-[12px]"> · {request.serial}</span>}</div>
               </div>
             </div>
             {request.comment && (
@@ -474,13 +477,14 @@ function RequestModal({ requestId, onClose, users, library, teams, requests, wor
             <div>
               <div className="text-sm text-[#5d6678] mb-2 font-medium">History Audit</div>
               <div className="space-y-3 border-l-2 border-[#e7e9f0] ml-2 pl-4 py-1">
-                {historyList.map((h: any, i: number) => (
+                {request.history.map((h, i) => (
                   <div key={i} className="relative">
                     <div className="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-[#4EBEE3] border-2 border-white" />
                     <div className="flex items-center gap-2">
                       <span className="font-semibold text-[13px] text-[#16274D] w-24">{h.status}</span>
                       <span className="text-[12px] text-[#9099ab]">
                         {new Date(h.timestamp).toLocaleDateString()} at {new Date(h.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                        {h.by && ` · ${h.by}`}
                       </span>
                     </div>
                   </div>
@@ -491,11 +495,12 @@ function RequestModal({ requestId, onClose, users, library, teams, requests, wor
               <div className="text-sm text-[#5d6678] mb-2 font-medium">Assign User</div>
               <select 
                 value={request.assignedUserId || ''} 
+                disabled={sample}
                 onChange={(e) => careSuiteService.assignRequestUser(request.id, e.target.value || null)}
-                className="w-full bg-[#f7f8fb] border border-[#d6dae6] rounded-lg px-3 py-2 text-[14px] text-[#16274D] focus:outline-none focus:border-[#4EBEE3]"
+                className="w-full bg-[#f7f8fb] border border-[#d6dae6] rounded-lg px-3 py-2 text-[14px] text-[#16274D] focus:outline-none focus:border-[#4EBEE3] disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 <option value="">Unassigned</option>
-                {users.map((u: any) => <option key={u.id} value={u.id}>{u.username} ({u.userRole})</option>)}
+                {users.map((u) => <option key={u.id} value={u.id}>{u.username} ({u.userRole})</option>)}
               </select>
             </div>
           </div>

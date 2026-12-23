@@ -7,6 +7,7 @@ import { cx, Btn, Card, CardHead, Bar, Note, rowCls, CareSuitePage, ListHeader }
 
 interface FormState {
   status: string;
+  statusAr: string;
   allowedEnabled: boolean;
   allowedMinutes: string;
   escalationEnabled: boolean;
@@ -15,6 +16,7 @@ interface FormState {
 
 const BLANK_FORM: FormState = {
   status: '',
+  statusAr: '',
   allowedEnabled: false,
   allowedMinutes: '',
   escalationEnabled: false,
@@ -38,6 +40,7 @@ export default function CareSuiteWorkflowPage({ onNavigate }: { onNavigate: (rou
     setEditingId(step.id);
     setForm({
       status: step.status,
+      statusAr: step.statusAr ?? '',
       allowedEnabled: step.allowedMinutes == null,
       allowedMinutes: step.allowedMinutes != null ? String(step.allowedMinutes) : '',
       escalationEnabled: step.escalationMinutes == null,
@@ -57,8 +60,13 @@ export default function CareSuiteWorkflowPage({ onNavigate }: { onNavigate: (rou
       toast('Enter a status name');
       return;
     }
+    if (workflow.some((s) => s.id !== editingId && s.status.toLowerCase() === form.status.trim().toLowerCase())) {
+      toast('A status with this name already exists');
+      return;
+    }
     const patch = {
       status: form.status.trim(),
+      statusAr: form.statusAr.trim(),
       allowedMinutes: form.allowedEnabled ? null : Number(form.allowedMinutes) || 0,
       escalationMinutes: form.escalationEnabled ? null : Number(form.escalationMinutes) || 0,
     };
@@ -136,6 +144,7 @@ export default function CareSuiteWorkflowPage({ onNavigate }: { onNavigate: (rou
 
                   <div className="flex-grow min-w-0">
                     <div className="font-medium text-[#19233a] truncate">{step.status}</div>
+                    {step.statusAr && <div className="text-[13px] text-[#5d6678] truncate">{step.statusAr}</div>}
                   </div>
 
                   <div className="flex items-center gap-1.5 w-[130px] flex-shrink-0">
@@ -225,12 +234,26 @@ export default function CareSuiteWorkflowPage({ onNavigate }: { onNavigate: (rou
 
               <div className="p-5 space-y-4">
                 <div>
-                  <label className="block text-[13px] text-[#5d6678] mb-1.5">Status name</label>
+                  <label className="block text-[13px] text-[#5d6678] mb-1.5" htmlFor="wf-status">Status name (English)</label>
                   <input
+                    id="wf-status"
                     type="text"
                     value={form.status}
                     onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}
                     placeholder="e.g. In Progress"
+                    className="w-full h-[38px] px-3 border border-[#d6dae6] rounded-[10px] outline-none focus:border-[#4EBEE3] transition-colors"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[13px] text-[#5d6678] mb-1.5" htmlFor="wf-status-ar">Status name (Arabic)</label>
+                  <input
+                    id="wf-status-ar"
+                    type="text"
+                    dir="rtl"
+                    value={form.statusAr}
+                    onChange={(e) => setForm((f) => ({ ...f, statusAr: e.target.value }))}
+                    placeholder="مثال: قيد التنفيذ"
                     className="w-full h-[38px] px-3 border border-[#d6dae6] rounded-[10px] outline-none focus:border-[#4EBEE3] transition-colors"
                   />
                 </div>

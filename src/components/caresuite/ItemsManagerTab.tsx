@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Package, Search, Pencil, Trash2, X, Info, ArrowUpDown, ArrowUp, ArrowDown, Power, PowerOff, PanelLeftOpen, ImagePlus, Upload, Gift, Wrench } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import { useCareSuite } from '../../hooks/useCareSuite';
-import { careSuiteService, PATIENT_GROUPS, type LibraryItem, type RequestType, type Priority } from '../../services/careSuiteService';
+import { careSuiteService, PATIENT_GROUPS, SCREEN_PLATFORMS, type ScreenPlatform, type LibraryItem, type RequestType, type Priority } from '../../services/careSuiteService';
 import { Btn, Badge, Toggle, Note, Card, CardHead, Bar, cx } from './careSuiteAtoms';
 import { ItemThumb, TypePill, CategoryPill, GroupPill, Switch, typeLabel } from './itemTableAtoms';
 import TablePagination from '../TablePagination';
@@ -28,6 +28,7 @@ const blankForm = (categoryId: string | null = null) => ({
   type: 'Amenity' as RequestType,
   priority: 'Medium' as Priority,
   groups: [] as string[],
+  platforms: ['bedside', 'tv'] as ScreenPlatform[],
   active: true,
 });
 
@@ -95,13 +96,14 @@ export function ItemFormModal({
           type: item.type,
           priority: item.priority,
           groups: item.groups ?? [],
+          platforms: item.platforms ?? ['bedside', 'tv'],
           active: item.active,
         }
       : blankForm(defaultCategoryId),
   );
   const patchForm = (p: any) => setForm((f: any) => ({ ...f, ...p }));
   const primary = useBrandPrimary();
-  // the item's category decides whether the patient sees its photo or an icon
+  // CareTV always shows the icon; on the tablet the item's category decides between photo and icon
   const formCategory = categories.find((c) => c.id === form.categoryId);
   const iconStyle = formCategory?.cardStyle === 'icon';
   const color = toneColor(formCategory?.tone, primary);
@@ -110,6 +112,10 @@ export function ItemFormModal({
     const nameEn = (form.nameEn || '').trim();
     if (!nameEn) {
       toast('Enter an item name');
+      return;
+    }
+    if (!form.platforms.length) {
+      toast('Choose at least one screen');
       return;
     }
     const payload = {
@@ -123,6 +129,7 @@ export function ItemFormModal({
       priority: form.priority as Priority,
       groups: form.groups ?? [],
       group: undefined, // replaced by groups
+      platforms: form.platforms as ScreenPlatform[],
       active: !!form.active,
     };
     if (item) {
@@ -139,7 +146,7 @@ export function ItemFormModal({
 
   return (
     <div className="fixed inset-0 bg-[#16274D]/45 flex items-center justify-center z-40 p-4" onClick={onClose}>
-      <Card className="max-w-[560px] w-full max-h-[90vh] flex flex-col" onClick={(e: any) => e.stopPropagation()}>
+      <Card className="max-w-[640px] w-full max-h-[90vh] flex flex-col" onClick={(e: any) => e.stopPropagation()}>
         <CardHead
           title={item ? 'Edit item' : 'Add item'}
           right={
@@ -153,10 +160,9 @@ export function ItemFormModal({
           }
         />
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
-          {/* picture + names: the same layout for photo and icon categories */}
+          {/* photo (tablet) and icon (TV), then the names */}
           <div className="flex gap-4 items-start">
             <ItemVisualField
-              iconStyle={iconStyle}
               image={form.image}
               icon={form.icon}
               iconSvg={form.iconSvg}
@@ -179,8 +185,7 @@ export function ItemFormModal({
           </div>
           {formCategory && (
             <div className="text-[12px] text-[#9099ab] -mt-1">
-              “{formCategory.nameEn}” shows {iconStyle ? 'an icon' : 'a photo'} for each item to patients
-              {iconStyle ? `, in its ${formCategory.tone === 'alert' ? 'alert red' : 'brand'} colour` : ''}.
+              CareTV shows the icon. On CareInn15, “{formCategory.nameEn}” shows {iconStyle ? 'the icon too' : 'the photo'}.
             </div>
           )}
 
@@ -210,6 +215,17 @@ export function ItemFormModal({
                 portal
               />
             </div>
+            <div>
+              <span className={labelCls}>Shows on</span>
+              <MultiSelectDropdown
+                options={SCREEN_PLATFORMS}
+                selectedValues={form.platforms}
+                onChange={(v: string[]) => patchForm({ platforms: v })}
+                placeholder="Choose screens"
+                showSelectAll={false}
+                portal
+              />
+            </div>
           </div>
 
           <div className="flex items-center justify-between gap-3 pt-4 border-t border-[#e7e9f0]">
@@ -233,12 +249,8 @@ export function ItemFormModal({
   );
 }
 
-/**
- * The item's picture slot: a photo upload for photo categories, an icon choice
- * for icon categories — same size and place, so both forms look alike.
- */
+/** The item's two pictures, side by side: the photo for the tablet and the icon for the TV. */
 function ItemVisualField({
-  iconStyle,
   image,
   icon,
   iconSvg,
@@ -248,7 +260,6 @@ function ItemVisualField({
   onIcon,
   onIconSvg,
 }: {
-  iconStyle: boolean;
   image?: string;
   icon?: string;
   iconSvg?: string;
@@ -263,8 +274,7 @@ function ItemVisualField({
   const tile = 'relative w-[104px] h-[104px] rounded-xl overflow-hidden flex items-center justify-center border transition-colors cursor-pointer group';
   const caption = 'block text-center text-[12px] text-[#1d7da3] mt-1.5';
 
-  if (iconStyle) {
-    return (
+  const iconField = (
       <div className="shrink-0">
         <button
           type="button"
@@ -280,11 +290,11 @@ function ItemVisualField({
         <span className={caption}>{icon || iconSvg ? 'Change icon' : 'Choose icon'}</span>
         <IconPickerDialog open={picking} value={iconSvg ? undefined : icon} color={color} onChange={onIcon} onUpload={onIconSvg} onClose={() => setPicking(false)} />
       </div>
-    );
-  }
+  );
 
   return (
-    <div className="shrink-0">
+    <div className="shrink-0 flex gap-3">
+    <div>
       <input
         ref={fileRef}
         type="file"
@@ -316,10 +326,14 @@ function ItemVisualField({
       </button>
       <span className={caption}>{image ? 'Change photo' : 'Upload photo'}</span>
     </div>
+    {iconField}
+    </div>
   );
 }
 
-type SortKey = 'order' | 'nameEn' | 'nameAr' | 'type' | 'category' | 'groups' | 'active';
+type SortKey = 'order' | 'nameEn' | 'nameAr' | 'type' | 'category' | 'groups' | 'platforms' | 'active';
+/** The screens an item shows on, as the table and its sort name them. */
+const platformLabel = (i: LibraryItem) => SCREEN_PLATFORMS.filter((p) => !i.platforms || i.platforms.includes(p.value)).map((p) => p.label).join(', ');
 type Sort = { key: SortKey; dir: 'asc' | 'desc' } | null;
 type GroupBy = 'none' | 'type' | 'group';
 
@@ -440,6 +454,7 @@ export default function ItemsManagerTab({ addSignal, headerSlot }: { addSignal: 
       case 'type': return i.type;
       case 'category': return categoryName(i.categoryId).toLowerCase();
       case 'groups': return i.groups.join(', ');
+      case 'platforms': return platformLabel(i);
       case 'active': return i.active ? 0 : 1;
     }
   };
@@ -555,15 +570,14 @@ export default function ItemsManagerTab({ addSignal, headerSlot }: { addSignal: 
   const missingIconCount = category ? inScope.filter((i) => !i.icon && !i.iconSvg).length : 0;
   const showCategoryCol = isAll;
   const showOrderCol = !!category;
-  const colCount = 8 + (showCategoryCol ? 1 : 0) + (showOrderCol ? 2 : 0);
+  const colCount = 9 + (showCategoryCol ? 1 : 0) + (showOrderCol ? 2 : 0);
 
-  /** What the patient sees on the card: the photo, or the icon in the category colour. */
+  /** What patients see: the tablet's photo (photo categories only) and the icon the TV shows, in the category colour. */
   const itemVisual = (item: LibraryItem) => {
     const c = categories.find((x) => x.id === item.categoryId);
-    if (c?.cardStyle !== 'icon') return <ItemThumb src={item.image} alt={item.nameEn} />;
-    const color = toneColor(c.tone, primary);
+    const color = toneColor(c?.tone, primary);
     const missing = !item.icon && !item.iconSvg;
-    return (
+    const icon = (
       <span className="relative inline-flex w-[72px] h-[48px] rounded-lg items-center justify-center" style={{ background: `linear-gradient(180deg, ${alpha(color, 0.1)}, ${alpha(color, 0.04)})` }}>
         <ToneIconTile color={color} size={36}>
           <ItemIcon name={item.icon} svg={item.iconSvg} size={18} />
@@ -575,6 +589,7 @@ export default function ItemsManagerTab({ addSignal, headerSlot }: { addSignal: 
         )}
       </span>
     );
+    return c?.cardStyle === 'icon' ? icon : <span className="inline-flex gap-2"><ItemThumb src={item.image} alt={item.nameEn} />{icon}</span>;
   };
 
   const checkboxCell = (item: LibraryItem) => (
@@ -616,6 +631,7 @@ export default function ItemsManagerTab({ addSignal, headerSlot }: { addSignal: 
       <td className={tdCls}>
         <GroupPill groups={item.groups} />
       </td>
+      <td className={`${tdCls} text-[13px] text-[#16274D] whitespace-nowrap`}>{platformLabel(item)}</td>
       <td className={tdCls}>
         <Switch
           on={item.active}
@@ -680,6 +696,7 @@ export default function ItemsManagerTab({ addSignal, headerSlot }: { addSignal: 
           {sortTh('Type', 'type')}
           {showCategoryCol && sortTh('Category', 'category')}
           {sortTh('Group', 'groups')}
+          {sortTh('Shows on', 'platforms')}
           {sortTh('Active', 'active')}
           <th className={`${thCls} text-right`} style={{ width: 92 }}>Actions</th>
         </tr>
@@ -753,7 +770,7 @@ export default function ItemsManagerTab({ addSignal, headerSlot }: { addSignal: 
               </h2>
               {category && <Badge tone={category.active ? 'ok' : 'mute'}>{category.active ? 'Active' : 'Hidden from patients'}</Badge>}
               {dirty && <Badge tone="warn">Unsaved order</Badge>}
-              {category?.cardStyle === 'icon' && missingIconCount > 0 && (
+              {missingIconCount > 0 && (
                 <Badge tone="warn">
                   {missingIconCount} {missingIconCount === 1 ? 'item needs' : 'items need'} an icon
                 </Badge>

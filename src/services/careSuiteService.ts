@@ -4,22 +4,23 @@
  * CRUD service for the CareSuite request-management module: Team Categories,
  * Library items, Workflow steps, Teams (+ room assignment), and Requests.
  *
- * INTERIM PERSISTENCE: localStorage (mirrors nurseStationService.ts exactly).
- * A Team's assigned rooms come from the SAME source of truth as the Device
- * Manager / Nurse Station (`careinn_devices`) — real registered devices, not
- * mock data. Teams may share rooms (no exclusivity).
- *
- * ⚠️ A real backend is required for production. Every persistence call is
- * marked // TODO(backend) so the swap is mechanical.
+ * Categories, items, workflow and teams: localStorage, mirrored per site to
+ * the server by backend/sync.ts. They go to the tablets and TVs through
+ * servicesPublish.ts. Requests are live rows on the server (serviceRequests.ts);
+ * none are kept here. Rooms are the site's real rooms (useServiceRooms).
  */
+import { defaultServices, withRealServices } from './careSuiteDefaults.ts';
 
 const CATEGORIES_KEY = 'careinn_caresuite_categories';
 const LIBRARY_KEY = 'careinn_caresuite_library';
 const WORKFLOW_KEY = 'careinn_caresuite_workflow';
 const TEAMS_KEY = 'careinn_caresuite_teams';
-const REQUESTS_KEY = 'careinn_caresuite_requests';
+/** Sample requests kept here until v6; removed, now that requests are real. */
+const OLD_REQUESTS_KEY = 'careinn_caresuite_requests';
 const SEEDED_KEY = 'careinn_caresuite_seeded_v5';
-const DEVICES_KEY = 'careinn_devices'; // single source of truth (Device Manager)
+/** Set once the real list of services (careSuiteDefaults.ts) is in. */
+const REAL_KEY = 'careinn_caresuite_seeded_v6';
+const DEVICES_KEY = 'careinn_devices'; // the sample terminals
 // Users (userService) may point at a category via `teamCategoryId`; cleared when that category is deleted.
 const USERS_KEY = 'careinn_users';
 const USER_EVENT = 'careinn:users-changed'; // mirrors userService.USER_EVENT
@@ -33,6 +34,12 @@ export type RequestType = 'Amenity' | 'Service';
 const LEGACY_TYPES: Record<string, RequestType> = { 'Service Request': 'Amenity', Issue: 'Service' };
 export const PATIENT_GROUPS = ['Kids', 'Adults', 'VIP'] as const;
 export type Priority = 'High' | 'Medium' | 'Low';
+/** The screens a service shows on: CareInn15 (bedside tablet) and CareTV. */
+export type ScreenPlatform = 'bedside' | 'tv';
+export const SCREEN_PLATFORMS: { value: ScreenPlatform; label: string }[] = [
+  { value: 'bedside', label: 'CareInn15' },
+  { value: 'tv', label: 'CareTV' },
+];
 
 /**
  * One category record serves two purposes:
@@ -92,8 +99,10 @@ export interface LibraryItem {
   archived?: boolean;
   /** Uploaded single-colour SVG (data URL) for icon-style categories; used instead of `icon` when set. */
   iconSvg?: string;
-  /** lucide icon name (kebab-case) for icon-style categories. Kept alongside `image` so switching style loses nothing. */
+  /** The item's icon: "tv:<name>" (CareTV's own icons) or a lucide name. CareTV shows it for every item, the tablet in icon-style categories. */
   icon?: string;
+  /** Screens that offer the item; unset = both. */
+  platforms?: ScreenPlatform[];
 }
 
 /** What the patient-facing app reads: active categories in order, each with its visible items in order. */
@@ -146,6 +155,7 @@ function normaliseItems(items: LibraryItem[]): LibraryItem[] {
     ...it,
     order: it.order ?? i,
     type: LEGACY_TYPES[it.type as string] ?? it.type,
+    platforms: it.platforms ?? ['bedside', 'tv'],
     groups: Array.isArray(it.groups) ? it.groups : it.group && it.group !== 'All' ? [it.group] : [],
   }));
 }
@@ -159,6 +169,8 @@ function nextItemOrder(items: LibraryItem[], categoryId: string | null): number 
 export interface WorkflowStep {
   id: string;
   status: string;
+  /** The status in Arabic, as patients see it. */
+  statusAr?: string;
   allowedMinutes: number | null; // nullable "Allowed Period"
   escalationMinutes: number | null; // "Escalation after period"
 }
@@ -178,6 +190,10 @@ export interface DeviceRow {
   isConnected: boolean;
   isActive: boolean;
   tag: string;
+  /** The room and bed in one key, as requests carry it (see servicePlace). */
+  place?: string;
+  /** Room and bed as shown on a card, e.g. "304-1". */
+  label?: string;
 }
 
 export interface Team {
@@ -191,21 +207,60 @@ export interface Team {
 export interface CSHistoryEvent {
   status: string;
   timestamp: number;
+  /** Who set it (staff email); empty for the patient's own request. */
+  by?: string;
+}
+
+/** One thing asked for, as it was named then. */
+export interface CSRequestItem {
+  id: string;
+  nameEn: string;
+  nameAr: string;
+  categoryId: string;
+  type: RequestType;
+  priority: Priority;
 }
 
 export interface CSRequest {
   id: string;
-  libraryItemId: string;
-  room: string; // display label (e.g. "304-A")
+  /** One request may ask for several things of one category. */
+  items: CSRequestItem[];
+  room: string; // display label (e.g. "304-1")
+  place: string; // room and bed in one key; matches DeviceRow.place
+  mrn: string;
+  source: ScreenPlatform;
+  serial: string;
   comment?: string;
   status: string; // matches a WorkflowStep.status
+  type: RequestType;
   priority: Priority;
   createdAt: number;
   lastStatusChangeAt: number;
   assignedTeamId: string | null;
-  assignedUserId: string | null; // nullable — "to be filled by user", not editable yet
+  assignedUserId: string | null;
   history: CSHistoryEvent[];
 }
+
+/** Where requests live: serviceRequests.ts connects the server's here. */
+export interface RequestSource {
+  list(): CSRequest[];
+  update(id: string, patch: { status?: string; team_id?: string | null; user_id?: string | null }): void;
+  renameStatus(from: string, to: string): void;
+}
+let requestSource: RequestSource = { list: () => [], update: () => {}, renameStatus: () => {} };
+export const connectRequests = (source: RequestSource) => { requestSource = source; };
+
+export const requestTitle = (r: Pick<CSRequest, 'items'>): string => r.items.map((i) => i.nameEn).join(', ') || 'Unknown item';
+
+/** Room and bed in one key: "01" and "1" are the same bed. Same rule as service_place in service_requests.sql. */
+const part = (v: string) => (v ?? '').trim().toLowerCase().replace(/^0+(?=\d)/, '');
+export const servicePlace = (room: string, bed: string) => `${part(room)}|${part(bed)}`;
+/** How a team refers to a room: by its place, so replacing the tablet or TV in it changes nothing. */
+export const roomIdOf = (place: string) => `room:${place}`;
+export const placeLabel = (room: string, bed: string) => {
+  const [r, b] = [room, bed].map((v) => v.trim().replace(/^0+(?=\d)/, ''));
+  return r && b ? `${r}-${b}` : r || (b ? `Bed ${b}` : 'No room');
+};
 
 function safeParse<T>(raw: string | null, fallback: T): T {
   if (!raw) return fallback;
@@ -238,79 +293,46 @@ function write<T>(key: string, value: T): void {
   window.dispatchEvent(new CustomEvent(CARESUITE_EVENT));
 }
 
-// ---- one-time demo seed (only if nothing has been saved yet) --------------
+// ---- first use, and the one-time move to the real list of services --------
+
+const DEFAULT_STATUS_AR: Record<string, string> = { Sent: 'تم الإرسال', Accepted: 'تم القبول', 'In Progress': 'قيد التنفيذ', Delivered: 'تم التسليم' };
 
 function seedIfEmpty(): void {
   if (typeof window === 'undefined') return;
-  if (localStorage.getItem(SEEDED_KEY)) return;
+  if (localStorage.getItem(REAL_KEY)) return;
+  localStorage.setItem(REAL_KEY, '1'); // first: the writes below make listeners read again
+  localStorage.removeItem(OLD_REQUESTS_KEY);
+  const site = localStorage.getItem('careinn-hospital-id') || 'org-demo'; // as currentSiteId (backend/sync.ts)
+  if (localStorage.getItem(SEEDED_KEY)) {
+    const next = withRealServices(site, normaliseCategories(read<TeamCategory[]>(CATEGORIES_KEY, [])), normaliseItems(read<LibraryItem[]>(LIBRARY_KEY, [])));
+    write(CATEGORIES_KEY, next.categories);
+    write(LIBRARY_KEY, next.library);
+    return;
+  }
 
-  const categories: TeamCategory[] = [
-    { id: 'cat-need', nameEn: 'I Need Something', displayNameEn: 'I Need Something', displayNameAr: 'أحتاج إلى شيء', active: true, order: 0, tone: 'primary', cardStyle: 'image', allowMultiple: true, icon: 'hand-helping', subheadingEn: "Tap what you'd like us to bring.", subheadingAr: 'اختر ما تريد أن نحضره لك.' },
-    { id: 'cat-room-care', nameEn: 'Room Care', displayNameEn: 'Room Care', displayNameAr: 'العناية بالغرفة', active: true, order: 1, tone: 'primary', cardStyle: 'icon', allowMultiple: true, icon: 'sparkles', subheadingEn: 'Let us know what your room needs.', subheadingAr: 'أخبرنا بما تحتاجه غرفتك.' },
-    { id: 'cat-issue', nameEn: 'Report an Issue', displayNameEn: 'Report an Issue', displayNameAr: 'أبلغ عن مشكلة', active: true, order: 2, tone: 'alert', cardStyle: 'icon', allowMultiple: false, icon: 'wrench', subheadingEn: 'Tell us what needs attention.', subheadingAr: 'أخبرنا بما يحتاج إلى اهتمام.' },
-  ];
-
-  const library: LibraryItem[] = [
-    { id: 'lib-towel', nameEn: 'Extra towel', nameAr: 'منشفة إضافية', type: 'Amenity', priority: 'Low', categoryId: 'cat-need', active: true, icon: 'shirt' },
-    { id: 'lib-water', nameEn: 'Water bottle', nameAr: 'زجاجة ماء', type: 'Amenity', priority: 'Low', categoryId: 'cat-need', active: true, icon: 'glass-water' },
-    { id: 'lib-clean', nameEn: 'Room cleaning', nameAr: 'تنظيف الغرفة', type: 'Service', priority: 'Medium', categoryId: 'cat-room-care', active: true, icon: 'spray-can' },
-    { id: 'lib-pillow', nameEn: 'Extra pillow', nameAr: 'وسادة إضافية', type: 'Amenity', priority: 'Low', categoryId: 'cat-need', active: true, icon: 'bed' },
-    { id: 'lib-ac', nameEn: 'Air conditioning', nameAr: 'التكييف', type: 'Service', priority: 'High', categoryId: 'cat-issue', active: true, icon: 'air-vent' },
-    { id: 'lib-plumbing', nameEn: 'Toilet / plumbing', nameAr: 'السباكة', type: 'Service', priority: 'High', categoryId: 'cat-issue', active: true, icon: 'shower-head' },
-    { id: 'lib-lights', nameEn: 'Lights', nameAr: 'الإضاءة', type: 'Service', priority: 'Medium', categoryId: 'cat-issue', active: true, icon: 'lightbulb' },
-    { id: 'lib-tv', nameEn: 'TV not working', nameAr: 'التلفاز لا يعمل', type: 'Service', priority: 'Medium', categoryId: 'cat-issue', active: true, icon: 'tv' },
-    { id: 'lib-wifi', nameEn: 'Wi-Fi / tablet issue', nameAr: 'مشكلة في الواي فاي', type: 'Service', priority: 'Medium', categoryId: 'cat-issue', active: true, icon: 'wifi' },
-  ];
-
+  const { categories, library } = defaultServices(site);
   const workflow: WorkflowStep[] = [
     { id: 'wf-sent', status: 'Sent', allowedMinutes: 10, escalationMinutes: 15 },
     { id: 'wf-accepted', status: 'Accepted', allowedMinutes: 20, escalationMinutes: 30 },
     { id: 'wf-progress', status: 'In Progress', allowedMinutes: 45, escalationMinutes: 60 },
     { id: 'wf-delivered', status: 'Delivered', allowedMinutes: null, escalationMinutes: null },
   ];
-
   const teams: Team[] = [
     { id: 'team-hk-f4', name: 'Housekeeping F4', categoryIds: ['cat-need', 'cat-room-care'], roomDeviceIds: ['1', '21', '26'], defaultAssignedUserId: null },
     { id: 'team-hk-f3', name: 'Housekeeping F3', categoryIds: ['cat-need', 'cat-room-care', 'cat-issue'], roomDeviceIds: ['7', '13', '2'], defaultAssignedUserId: null },
   ];
-
-  const now = Date.now();
-  const requests: CSRequest[] = [
-    { 
-      id: 'req-1', libraryItemId: 'lib-clean', room: '304A', status: 'Sent', priority: 'Medium', createdAt: now - 4 * 60000, lastStatusChangeAt: now - 4 * 60000, assignedTeamId: 'team-hk-f4', assignedUserId: null,
-      history: [{ status: 'Sent', timestamp: now - 4 * 60000 }] 
-    },
-    { 
-      id: 'req-2', libraryItemId: 'lib-ac', room: '301B', comment: 'Blowing warm air since this morning.', status: 'Accepted', priority: 'High', createdAt: now - 40 * 60000, lastStatusChangeAt: now - 22 * 60000, assignedTeamId: 'team-hk-f3', assignedUserId: null,
-      history: [{ status: 'Sent', timestamp: now - 40 * 60000 }, { status: 'Accepted', timestamp: now - 22 * 60000 }] 
-    },
-    { 
-      id: 'req-3', libraryItemId: 'lib-towel', room: '305A', status: 'In Progress', priority: 'Low', createdAt: now - 20 * 60000, lastStatusChangeAt: now - 12 * 60000, assignedTeamId: 'team-hk-f4', assignedUserId: null,
-      history: [{ status: 'Sent', timestamp: now - 20 * 60000 }, { status: 'Accepted', timestamp: now - 16 * 60000 }, { status: 'In Progress', timestamp: now - 12 * 60000 }] 
-    },
-    { 
-      id: 'req-4', libraryItemId: 'lib-plumbing', room: '302C', comment: 'Sink is clogged.', status: 'Sent', priority: 'High', createdAt: now - 2 * 60000, lastStatusChangeAt: now - 2 * 60000, assignedTeamId: 'team-hk-f3', assignedUserId: null,
-      history: [{ status: 'Sent', timestamp: now - 2 * 60000 }] 
-    },
-    { 
-      id: 'req-5', libraryItemId: 'lib-pillow', room: '300A', status: 'Delivered', priority: 'Low', createdAt: now - 90 * 60000, lastStatusChangeAt: now - 60 * 60000, assignedTeamId: 'team-hk-f4', assignedUserId: null,
-      history: [{ status: 'Sent', timestamp: now - 90 * 60000 }, { status: 'Accepted', timestamp: now - 80 * 60000 }, { status: 'In Progress', timestamp: now - 70 * 60000 }, { status: 'Delivered', timestamp: now - 60 * 60000 }] 
-    },
-  ];
-
+  localStorage.setItem(SEEDED_KEY, '1');
   write(CATEGORIES_KEY, categories);
   write(LIBRARY_KEY, library);
   write(WORKFLOW_KEY, workflow);
   write(TEAMS_KEY, teams);
-  write(REQUESTS_KEY, requests);
-  localStorage.setItem(SEEDED_KEY, '1');
 }
 
 export const careSuiteService = {
-  /** Read all devices from the Device Manager's single source of truth. */
-  listDevices(): DeviceRow[] {
+  /** The sample terminals (rooms 300A …), for the sample data. Real rooms: useServiceRooms. */
+  listSampleDevices(): DeviceRow[] {
     if (typeof window === 'undefined') return [];
-    return safeParse<DeviceRow[]>(localStorage.getItem(DEVICES_KEY), []);
+    return safeParse<DeviceRow[]>(localStorage.getItem(DEVICES_KEY), []).map((d) => ({ ...d, place: d.roomNo, label: d.roomNo }));
   },
 
   // ---- Team Categories ------------------------------------------------
@@ -465,7 +487,7 @@ export const careSuiteService = {
   // ---- Workflow -----------------------------------------------------------
   listWorkflow(): WorkflowStep[] {
     seedIfEmpty();
-    return read<WorkflowStep[]>(WORKFLOW_KEY, []);
+    return read<WorkflowStep[]>(WORKFLOW_KEY, []).map((s) => ({ ...s, statusAr: s.statusAr ?? DEFAULT_STATUS_AR[s.status] ?? '' }));
   },
   createWorkflowStep(input: Omit<WorkflowStep, 'id'>): WorkflowStep {
     const steps = this.listWorkflow();
@@ -474,6 +496,9 @@ export const careSuiteService = {
     return step;
   },
   updateWorkflowStep(id: string, patch: Partial<Omit<WorkflowStep, 'id'>>): void {
+    // Requests carry the status by name: the open ones follow a new name.
+    const old = this.listWorkflow().find((s) => s.id === id)?.status;
+    if (old && patch.status && patch.status !== old) requestSource.renameStatus(old, patch.status);
     write(WORKFLOW_KEY, this.listWorkflow().map((s) => (s.id === id ? { ...s, ...patch } : s)));
   },
   removeWorkflowStep(id: string): void {
@@ -514,7 +539,6 @@ export const careSuiteService = {
   },
   removeTeam(id: string): void {
     write(TEAMS_KEY, this.listTeams().filter((t) => t.id !== id));
-    write(REQUESTS_KEY, this.listRequests().map((r) => (r.assignedTeamId === id ? { ...r, assignedTeamId: null } : r)));
   },
   isTeamNameTaken(name: string, excludeId?: string): boolean {
     const n = name.trim().toLowerCase();
@@ -538,41 +562,24 @@ export const careSuiteService = {
     return this.listTeams().filter((t) => t.roomDeviceIds.includes(deviceId));
   },
 
-  // ---- Requests -------------------------------------------------------------
+  // ---- Requests (live, on the server) ---------------------------------------
+  /** Newest first. The team is the one set on the request, else the one that covers its category in its room. */
   listRequests(): CSRequest[] {
-    seedIfEmpty();
-    return read<CSRequest[]>(REQUESTS_KEY, []);
+    const teams = this.listTeams();
+    return requestSource.list().map((r) => {
+      if (r.assignedTeamId && teams.some((t) => t.id === r.assignedTeamId)) return r;
+      const team = teams.find((t) => t.roomDeviceIds.includes(roomIdOf(r.place)) && r.items.some((i) => t.categoryIds.includes(i.categoryId)));
+      return { ...r, assignedTeamId: team?.id ?? null };
+    });
   },
-  createRequest(input: Omit<CSRequest, 'id' | 'createdAt' | 'lastStatusChangeAt'> & { createdAt?: number }): CSRequest {
-    const reqs = this.listRequests();
-    const now = input.createdAt ?? Date.now();
-    const req: CSRequest = { 
-      ...input, 
-      id: makeId('req'), 
-      createdAt: now, 
-      lastStatusChangeAt: now,
-      history: input.history ?? [{ status: input.status, timestamp: now }]
-    };
-    write(REQUESTS_KEY, [...reqs, req]);
-    return req;
-  },
-  /** Advance/change a request's status — resets the "time in status" clock. */
+  /** Moves a request on. The patient's tablet and TV show it at once. */
   setRequestStatus(id: string, status: string): void {
-    write(REQUESTS_KEY, this.listRequests().map((r) => {
-      if (r.id !== id) return r;
-      const now = Date.now();
-      return { 
-        ...r, 
-        status, 
-        lastStatusChangeAt: now,
-        history: [...(r.history || []), { status, timestamp: now }]
-      };
-    }));
+    requestSource.update(id, { status });
   },
   assignRequestTeam(id: string, teamId: string | null): void {
-    write(REQUESTS_KEY, this.listRequests().map((r) => (r.id === id ? { ...r, assignedTeamId: teamId } : r)));
+    requestSource.update(id, { team_id: teamId });
   },
   assignRequestUser(id: string, userId: string | null): void {
-    write(REQUESTS_KEY, this.listRequests().map((r) => (r.id === id ? { ...r, assignedUserId: userId } : r)));
+    requestSource.update(id, { user_id: userId });
   },
 };

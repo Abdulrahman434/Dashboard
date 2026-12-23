@@ -5,6 +5,7 @@ import { Btn } from './careSuiteAtoms';
 import ItemsManagerTab from './ItemsManagerTab';
 import CategoriesManagerTab from './CategoriesManagerTab';
 import { openItemsForCategory } from './caresuiteNav';
+import { useServicesPublishState } from '../../services/servicesPublish';
 
 export type CareSuiteManagerTab = 'items' | 'categories';
 
@@ -31,6 +32,7 @@ export default function CareSuiteManagerPage({
   const [addSignal, setAddSignal] = useState(0);
   // The active tab portals its selection controls (Quick Actions) here, beside Add.
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
+  const pub = useServicesPublishState();
 
   return (
     <div className="h-full flex flex-col font-['Poppins',sans-serif]">
@@ -45,6 +47,8 @@ export default function CareSuiteManagerPage({
                 <h1 className="text-[19px] leading-tight font-semibold text-[#16274D]">CareSuite Manager</h1>
                 <p className="text-[13px] text-[#6B7280] truncate">
                   Manage patient services (amenities and requests) and organize their categories.
+                  {pub.error ? <span className="text-[#b9770b]"> · Screens not updated: {pub.error}</span>
+                    : pub.at ? <span> · Screens updated {new Date(pub.at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span> : null}
                 </p>
               </div>
             </div>

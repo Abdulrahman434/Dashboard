@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Users, Plus, Wifi, WifiOff, Trash2, Edit2, X, Info, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
-import { useCareSuite } from '../../hooks/useCareSuite';
+import { useCareSuite, useServiceRooms } from '../../hooks/useCareSuite';
 import { careSuiteService, type Team } from '../../services/careSuiteService';
 import {
   cx,
@@ -26,7 +26,9 @@ const blankForm = () => ({
 });
 
 export default function CareSuiteTeamsPage({ onNavigate }: { onNavigate: (route: string) => void }) {
-  const { categories, teams, devices, refresh } = useCareSuite();
+  const { categories, teams, refresh } = useCareSuite();
+  const devices = useServiceRooms();
+  const roomCount = (team: Team) => devices.filter((d) => team.roomDeviceIds.includes(d.deviceId)).length;
 
   const [view, setView] = useState<'list' | 'manage'>('list');
   const [activeTeamId, setActiveTeamId] = useState<string | null>(null);
@@ -163,14 +165,14 @@ export default function CareSuiteTeamsPage({ onNavigate }: { onNavigate: (route:
                   <div className="flex-1 min-w-0">
                   <div className="font-medium text-[#19233a] truncate">{team.name}</div>
                   <div className="text-[13px] text-[#5d6678] truncate">
-                    {team.roomDeviceIds.length} room{team.roomDeviceIds.length === 1 ? '' : 's'} ·{' '}
+                    {roomCount(team)} room{roomCount(team) === 1 ? '' : 's'} ·{' '}
                     {categoryNames(team.categoryIds)} · default:{' '}
                     {team.defaultAssignedUserId || 'unassigned'}
                   </div>
                 </div>
                 <div className="w-[90px] flex-shrink-0">
                   <Tag>
-                    {team.roomDeviceIds.length} room{team.roomDeviceIds.length === 1 ? '' : 's'}
+                    {roomCount(team)} room{roomCount(team) === 1 ? '' : 's'}
                   </Tag>
                 </div>
                 <div className="w-[72px] flex-shrink-0 flex items-center gap-1 justify-end">
@@ -272,10 +274,10 @@ export default function CareSuiteTeamsPage({ onNavigate }: { onNavigate: (route:
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="font-medium text-[#19233a] truncate">
-                      Room {device.roomNo} · Bed {device.bedNo}
+                      {device.roomNo || device.bedNo ? `Room ${device.roomNo || '—'} · Bed ${device.bedNo || '—'}` : 'No room set'}
                     </div>
                     <div className="text-[13px] text-[#5d6678] truncate">
-                      {device.building} · Floor {device.floor}
+                      {[device.building, device.floor && `Floor ${device.floor}`, device.tag].filter(Boolean).join(' · ') || device.place?.replace('serial:', '')}
                     </div>
                   </div>
                   <div className="flex-1 min-w-0">

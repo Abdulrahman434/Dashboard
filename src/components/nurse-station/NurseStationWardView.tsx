@@ -39,7 +39,7 @@ import { nurseStationService } from "../../services/nurseStationService";
 import { NurseInterface } from "./bedside/nurse/NurseInterface";
 import { nurseActions } from "./bedside/NurseDataStore";
 import { useCareSuite } from "../../hooks/useCareSuite";
-import { careSuiteService } from "../../services/careSuiteService";
+import { careSuiteService, requestTitle, servicePlace, type CSRequest } from "../../services/careSuiteService";
 import { userService } from "../../services/userService";
 import { useFood, updateFood } from "../food/foodStore";
 import { toast } from "sonner@2.0.3";
@@ -626,7 +626,7 @@ export default function NurseStationWardView({
   const [bedFilter, setBedFilter] = useState<"all" | "occupied" | "requests" | "awaiting" | "offline" | "caresign">("all");
   const [eventFilter, setEventFilter] = useState<"all" | "pending" | "urgent">("all");
 
-  const { library, requests, workflow, teams } = useCareSuite();
+  const { requests, workflow, sample } = useCareSuite();
   const foodDb = useFood();
   const [users, setUsers] = useState<any[]>([]);
 
@@ -818,6 +818,7 @@ export default function NurseStationWardView({
 
       return {
         no: r.roomNumber,
+        place: servicePlace(r.roomNumber, r.bed || dev?.bedNo || ""),
         type,
         icon,
         state: isOccupied ? "occupied" : "available",
@@ -892,12 +893,15 @@ export default function NurseStationWardView({
   const terminalStatus = workflow[workflow.length - 1]?.status;
   const firstStatus = workflow[0]?.status;
   const wardRoomNos = mappedRooms.map((r) => r.no);
-  const activeReqs = requests.filter((r) => wardRoomNos.includes(r.room) && r.status !== terminalStatus);
+  // A request belongs to a room and bed; a ward room with no bed takes every bed in it. Sample requests go by room name.
+  const isFor = (req: CSRequest, room: { no: string; place: string }) =>
+    sample ? req.place === room.no : req.place === room.place || (room.place.endsWith("|") && req.place.startsWith(room.place));
+  const activeReqs = requests.filter((r) => r.status !== terminalStatus && mappedRooms.some((room) => isFor(r, room)));
   const activeKitchen = (foodDb?.orders || []).filter(
     (o: any) => wardRoomNos.includes(o.room + o.bed) && o.status !== "Delivered",
   );
 
-  const roomActiveReqs = (no: string) => activeReqs.filter((r) => r.room === no);
+  const roomActiveReqs = (room: { no: string; place: string }) => activeReqs.filter((r) => isFor(r, room));
   const roomKitchen = (no: string) => activeKitchen.find((o: any) => o.room + o.bed === no);
 
   // KPIs (scoped to active view context)
@@ -917,25 +921,20 @@ export default function NurseStationWardView({
     activeKitchen.filter((o: any) => o.status === "Submitted").length;
 
   // Per-room request summary (for the profile card request line)
-  const roomRequestSummary = (no: string): { label: string; tone: "normal" | "active" | "pending" | "urgent" } => {
-    const reqs = roomActiveReqs(no);
-    const kit = roomKitchen(no);
+  const roomRequestSummary = (room: { no: string; place: string }): { label: string; tone: "normal" | "active" | "pending" | "urgent" } => {
+    const reqs = roomActiveReqs(room);
+    const kit = roomKitchen(room.no);
     if (reqs.some((r) => r.priority === "High")) {
       const r = reqs.find((x) => x.priority === "High")!;
-      const item = library.find((l) => l.id === r.libraryItemId);
-      return { label: item?.nameEn ?? "Urgent request", tone: "urgent" };
+      return { label: requestTitle(r), tone: "urgent" };
     }
     if (kit && kit.status === "Submitted") return { label: "Meal order pending", tone: "pending" };
     if (reqs.length > 0) {
-      const item = library.find((l) => l.id === reqs[0].libraryItemId);
-      return { label: item?.nameEn ?? "Active request", tone: "active" };
+      return { label: requestTitle(reqs[0]), tone: "active" };
     }
     if (kit) return { label: `Meal order (${kit.status})`, tone: "active" };
     return { label: "No active requests", tone: "normal" };
   };
-
-  const roomNeedsAttention = (no: string) => roomActiveReqs(no).some((r) => r.priority === "High");
-  const roomHasService = (no: string) => roomActiveReqs(no).length > 0 || !!roomKitchen(no);
 
   const visibleRooms = mappedRooms.filter((r) => {
     if (bedFilter === "caresign" || activeBottomTab === "CareSign") {
@@ -945,9 +944,9 @@ export default function NurseStationWardView({
     if (r.isCareSign) return false;
 
     if (bedFilter === "occupied") return r.state === "occupied";
-    if (bedFilter === "requests") return roomActiveReqs(r.no).length > 0 || !!roomKitchen(r.no);
+    if (bedFilter === "requests") return roomActiveReqs(r).length > 0 || !!roomKitchen(r.no);
     if (bedFilter === "awaiting") {
-      return roomActiveReqs(r.no).some((req) => req.status === firstStatus) ||
+      return roomActiveReqs(r).some((req) => req.status === firstStatus) ||
         !!(roomKitchen(r.no) && (roomKitchen(r.no) as any).status === "Submitted");
     }
     if (bedFilter === "offline") return r.hasDevice && !r.terminalOnline;
@@ -956,12 +955,11 @@ export default function NurseStationWardView({
 
   // Ward Overview events (real CareSuite + Kitchen activity for this ward)
   const careSuiteEvents = activeReqs.map((r) => {
-    const item = library.find((l) => l.id === r.libraryItemId);
     const tone = r.priority === "High" ? "urgent" : r.status === firstStatus ? "pending" : "active";
     return {
       key: "r" + r.id,
       room: r.room,
-      title: `${item?.nameEn ?? "Request"}`,
+      title: requestTitle(r),
       status: r.status,
       time: new Date(r.lastStatusChangeAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       tone,
@@ -1077,12 +1075,11 @@ export default function NurseStationWardView({
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-5 gap-3">
               {visibleRooms.map((r, i) => {
-                const roomReqs = roomActiveReqs(r.no).map((req) => {
-                  const libItem = library.find((l) => l.id === req.libraryItemId);
-                  return { id: req.id, itemName: libItem?.nameEn ?? "Unknown", status: req.status, priority: req.priority };
+                const roomReqs = roomActiveReqs(r).map((req) => {
+                  return { id: req.id, itemName: requestTitle(req), status: req.status, priority: req.priority };
                 });
                 const kitchenOrder = roomKitchen(r.no);
-                const summary = roomRequestSummary(r.no);
+                const summary = roomRequestSummary(r);
                 const variant = activeBottomTab === "CARESUITE" ? "caresuite" : activeBottomTab === "Kitchen" ? "kitchen" : activeBottomTab === "CareConnect" ? "careconnect" : "profile";
 
                 return (
@@ -1117,7 +1114,7 @@ export default function NurseStationWardView({
                           toast.info("Room is available — no VC session.");
                         }
                       } else if (activeBottomTab === "CARESUITE") {
-                        const first = roomActiveReqs(r.no)[0];
+                        const first = roomActiveReqs(r)[0];
                         if (first) setSelectedRequest(first);
                         else toast.info("No active CareSuite requests for this room.");
                       } else if (activeBottomTab === "Kitchen") {
@@ -1140,7 +1137,7 @@ export default function NurseStationWardView({
         {actionRoom ? (
           <PatientActionsPanel
             room={actionRoom}
-            summary={roomRequestSummary(actionRoom.no)}
+            summary={roomRequestSummary(actionRoom)}
             onClose={() => setActionRoom(null)}
             onOpenBedside={() => handleRoomClick(actionRoom)}
             onClearManual={actionRoom.hasManual ? () => { handleClearManual(actionRoom.no); setActionRoom(null); } : undefined}
@@ -1191,10 +1188,8 @@ export default function NurseStationWardView({
           requestId={selectedRequest.id}
           onClose={() => setSelectedRequest(null)}
           users={users}
-          library={library}
-          teams={teams}
+          sample={sample}
           requests={requests}
-          workflow={workflow}
         />
       )}
 
@@ -1397,32 +1392,9 @@ function PatientActionsPanel({
 /* =========================================================================
    Modals (preserved)
    ========================================================================= */
-function RequestDetailsModal({ requestId, onClose, users, library, teams, requests, workflow }: any) {
-  const request = requests.find((r: any) => r.id === requestId);
+function RequestDetailsModal({ requestId, onClose, users, sample, requests }: { requestId: string; onClose: () => void; users: any[]; sample: boolean; requests: CSRequest[] }) {
+  const request = requests.find((r) => r.id === requestId);
   if (!request) return null;
-
-  const item = library.find((l: any) => l.id === request.libraryItemId);
-
-  const historyList = (() => {
-    if (request.history && request.history.length > 0) {
-      if (request.history.some((h: any) => h.status === request.status)) {
-        return request.history;
-      }
-    }
-    const currentStepIdx = workflow.findIndex((w: any) => w.status === request.status);
-    if (currentStepIdx < 0) {
-      return [{ status: "Sent", timestamp: request.createdAt }];
-    }
-    const stepsToRender = workflow.slice(0, currentStepIdx + 1);
-    const start = request.createdAt;
-    const end = request.lastStatusChangeAt;
-    const count = stepsToRender.length;
-    return stepsToRender.map((w: any, idx: number) => {
-      let timestamp = start;
-      if (count > 1) timestamp = start + ((end - start) * idx) / (count - 1);
-      return { status: w.status, timestamp: Math.round(timestamp) };
-    });
-  })();
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#16274D]/40 backdrop-blur-sm p-4">
@@ -1435,7 +1407,7 @@ function RequestDetailsModal({ requestId, onClose, users, library, teams, reques
           <div className="space-y-6">
             <div>
               <div className="text-sm text-[#5d6678] mb-1">Item</div>
-              <div className="font-medium text-[#16274D]">{item?.nameEn ?? "Unknown"}</div>
+              <div className="font-medium text-[#16274D]">{requestTitle(request)}</div>
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -1458,7 +1430,7 @@ function RequestDetailsModal({ requestId, onClose, users, library, teams, reques
             <div>
               <div className="text-sm text-[#5d6678] mb-2 font-medium">History Audit</div>
               <div className="space-y-3 border-l-2 border-[#e7e9f0] ml-2 pl-4 py-1">
-                {historyList.map((h: any, i: number) => (
+                {request.history.map((h, i) => (
                   <div key={i} className="relative">
                     <div className="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-[#4EBEE3] border-2 border-white" />
                     <div className="flex items-center gap-2">
@@ -1475,8 +1447,9 @@ function RequestDetailsModal({ requestId, onClose, users, library, teams, reques
               <div className="text-sm text-[#5d6678] mb-2 font-medium">Assign User</div>
               <select
                 value={request.assignedUserId || ""}
+                disabled={sample}
                 onChange={(e) => careSuiteService.assignRequestUser(request.id, e.target.value || null)}
-                className="w-full bg-[#f7f8fb] border border-[#d6dae6] rounded-lg px-3 py-2 text-[14px] text-[#16274D] focus:outline-none focus:border-[#4EBEE3]"
+                className="w-full bg-[#f7f8fb] border border-[#d6dae6] rounded-lg px-3 py-2 text-[14px] text-[#16274D] focus:outline-none focus:border-[#4EBEE3] disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 <option value="">Unassigned</option>
                 {users.map((u: any) => <option key={u.id} value={u.id}>{u.username} ({u.userRole})</option>)}

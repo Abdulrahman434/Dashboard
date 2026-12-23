@@ -25,6 +25,8 @@ export default function App() {
   // Initialize device data immediately on mount
   useEffect(() => {
     initializeDevices();
+    // The services made in CareSuite Manager go to the tablets and TVs, whichever page is open.
+    if (backendOn) void import('./services/servicesPublish').then((m) => m.startServicesPublish());
   }, []);
 
   // Suppress Recharts warnings IMMEDIATELY (before any rendering)

@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Search, Upload, X, Loader2 } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
-import { CARESUITE_ICONS, ICON_NAMES, ItemIcon, iconLabel, readIconSvg, useAllIcons } from './careSuiteIcons';
+import { CARESUITE_ICONS, ICON_NAMES, TV_ICON_NAMES, ItemIcon, iconLabel, readIconSvg, useAllIcons } from './careSuiteIcons';
 import { ToneIconTile } from './categoryTone';
 import { cx } from './careSuiteAtoms';
 
 const MAX_RESULTS = 240;
 
 /**
- * Icon chooser in its own small dialog above the form: the suggested set first,
+ * Icon chooser in its own small dialog above the form: CareTV's own icons, then the suggested set,
  * search across the whole lucide library (~1,500 icons, loaded on first open),
  * and an "Upload SVG" fallback for anything missing.
  */
@@ -48,11 +48,37 @@ export function IconPickerDialog({
   const needle = q.trim().toLowerCase().replace(/\s+/g, '-');
   const searching = needle.length > 0;
   const pool = searching && all ? Object.keys(all) : ICON_NAMES;
+  const tv = TV_ICON_NAMES.filter((n) => !searching || `${n} ${iconLabel(n)}`.toLowerCase().replace(/\s+/g, '-').includes(needle));
   // suggested matches first, then the rest of the library
   const matches = searching
     ? [...pool.filter((n) => CARESUITE_ICONS[n] && n.includes(needle)), ...pool.filter((n) => !CARESUITE_ICONS[n] && n.includes(needle))]
     : pool;
   const shown = matches.slice(0, MAX_RESULTS);
+  const found = matches.length + tv.length;
+  const grid = (names: string[]) => (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(64px,1fr))] gap-1.5">
+      {names.map((n) => (
+        <button
+          key={n}
+          type="button"
+          title={iconLabel(n)}
+          onClick={() => {
+            onChange(n);
+            onClose();
+          }}
+          className={cx(
+            'flex flex-col items-center justify-center gap-1 h-[64px] rounded-xl border transition-colors cursor-pointer',
+            n === value ? 'border-[#4EBEE3] bg-[#eaf7fc]' : 'border-transparent hover:bg-[#f3f4f6] text-[#16274D]',
+          )}
+          style={n === value ? { color } : undefined}
+        >
+          <ItemIcon name={n} size={20} />
+          <span className="text-[10px] leading-tight text-[#5d6678] truncate max-w-[60px]">{iconLabel(n)}</span>
+        </button>
+      ))}
+    </div>
+  );
+  const heading = 'text-[12px] font-semibold text-[#5d6678] mt-3 mb-1.5 first:mt-0';
 
   const upload = async (file: File) => {
     const r = await readIconSvg(file);
@@ -119,7 +145,7 @@ export function IconPickerDialog({
           <div className="text-[11.5px] text-[#9099ab] mt-1.5 h-4">
             {searching
               ? all
-                ? `${matches.length} ${matches.length === 1 ? 'match' : 'matches'}${matches.length > MAX_RESULTS ? ` — showing the first ${MAX_RESULTS}` : ''}`
+                ? `${found} ${found === 1 ? 'match' : 'matches'}${matches.length > MAX_RESULTS ? ` — showing the first ${MAX_RESULTS}` : ''}`
                 : 'Loading the full icon library…'
               : `Suggested for patient services · search to see all ${all ? Object.keys(all).length.toLocaleString() : '1,500+'} icons`}
           </div>
@@ -130,29 +156,12 @@ export function IconPickerDialog({
               <Loader2 size={22} className="animate-spin" />
             </div>
           ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(64px,1fr))] gap-1.5">
-              {shown.map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  title={iconLabel(n)}
-                  onClick={() => {
-                    onChange(n);
-                    onClose();
-                  }}
-                  className={cx(
-                    'flex flex-col items-center justify-center gap-1 h-[64px] rounded-xl border transition-colors cursor-pointer',
-                    n === value ? 'border-[#4EBEE3] bg-[#eaf7fc]' : 'border-transparent hover:bg-[#f3f4f6] text-[#16274D]',
-                  )}
-                  style={n === value ? { color } : undefined}
-                >
-                  <ItemIcon name={n} size={20} />
-                  <span className="text-[10px] leading-tight text-[#5d6678] truncate max-w-[60px]">{iconLabel(n)}</span>
-                </button>
-              ))}
-            </div>
+            <>
+              {tv.length > 0 && <><div className={heading}>CareTV icons</div>{grid(tv)}</>}
+              {shown.length > 0 && <><div className={heading}>{searching ? 'Icon library' : 'Suggested'}</div>{grid(shown)}</>}
+            </>
           )}
-          {searching && all && matches.length === 0 && (
+          {searching && all && found === 0 && (
             <div className="text-center text-[13px] text-gray-400 py-8">
               No icons match “{q}”.{onUpload ? ' You can upload an SVG instead.' : ''}
             </div>

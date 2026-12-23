@@ -16,14 +16,21 @@ const store = new Map<string, string>();
   clear: () => store.clear(),
 };
 
+import { defaultServices } from './careSuiteDefaults.ts';
 import {
   careSuiteService as cs,
+  connectRequests,
+  requestTitle,
+  roomIdOf,
+  servicePlace,
+  type CSRequest,
   categoryDisplayEn,
   categoryDisplayAr,
 } from './careSuiteService.ts';
 
 const K = {
   seeded: 'careinn_caresuite_seeded_v5',
+  real: 'careinn_caresuite_seeded_v6',
   categories: 'careinn_caresuite_categories',
   library: 'careinn_caresuite_library',
   teams: 'careinn_caresuite_teams',
@@ -33,6 +40,16 @@ const K = {
 const put = (key: string, value: unknown) => store.set(key, JSON.stringify(value));
 const get = (key: string) => JSON.parse(store.get(key) || 'null');
 const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
+
+/** A live request, as serviceRequests.ts reads it from the server. */
+const request = (extra: Partial<CSRequest> = {}): CSRequest => ({
+  id: 'r1', items: [{ id: 'x1', nameEn: 'x1', nameAr: '', categoryId: 'A', type: 'Service', priority: 'Low' }],
+  room: '101-1', place: servicePlace('101', '01'), mrn: '', source: 'bedside', serial: 'S1', status: 'Sent', type: 'Service', priority: 'Low',
+  createdAt: 1, lastStatusChangeAt: 1, assignedTeamId: null, assignedUserId: null, history: [{ status: 'Sent', timestamp: 1 }], ...extra,
+});
+let live: CSRequest[] = [];
+const changes: unknown[][] = [];
+connectRequests({ list: () => live, update: (...a) => void changes.push(['update', ...a]), renameStatus: (...a) => void changes.push(['rename', ...a]) });
 
 const item = (id: string, categoryId: string | null, extra: Record<string, unknown> = {}) => ({
   id,
@@ -47,7 +64,10 @@ const item = (id: string, categoryId: string | null, extra: Record<string, unkno
 
 beforeEach(() => {
   store.clear();
-  store.set(K.seeded, '1'); // never run the demo seed in tests
+  store.set(K.seeded, '1'); // never run the first-use seed in tests
+  store.set(K.real, '1');
+  changes.length = 0;
+  live = [request()];
   put(K.categories, [
     { id: 'A', nameEn: 'A', nameAr: 'أ' },
     { id: 'B', nameEn: 'B' },
@@ -55,13 +75,6 @@ beforeEach(() => {
   put(K.library, [item('x1', 'A'), item('y1', 'B'), item('x2', 'A')]);
   put(K.teams, [
     { id: 't1', name: 'Team 1', categoryIds: ['A', 'B'], roomDeviceIds: [], defaultAssignedUserId: null },
-  ]);
-  put(K.requests, [
-    {
-      id: 'r1', libraryItemId: 'x1', room: '101', status: 'Sent', priority: 'Low',
-      createdAt: 1, lastStatusChangeAt: 1, assignedTeamId: 't1', assignedUserId: null,
-      history: [{ status: 'Sent', timestamp: 1 }],
-    },
   ]);
 });
 
@@ -180,13 +193,10 @@ for (const opts of MODES) {
     assert.deepEqual(ids(cs.listCategories()), ['B']);
   });
 
-  test(`deleteCategory (${opts.mode}) leaves requests untouched and resolvable`, () => {
-    const before = store.get(K.requests);
+  test(`deleteCategory (${opts.mode}) leaves requests untouched and named`, () => {
     cs.deleteCategory('A', opts as any);
-    assert.equal(store.get(K.requests), before);
-    for (const r of cs.listRequests()) {
-      assert.ok(cs.listLibrary().some((i) => i.id === r.libraryItemId), `request ${r.id} lost its item`);
-    }
+    assert.deepEqual(changes, []);
+    assert.deepEqual(cs.listRequests().map(requestTitle), ['x1']);
   });
 }
 
@@ -365,4 +375,75 @@ test('itemsMissingIcon lists visible items with neither a library icon nor an up
 test('patient menu items carry the uploaded icon', () => {
   put(K.library, [item('a', 'A', { iconSvg: 'data:image/svg+xml;base64,PHN2Zy8+' })]);
   assert.equal(cs.listPatientMenu()[0].items[0].iconSvg, 'data:image/svg+xml;base64,PHN2Zy8+');
+});
+
+// ---- live requests -------------------------------------------------------------
+
+test('a request shows the team that covers its category in its room, unless one was set on it', () => {
+  assert.equal(cs.listRequests()[0].assignedTeamId, null); // no team has the room yet
+  cs.assignRoom('t1', roomIdOf(servicePlace('101', '1'))); // "01" and "1" are the same bed
+  assert.equal(cs.listRequests()[0].assignedTeamId, 't1');
+  cs.createTeam({ name: 'Team 2', categoryIds: [], defaultAssignedUserId: null });
+  const t2 = cs.listTeams().find((t) => t.name === 'Team 2')!.id;
+  live = [request({ assignedTeamId: t2 })];
+  assert.equal(cs.listRequests()[0].assignedTeamId, t2);
+  live = [request({ assignedTeamId: 'gone' })]; // a deleted team
+  assert.equal(cs.listRequests()[0].assignedTeamId, 't1');
+});
+
+test('staff changes go to the server; a renamed status takes its requests along', () => {
+  put('careinn_caresuite_workflow', [{ id: 'w1', status: 'Sent', allowedMinutes: null, escalationMinutes: null }]);
+  cs.setRequestStatus('r1', 'Accepted');
+  cs.assignRequestUser('r1', 'u1');
+  cs.updateWorkflowStep('w1', { status: 'Sent', allowedMinutes: 5 });
+  cs.updateWorkflowStep('w1', { status: 'New' });
+  assert.deepEqual(changes, [['update', 'r1', { status: 'Accepted' }], ['update', 'r1', { user_id: 'u1' }], ['rename', 'Sent', 'New']]);
+});
+
+test('statuses CareInn made have their Arabic name without saving again', () => {
+  put('careinn_caresuite_workflow', [{ id: 'a', status: 'Sent' }, { id: 'b', status: 'Ours' }, { id: 'c', status: 'Accepted', statusAr: 'وصل' }]);
+  assert.deepEqual(cs.listWorkflow().map((s) => s.statusAr), ['تم الإرسال', '', 'وصل']);
+});
+
+// ---- the real list of services -----------------------------------------------------
+
+test('a new hospital starts with every service of the tablet and the TV, each with names, an icon and its screens', () => {
+  store.clear();
+  put(K.requests, [{ id: 'req-1' }]);
+  const lib = cs.listLibrary();
+  assert.equal(new Set(ids(lib)).size, lib.length);
+  assert.ok(lib.every((i) => i.nameEn && i.nameAr && i.icon && i.platforms!.length));
+  assert.deepEqual(ids(cs.listPatientMenu()), ['cat-need', 'cat-room-care', 'cat-support', 'cat-issue']);
+  const on = (p: 'bedside' | 'tv') => lib.filter((i) => i.platforms!.includes(p)).length;
+  assert.deepEqual([on('bedside'), on('tv')], [22 + 4 + 3 + 6, 12 + 4 + 4 + 6]);
+  assert.equal(store.has(K.requests), false); // the sample requests are gone
+});
+
+test('Burjeel has Wi-Fi, complaints and sick leave, and no Support services', () => {
+  const { categories, library } = defaultServices('burjeel');
+  assert.deepEqual(ids(categories), ['cat-need', 'cat-room-care', 'cat-complaint', 'cat-medical', 'cat-issue']);
+  assert.ok(['svc-issue-wifi', 'svc-complaint-staff', 'svc-medical-sickLeave'].every((id) => library.some((i) => i.id === id)));
+});
+
+test('saved services: samples nobody changed go, what the hospital made or changed stays', () => {
+  store.delete(K.real);
+  put(K.categories, [
+    { id: 'cat-need', nameEn: 'I Need Something', active: false },
+    { id: 'cat-issue', nameEn: 'Report an Issue' },
+    { id: 'mine', nameEn: 'Our own' },
+  ]);
+  put(K.library, [
+    { id: 'lib-towel', nameEn: 'Extra towel', categoryId: 'cat-need', active: true, type: 'Amenity', priority: 'Low', order: 0 },
+    { id: 'lib-water', nameEn: 'Zamzam water', categoryId: 'cat-need', active: true, type: 'Amenity', priority: 'Low', order: 1 },
+    { id: 'own', nameEn: 'blanket', categoryId: 'cat-need', active: true, type: 'Amenity', priority: 'Low', order: 2 },
+  ]);
+  const cats = cs.listCategories();
+  assert.deepEqual(ids(cats), ['cat-need', 'cat-support', 'cat-issue', 'mine']); // Room Care was deleted: it stays deleted
+  assert.equal(cats[0].active, false);
+  const need = ids(cs.listCategoryItems('cat-need'));
+  assert.deepEqual(need.slice(0, 3), ['lib-water', 'own', 'svc-item-water']); // their own Blanket wins over ours
+  assert.ok(!cs.listLibrary().some((i) => i.id === 'svc-item-blanket' || i.categoryId === 'cat-room-care'));
+  const saved = store.get(K.library);
+  cs.listLibrary();
+  assert.equal(store.get(K.library), saved); // once only
 });
