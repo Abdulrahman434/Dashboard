@@ -67,7 +67,7 @@ const TV_LOOKS: Record<string, HospitalBrand> = {
   'dsfh-riyadh': { name: 'Dr. Soliman Fakeeh Hospital Riyadh', nameAr: 'مستشفى د. سليمان فقيه الرياض', shortName: 'DSFH Riyadh', logo: `${TV}/media/fakeeh/logo-white.png`, logoDark: null, background: `${TV}/media/fakeeh-riyadh/circ-4.jpg`, primary: '#141A1E', accent: '#008AAB', englishFont: 'Mulish', arabicFont: 'Almarai' },
   'bits-arabia': { name: 'BITS Arabia', nameAr: 'بيتس أرابيا', shortName: 'BITS', logo: `${TV}/media/bits-arabia/logo-white.svg`, logoDark: null, background: `${TV}/media/bits-arabia/circ-4.jpg`, primary: '#EC2137', accent: '#EC2137', englishFont: 'Poppins', arabicFont: 'Tajawal' },
   hmg: { name: 'Dr. Sulaiman Al Habib Hospital, Al Sahafa', nameAr: 'مستشفى د. سليمان الحبيب، فرع الصحافة', shortName: 'HMG', logo: `${TV}/media/hmg/logo-white.png`, logoDark: null, background: `${TV}/media/hmg/wide2/circ-4.jpg`, primary: '#141A1E', accent: '#EF1C2B', englishFont: 'Poppins', arabicFont: 'Noto Kufi Arabic' },
-  pnu: { name: 'King Abdullah bin Abdulaziz University Hospital', nameAr: 'مستشفى الملك عبدالله بن عبدالعزيز الجامعي', shortName: 'KAAUH', logo: `${TV}/_blob/6337996cf517bf002279522e1d5d6f14`, logoDark: null, background: `${TV}/_blob/166eda343294cb3e53a173899e650127`, primary: '#141A1E', accent: '#007580', englishFont: 'Mulish', arabicFont: 'Almarai' },
+  pnu: { name: 'King Abdullah bin Abdulaziz University Hospital', nameAr: 'مستشفى الملك عبدالله بن عبدالعزيز الجامعي', shortName: 'KAAUH', logo: `${TV}/_blob/6337996cf517bf002279522e1d5d6f14`, logoDark: null, background: `${TV}/_blob/166eda343294cb3e53a173899e650127`, primary: '#007580', accent: '#007580', englishFont: 'Mulish', arabicFont: 'Almarai' },
 };
 
 /** Where each platform's look comes from. */
