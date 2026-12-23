@@ -1,7 +1,7 @@
 /**
  * What a hospital's screens show until it saves its own: its About Us (the same as its bedside
- * screen, src/data/hospitalProfiles.json) and, for CareInn, the live channels every other
- * hospital follows. Added when publishing, so a missing setting never empties the screens.
+ * screen, src/data/hospitalProfiles.json), the Patient Experience Survey behind Feedback and,
+ * for CareInn, the live channels every other hospital follows. Added when publishing, so a missing setting never empties the screens.
  *
  * No imports from the moments store or publish.ts here: publish.ts uses this file while they load.
  */
@@ -12,6 +12,7 @@ import type { ScreenChannels } from './channelScreens';
 import type { MomentSettings } from '../moments/types';
 import { siteLook } from './identitySettings';
 import { screensWithoutCareInn } from './careinnIdentity';
+import { defaultFeedback } from './feedbackDefaults';
 
 const CAREINN = 'org-demo';
 const PUBLIC_DASHBOARD = ((import.meta as any).env?.VITE_PUBLIC_DASHBOARD_URL as string | undefined) || 'https://dashboard.careinn.com';
@@ -49,5 +50,5 @@ export function withScreenDefaults(site: string, settings: MomentSettings | unde
   const look = siteLook(site);
   const identity = look && { ...look, ...filled(saved?.identity) };
   if (!saved && !profile && !channels && !identity) return null;
-  return { ...(saved ?? emptySettings(site)), ...(profile ? { profile } : {}), ...(channels ? { channels } : {}), ...(identity ? { identity } : {}) };
+  return { ...(saved ?? emptySettings(site)), feedback: saved?.feedback ?? defaultFeedback(), ...(profile ? { profile } : {}), ...(channels ? { channels } : {}), ...(identity ? { identity } : {}) };
 }

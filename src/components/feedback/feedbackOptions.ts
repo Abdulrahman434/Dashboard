@@ -32,9 +32,10 @@ export interface FeedbackOption {
 /**
  * How the patient's Feedback button behaves. Not a setting: it follows from
  * the number of active options.
- *   0 active  -> button stays visible but opens nothing
- *   1 active  -> that option opens directly
+ *   0 active  -> no survey: CareTV leaves Feedback out
+ *   1 active  -> CareTV opens that option directly
  *   2+ active -> tiles, in the configured order
+ * CareInn15 always shows them as tiles, next to its Concern and Appreciation.
  */
 export type FeedbackBehavior =
   | { kind: 'none'; active: FeedbackOption[] }
@@ -61,14 +62,17 @@ export const DEFAULT_ICON: Record<OptionType, string> = {
 };
 
 const OPTIONS_KEY = 'feedback-options';
+/** Set once this hospital has its first option: from then on an empty list is the hospital's own choice. */
+const SEEDED_KEY = 'feedback-options-seeded';
 
-/** Returns null when nothing has been saved yet (so the caller can seed). */
+/** Returns null when nothing has been saved yet (so the caller can seed), also for lists saved empty before there was a first option. */
 export function loadOptions(): FeedbackOption[] | null {
   try {
     const raw = localStorage.getItem(OPTIONS_KEY);
     if (raw === null) return null;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : null;
+    if (!Array.isArray(parsed) || (!parsed.length && !localStorage.getItem(SEEDED_KEY))) return null;
+    return parsed;
   } catch {
     return null;
   }
@@ -77,6 +81,7 @@ export function loadOptions(): FeedbackOption[] | null {
 export function saveOptions(options: FeedbackOption[]) {
   try {
     localStorage.setItem(OPTIONS_KEY, JSON.stringify(options));
+    localStorage.setItem(SEEDED_KEY, '1');
   } catch {
     /* storage full or blocked; state stays in memory */
   }

@@ -13,6 +13,10 @@ import TerminalTourGuidePage from './TerminalTourGuidePage';
 import WallpaperPage from './WallpaperPage';
 import WelcomeNotePage from './WelcomeNotePage';
 import MomentsPage, { StaffPage } from './moments/MomentsPage';
+import CareMePage from '../careme/CareMePage';
+import ShowOnBar from './ShowOnBar';
+import { PAGE_SECTION } from '../services/screenSections';
+import { publishSavedFeedback } from '../services/feedbackScreens';
 import NewsFeedPage from './NewsFeedPage';
 import NotificationsPage from './NotificationsPage';
 import NotificationsPageCalendar from './NotificationsPageCalendar';
@@ -86,6 +90,9 @@ export default function Dashboard({ onLogout }: DashboardProps) {
   useEffect(() => {
     localStorage.setItem('careinn-active-page', activeItem);
   }, [activeItem]);
+
+  // Surveys saved before the screens read them: sent once, on opening the dashboard.
+  useEffect(() => { void publishSavedFeedback(); }, []);
 
   const handleRefreshTerminal = () => {
     setShowRefreshTerminalModal(true);
@@ -213,6 +220,8 @@ export default function Dashboard({ onLogout }: DashboardProps) {
         return <WelcomeNotePage />;
       case 'moments':
         return <MomentsPage />;
+      case 'careme':
+        return <CareMePage />;
       case 'news-feed':
         return <NewsFeedPage />;
       case 'alerts':
@@ -402,6 +411,8 @@ export default function Dashboard({ onLogout }: DashboardProps) {
           </div>
         </div>
         
+        {PAGE_SECTION[activeItem] && <ShowOnBar section={PAGE_SECTION[activeItem]} />}
+
         {/* Main Content Area */}
         <div className="flex-1 overflow-auto bg-gray-50">
           {renderContent()}

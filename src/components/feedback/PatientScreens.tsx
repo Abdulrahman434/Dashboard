@@ -22,6 +22,8 @@ export interface PatientQuestion {
   ar: string;
   emoji?: boolean;
   options: { en: string[]; ar: string[] };
+  /** The answer scale, as chosen in the survey form. */
+  scale?: 'satisfaction' | 'quality' | 'agreement' | 'frequency' | 'emoji' | 'custom';
 }
 
 export interface PatientSurvey {

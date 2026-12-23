@@ -33,9 +33,7 @@ const SITE_IMAGES: Record<string, Part[]> = {
   dsfh: seven('fakeeh-jeddah', [2, 3, 4, 5, 6, 7, 1]),
   'dsfh-riyadh': seven('fakeeh-riyadh', [2, 3, 4, 5, 6, 7, 1]),
   andalusia: seven('andalusia', [2, 3, 4, 5, 6, 7, 1]),
-  // Its own six photos, each from its time until the next one.
-  'bits-arabia': [['bits-arabia/circ-2.jpg', 'fajr', 'sunrise'], ['bits-arabia/circ-3.jpg', 'sunrise', 'dhuhr'], ['bits-arabia/circ-4.jpg', 'dhuhr', 'asr'],
-    ['bits-arabia/circ-5.jpg', 'asr', 'maghrib'], ['bits-arabia/circ-6.jpg', 'maghrib', 'isha'], ['bits-arabia/circ-1.jpg', 'isha', 'fajr']],
+  'bits-arabia': seven('bits-arabia', [2, 3, 7, 4, 5, 6, 1]),
   pnu: [['sites/pnu/day.jpg', 'sunrise', 'maghrib'], ['sites/pnu/night.jpg', 'maghrib', 'sunrise']],
   burjeel: allDay('sites/burjeel/background.jpg'),
   slh: allDay('sites/slh/background.webp'),
@@ -55,7 +53,10 @@ const readyMade = (site: string): Moment => ({
   created_by: 'CareInn', updated_at: MADE_AT,
 });
 
-/** Saves of the first version: the card was for the TV only, and unedited ready-made moments started the day at 06:00, not at sunrise. */
+/**
+ * Saves of the earlier versions: the card was for the TV only, unedited ready-made moments started the day at 06:00, not
+ * at sunrise, and BITS Arabia had one photo from sunrise to Dhuhr (as everywhere, the morning now changes at 07:30).
+ */
 function upgrade(d: MomentsDb) {
   const card = d.cardTypes.find(c => c.id === CARD_ID)!;
   if (card.updated_at === MADE_AT) card.platforms_allowed = ['bedside', 'tv', 'signage'];
@@ -64,8 +65,10 @@ function upgrade(d: MomentsDb) {
     card.later_sites = [...(card.later_sites ?? []), site];
     if (!d.moments.some(m => m.id === `m-bg-${site}`)) d.moments.push(readyMade(site));
   }
-  const own = d.moments.filter(m => m.card_type_id === CARD_ID && m.id === `m-bg-${m.hospital_id}` && m.updated_at === MADE_AT).map(m => m.slots);
-  for (const s of own.flatMap(x => x ?? [])) {
+  const own = d.moments.filter(m => m.card_type_id === CARD_ID && m.id === `m-bg-${m.hospital_id}` && m.updated_at === MADE_AT);
+  const bits = own.find(m => m.hospital_id === 'bits-arabia' && m.slots?.length === 6);
+  if (bits) bits.slots = slotsOf('bits-arabia');
+  for (const s of own.flatMap(m => m.slots ?? [])) {
     if (s.start === '06:00') s.start = 'sunrise';
     if (s.end === '06:00') s.end = 'sunrise';
   }

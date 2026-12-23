@@ -57,7 +57,7 @@ export default function PatientScreenPreview({ options, surveys, onClose }: Prop
         <div className="h-full flex flex-col items-center justify-center text-center gap-3 text-[#6B7280]">
           <BellOff size={48} className="text-gray-300" />
           <p className="text-[20px] max-w-[560px]">
-            {ar ? 'يبقى زر الملاحظات ظاهراً، لكن لا يحدث شيء عند الضغط عليه.' : 'The Feedback button stays on the home screen, but tapping it does nothing.'}
+            {ar ? 'لا يوجد استبيان على الشاشات.' : 'There is no survey on the screens.'}
           </p>
         </div>
       </TerminalFrame>
@@ -90,9 +90,9 @@ export default function PatientScreenPreview({ options, surveys, onClose }: Prop
             <h2 className="text-[18px] font-semibold text-[#16274D] font-['Poppins',sans-serif]">Patient screen preview</h2>
             <p className="text-[13px] text-[#6B7280] font-['Poppins',sans-serif]">
               {behavior.kind === 'none'
-                ? 'No active options, so tapping Feedback opens nothing.'
+                ? 'No active options, so the screens have no survey.'
                 : behavior.kind === 'direct'
-                  ? 'One active option, so Feedback opens it directly.'
+                  ? 'One active option. CareTV opens it directly; CareInn15 shows it as a tile.'
                   : `${behavior.active.length} active options, so Feedback shows them as tiles.`}
             </p>
           </div>

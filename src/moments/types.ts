@@ -6,6 +6,7 @@ export type Lang = 'en' | 'ar' | 'ur';
 import type { ScreenIdentity } from '../services/identitySettings';
 import type { ScreenProfile } from '../services/profileScreens';
 import type { ScreenChannels } from '../services/channelScreens';
+import type { ScreenFeedback } from '../services/feedbackDefaults';
 export type Tri = { en: string; ar: string; ur: string };
 export type Platform = 'bedside' | 'tv' | 'signage';
 export type Category = 'automatic' | 'scheduled';
@@ -261,6 +262,10 @@ export interface MomentSettings {
   profile?: ScreenProfile;
   /** Channels Manager: the TV channel list (number, names, type, udp/http link, logo). */
   channels?: ScreenChannels;
+  /** Sections and CareMe details switched off, per device type (services/screenSections.ts). Missing = shown. */
+  sections_hidden?: Record<string, Platform[]>;
+  /** Survey Manager: what the Feedback button opens on bedside and TV (active options, with their surveys). */
+  feedback?: ScreenFeedback;
   /** Each tablet's device group, by serial, from CareInn15. */
   device_groups?: Record<string, { id: string; name: string }>;
   /** ROL-3 codes that mean "nurse" in this hospital's messages (O-Sense CareConnect uses RN, NUR, NURSE). */

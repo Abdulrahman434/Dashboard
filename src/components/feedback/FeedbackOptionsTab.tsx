@@ -47,7 +47,7 @@ const TYPE_PILL: Record<OptionType, string> = {
 };
 
 const AUTO_RULE =
-  'The patient screen adapts automatically. No active options: the Feedback button opens nothing. One: it opens directly. Two or more: they show as tiles in the order you set.';
+  'The screens adapt automatically. No active options: they have no survey. One: CareTV opens it directly. Two or more: they show as tiles in the order you set. CareInn15 always shows them as tiles, next to Concern and Appreciation.';
 
 export default function FeedbackOptionsTab({
   options, setOptions, surveys, onPreviewSurvey, onRenameSurvey, onEditSurvey,
@@ -175,14 +175,14 @@ export default function FeedbackOptionsTab({
     if (behavior.kind === 'none') {
       return (
         <span className="inline-flex items-center gap-1.5 text-amber-700">
-          <AlertTriangle size={14} /> No active options. The Feedback button opens nothing.
+          <AlertTriangle size={14} /> No active options. The screens have no survey, and CareTV leaves Feedback out.
         </span>
       );
     }
     if (behavior.kind === 'direct') {
       return (
         <span>
-          1 active option. Feedback opens <span className="font-semibold text-[#16274D]">{behavior.option.nameEn}</span> directly.
+          1 active option. CareTV opens <span className="font-semibold text-[#16274D]">{behavior.option.nameEn}</span> directly; CareInn15 shows it as a tile.
         </span>
       );
     }
@@ -220,7 +220,7 @@ export default function FeedbackOptionsTab({
             Set up the Feedback button
           </h2>
           <p className="mt-2 max-w-md text-[14px] text-[#5d6678] font-['Poppins',sans-serif]">
-            Add a survey, a link or an image. With one option, Feedback opens it directly. With more, patients choose from tiles.
+            Add a survey, a link or an image. With one option, CareTV opens it directly. With more, patients choose from tiles.
           </p>
           <button onClick={() => setDrawer({ option: null })} className={`${primaryBtn} mt-6`}>
             <Plus size={16} strokeWidth={2} /> Add Feedback
