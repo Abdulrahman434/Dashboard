@@ -247,10 +247,10 @@ export default function DishImportWizard({ open, onClose }: { open: boolean; onC
       }
       setProgress((p) => ({ ...p, done, added, updated }));
       if (done < queue.length) setTimeout(tick, 90);
-      else commit();
+      else void commit();
     };
-    const commit = () => {
-      updateFood((d: any) => {
+    const commit = async () => {
+      const saved = await updateFood((d: any) => {
         newRows.forEach((r) => d.dishes.push({
           en: r.en, ar: r.ar, ur: r.ur, section: r.section || 'Mains', allergens: r.allergens, on: r.on,
         }));
@@ -264,6 +264,7 @@ export default function DishImportWizard({ open, onClose }: { open: boolean; onC
           if (e.row.ur) ex.ur = e.row.ur;
         });
       });
+      if (!saved) { setStep('review'); return; } // the store has said why
       setResult({
         added: newRows.length, updated: updates.length, kept: keeps.length,
         skipped: skipInvalid ? errorRows.length : 0,

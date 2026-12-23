@@ -39,7 +39,7 @@ import { nurseStationService } from "../../services/nurseStationService";
 import { NurseInterface } from "./bedside/nurse/NurseInterface";
 import { nurseActions } from "./bedside/NurseDataStore";
 import { useCareSuite } from "../../hooks/useCareSuite";
-import { careSuiteService, requestPatient, requestTitle, servicePlace, type CSRequest } from "../../services/careSuiteService";
+import { careSuiteService, placeLabel, requestPatient, requestTitle, servicePlace, type CSRequest } from "../../services/careSuiteService";
 import { userService } from "../../services/userService";
 import { useFood, updateFood } from "../food/foodStore";
 import { toast } from "sonner@2.0.3";
@@ -177,7 +177,7 @@ function RoomCard({
 
       {/* Body */}
       <div className="relative flex-1 px-3.5 py-2.5 flex flex-col">
-        {!isOccupied ? (
+        {!isOccupied && !(variant === "kitchen" && kitchenOrder) ? (
           /* Available */
           <div className="flex-1 flex flex-col items-center justify-center gap-1.5 py-2">
             <span className="text-[26px] font-extrabold text-[#16274D] leading-none">{roomNumber}</span>
@@ -893,17 +893,20 @@ export default function NurseStationWardView({
   // ---- derived live data (all real; no mock) --------------------------------
   const terminalStatus = workflow[workflow.length - 1]?.status;
   const firstStatus = workflow[0]?.status;
-  const wardRoomNos = mappedRooms.map((r) => r.no);
   // A request belongs to a room and bed; a ward room with no bed takes every bed in it. Sample requests go by room name.
   const isFor = (req: CSRequest, room: { no: string; place: string }) =>
     sample ? req.place === room.no : req.place === room.place || (room.place.endsWith("|") && req.place.startsWith(room.place));
   const activeReqs = requests.filter((r) => r.status !== terminalStatus && mappedRooms.some((room) => isFor(r, room)));
-  const activeKitchen = (foodDb?.orders || []).filter(
-    (o: any) => wardRoomNos.includes(o.room + o.bed) && o.status !== "Delivered",
-  );
+  const isMealFor = (o: any, room: { no: string; place: string }) =>
+    foodDb.live ? o._place === room.place || (room.place.endsWith("|") && o._place.startsWith(room.place)) : o.room + o.bed === room.no;
+  const today = new Date().toLocaleDateString("en-CA");
+  // The next meal first; what was not delivered on an earlier day is no longer waiting.
+  const activeKitchen = (foodDb?.orders || [])
+    .filter((o: any) => mappedRooms.some((room) => isMealFor(o, room)) && o.status !== "Delivered" && (!foodDb.live || o.date >= today))
+    .sort((a: any, b: any) => (foodDb.live ? a.date.localeCompare(b.date) || foodDb.meals.indexOf(a.meal) - foodDb.meals.indexOf(b.meal) : 0));
 
   const roomActiveReqs = (room: { no: string; place: string }) => activeReqs.filter((r) => isFor(r, room));
-  const roomKitchen = (no: string) => activeKitchen.find((o: any) => o.room + o.bed === no);
+  const roomKitchen = (room: { no: string; place: string }) => activeKitchen.find((o: any) => isMealFor(o, room));
 
   // KPIs (scoped to active view context)
   const isCareSignMode = bedFilter === "caresign" || activeBottomTab === "CareSign";
@@ -924,7 +927,7 @@ export default function NurseStationWardView({
   // Per-room request summary (for the profile card request line)
   const roomRequestSummary = (room: { no: string; place: string }): { label: string; tone: "normal" | "active" | "pending" | "urgent" } => {
     const reqs = roomActiveReqs(room);
-    const kit = roomKitchen(room.no);
+    const kit = roomKitchen(room);
     if (reqs.some((r) => r.priority === "High")) {
       const r = reqs.find((x) => x.priority === "High")!;
       return { label: requestTitle(r), tone: "urgent" };
@@ -945,10 +948,10 @@ export default function NurseStationWardView({
     if (r.isCareSign) return false;
 
     if (bedFilter === "occupied") return r.state === "occupied";
-    if (bedFilter === "requests") return roomActiveReqs(r).length > 0 || !!roomKitchen(r.no);
+    if (bedFilter === "requests") return roomActiveReqs(r).length > 0 || !!roomKitchen(r);
     if (bedFilter === "awaiting") {
       return roomActiveReqs(r).some((req) => req.status === firstStatus) ||
-        !!(roomKitchen(r.no) && (roomKitchen(r.no) as any).status === "Submitted");
+        !!(roomKitchen(r) && (roomKitchen(r) as any).status === "Submitted");
     }
     if (bedFilter === "offline") return r.hasDevice && !r.terminalOnline;
     return true;
@@ -969,7 +972,7 @@ export default function NurseStationWardView({
   });
   const kitchenEvents = activeKitchen.map((o: any) => {
     const tone = o.status === "Submitted" ? "pending" : "active";
-    return { key: "k" + o.id, room: o.room + o.bed, title: "Meal order", status: o.status, time: o.time || "", tone, ts: 0 };
+    return { key: "k" + o.id, room: foodDb.live ? placeLabel(o.room, o.bed) : o.room + o.bed, title: "Meal order", status: o.status, time: o.time || "", tone, ts: 0 };
   });
   const allEvents =
     activeBottomTab === "CARESUITE"
@@ -1079,7 +1082,7 @@ export default function NurseStationWardView({
                 const roomReqs = roomActiveReqs(r).map((req) => {
                   return { id: req.id, itemName: requestTitle(req), status: req.status, priority: req.priority };
                 });
-                const kitchenOrder = roomKitchen(r.no);
+                const kitchenOrder = roomKitchen(r);
                 const summary = roomRequestSummary(r);
                 const variant = activeBottomTab === "CARESUITE" ? "caresuite" : activeBottomTab === "Kitchen" ? "kitchen" : activeBottomTab === "CareConnect" ? "careconnect" : "profile";
 
@@ -1481,11 +1484,11 @@ function KitchenOrderDetailsModal({ order, onClose }: { order: any; onClose: () 
           <div className="grid grid-cols-2 gap-4">
             <div>
               <div className="text-xs text-gray-400 uppercase">Room</div>
-              <div className="font-semibold text-gray-800">{order.room}{order.bed}</div>
+              <div className="font-semibold text-gray-800">{order._place ? placeLabel(order.room, order.bed) : `${order.room}${order.bed}`}</div>
             </div>
             <div>
               <div className="text-xs text-gray-400 uppercase">Meal</div>
-              <div className="font-semibold text-gray-800">{order.meal}</div>
+              <div className="font-semibold text-gray-800">{order.eater === "Guest" ? "Guest’s " : ""}{order.meal}{/^\d/.test(order.date) ? ` · ${new Date(`${order.date}T00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}` : ""}</div>
             </div>
           </div>
           <div>
@@ -1505,24 +1508,22 @@ function KitchenOrderDetailsModal({ order, onClose }: { order: any; onClose: () 
               <>
                 <button
                   onClick={() => {
-                    updateFood((draft) => {
+                    void updateFood((draft) => {
                       const o = draft.orders.find((x: any) => x.id === order.id);
                       if (o) o.status = "Printed";
-                    });
-                    toast.success("Order printed successfully");
+                    }).then((ok) => ok && toast.success("Order marked as printed"));
                     onClose();
                   }}
                   className="flex-1 py-2 bg-blue-500 hover:bg-blue-600 text-white rounded-lg font-semibold text-[13px] transition-colors"
                 >
-                  Print Order
+                  Mark Printed
                 </button>
                 <button
                   onClick={() => {
-                    updateFood((draft) => {
+                    void updateFood((draft) => {
                       const o = draft.orders.find((x: any) => x.id === order.id);
                       if (o) o.status = "Delivered";
-                    });
-                    toast.success("Order delivered successfully");
+                    }).then((ok) => ok && toast.success("Order delivered successfully"));
                     onClose();
                   }}
                   className="flex-1 py-2 bg-green-500 hover:bg-green-600 text-white rounded-lg font-semibold text-[13px] transition-colors"

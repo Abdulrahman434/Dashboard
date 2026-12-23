@@ -204,10 +204,10 @@ export function MealTicket({ sheet, ticket, hospital }: { sheet: Sheet; ticket: 
       <div style={{ ...S.allergy, background: hasAllergies ? '#FDEEEE' : '#f7f8fb' }}>
         <div style={S.rowLine}>
           <span style={{ ...S.allergyText, color: hasAllergies ? '#C0392B' : '#7A8597' }}>
-            Allergies: {hasAllergies ? sheet.allergies.map((a) => a.en).join(' · ') : 'None known'}
+            Allergies: {hasAllergies ? sheet.allergies.map((a) => a.en).join(' · ') : sheet.allergiesKnown ? 'None known' : 'Not known, ask the ward'}
           </span>
           <span dir="rtl" style={{ ...S.allergyText, color: hasAllergies ? '#C0392B' : '#7A8597' }}>
-            الحساسية: {hasAllergies ? sheet.allergies.map((a) => a.ar || a.en).join('، ') : 'لا توجد حساسية معروفة'}
+            الحساسية: {hasAllergies ? sheet.allergies.map((a) => a.ar || a.en).join('، ') : sheet.allergiesKnown ? 'لا توجد حساسية معروفة' : 'غير معروفة، اسأل الجناح'}
           </span>
         </div>
       </div>

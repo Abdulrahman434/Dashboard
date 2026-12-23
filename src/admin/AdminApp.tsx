@@ -7,7 +7,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   Gauge, Building2, MonitorSmartphone, Package, LayoutGrid, Tv, Palette, Plug,
   Rocket, Server, SlidersHorizontal, ScrollText, BookOpen, ChevronLeft, ChevronRight, LogOut, UserCog,
-  ArrowLeftRight, Home, ShoppingBag, Globe2, Sparkles, FileCode2,
+  ArrowLeftRight, Home, ShoppingBag, Globe2, Sparkles, FileCode2, Utensils,
 } from 'lucide-react';
 import { navigate, useAdminPath } from './router';
 import { cx } from './ui';
@@ -22,6 +22,7 @@ import AssetsPage from './pages/AssetsPage';
 import HomePage from './pages/HomePage';
 // Same screens as the hospital dashboard (dashboard.careinn.com) — reused, not redesigned.
 import ChannelsPage from '../components/ChannelsPage';
+import FoodManagementPage from './pages/FoodManagementPage';
 import TemplatesPage from './pages/TemplatesPage';
 import MomentsCreatorPage from './pages/MomentsCreatorPage';
 import ThirdPartyPage from './pages/ThirdPartyPage';
@@ -52,6 +53,7 @@ const NAV: NavGroup[] = [
   { en: 'Content & Services', items: [
     { id: 'assets', en: 'Asset Manager', icon: Package, render: () => <AssetsPage /> },
     { id: 'channels', en: 'Channels', icon: Tv, render: () => <Legacy><ChannelsPage /></Legacy> },
+    { id: 'food', en: 'Food Management', icon: Utensils, render: () => <FoodManagementPage /> },
     { id: 'moments', en: 'Moments Creator', icon: Sparkles, render: () => <MomentsCreatorPage /> },
     { id: 'templates', en: 'Templates & Themes', icon: Palette, render: () => <TemplatesPage /> },
     { id: 'third-party', en: 'Third-Party Services', icon: Plug, render: () => <ThirdPartyPage /> },

@@ -20,7 +20,9 @@ import {
   Calendar,
 } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
-import { useFood, resolve, ruleText, updateFood, nextOrderId, getLiveSet, takeKioskPrefill } from './foodStore';
+import { useFood, resolve, ruleText, placeOrder, getLiveSet, mealServingTime, takeKioskPrefill } from './foodStore';
+import { SingleSelectDropdown } from '../UnifiedDropdown';
+import { DataPill } from '../caresuite/LiveData';
 import { cx, Btn, Badge, Card, CardHead, Bar, Note, FoodPage } from './foodAtoms';
 
 function initials(name: string) {
@@ -35,7 +37,10 @@ type Stage = 'context' | 'order' | 'review' | 'done';
 
 interface KioskState {
   stage: Stage;
-  patientIdx: number;
+  /** The person as picked: the list itself changes while the page is open. */
+  patient: any | null;
+  /** The diet picked by staff, when the patient's is not known. */
+  diet: string;
   eater: 'Patient' | 'Guest';
   meal: string;
   day: string;
@@ -56,7 +61,8 @@ const isoForCode = (code: string): string => {
 
 const freshContext = (): KioskState => ({
   stage: 'context',
-  patientIdx: -1,
+  patient: null,
+  diet: '',
   eater: 'Patient',
   meal: 'Lunch',
   day: todayCode(),
@@ -71,13 +77,17 @@ export default function PatientKioskPage({ onNavigate }: { onNavigate: (route: s
   const liveSet = getLiveSet(db);
   const activeMenu = liveSet.menu;
   // Meals offered come from the live (published) set, not the global list.
-  const liveMeals: string[] = (liveSet.meals && liveSet.meals.length) ? liveSet.meals : db.meals;
+  const published = liveSet.status === 'Published';
+  const liveMeals: string[] = db.live && !published ? [] : (liveSet.meals && liveSet.meals.length) ? liveSet.meals : db.meals;
+  const regularDiet: string = (db.diets.find((d: any) => d.reg) || db.diets[0])?.en || 'Regular';
+  const dietChoices: string[] = db.diets.filter((d: any) => d.on !== false && liveSet.diets.includes(d.en)).map((d: any) => d.en);
   const [kiosk, setKiosk] = useState<KioskState>(freshContext);
   const [patientOpen, setPatientOpen] = useState(false);
   const [patientQuery, setPatientQuery] = useState('');
   const [patientWard, setPatientWard] = useState('All');
   const [patientFloor, setPatientFloor] = useState('All');
   const [trayConfirm, setTrayConfirm] = useState(false);
+  const [sending, setSending] = useState(false);
   // Ward = the room's hundreds group (e.g. Room 312 → Ward 300), for quick filtering.
   const wardOf = (room: any): string => {
     const n = parseInt(String(room), 10);
@@ -103,29 +113,15 @@ export default function PatientKioskPage({ onNavigate }: { onNavigate: (route: s
     const name = pre.name;
     if (!name) return;
 
-    let idx = (db.patients || []).findIndex(
-      (p: any) => String(p.name).toLowerCase() === name.toLowerCase()
-    );
-    if (idx < 0) {
-      idx = (db.patients || []).length;
-      updateFood((draft: any) => {
-        draft.patients.push({
-          name,
-          room: pre.room || '',
-          bed: pre.bed || '',
-          floor: pre.floor || '',
-          building: '',
-          diet: pre.diet || 'Regular',
-          allergies: [],
-          mrn: pre.mrn || '',
-          nameAr: '',
-        });
-      });
-    }
+    const known = (db.patients || []).find((p: any) => (db.live ? p.room === pre.room && p.bed === pre.bed : String(p.name).toLowerCase() === name.toLowerCase()));
+    const patient = known ?? {
+      name, room: pre.room || '', bed: pre.bed || '', floor: pre.floor || '', building: '', diet: db.live ? '' : pre.diet || 'Regular',
+      allergies: [], mrn: pre.mrn || '', nameAr: '',
+    };
     setKiosk((kk) => ({
       ...kk,
       stage: 'context',
-      patientIdx: idx,
+      patient,
       eater: pre.eater === 'Guest' ? 'Guest' : 'Patient',
       meal: pre.meal || kk.meal,
       day: pre.day === 'today' ? todayCode() : tomorrowCode(),
@@ -147,8 +143,7 @@ export default function PatientKioskPage({ onNavigate }: { onNavigate: (route: s
     const [y, m, d] = s.split('-').map(Number);
     return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
   };
-  const mealWindow = (meal: string) =>
-    meal === 'Breakfast' ? '8:00 AM – 9:00 AM' : meal === 'Lunch' ? '1:00 PM – 2:00 PM' : '7:00 PM – 8:00 PM';
+  const mealWindow = (meal: string) => { const t = mealServingTime(db, meal); return `${t.start} – ${t.end}`; };
   // Friendly per-meal icon + resting color (selected state is always brand cyan).
   const mealIcon = (m: string) => (m === 'Breakfast' ? Sun : m === 'Dinner' ? Moon : Utensils);
   const mealTint = (m: string) =>
@@ -180,7 +175,7 @@ export default function PatientKioskPage({ onNavigate }: { onNavigate: (route: s
     code === todayCode() ? 'Today' : code === tomorrowCode() ? 'Tomorrow' : code;
 
   const curDiet = (kk: KioskState): string =>
-    kk.eater === 'Guest' ? 'Regular' : db.patients[kk.patientIdx].diet;
+    kk.eater === 'Guest' ? regularDiet : kk.patient?.diet || kk.diet;
 
   // ---- Reusable tile ----
   function Tile({ on, disabled, onClick, children }: any) {
@@ -234,8 +229,9 @@ export default function PatientKioskPage({ onNavigate }: { onNavigate: (route: s
   }
 
   // ---- kConfirm ----
-  function kConfirm() {
-    const p = db.patients[k.patientIdx];
+  async function kConfirm() {
+    if (sending) return;
+    const p = k.patient;
     const diet = curDiet(k);
     const cfg = resolve(activeMenu, diet, k.meal, k.day);
     const lines: { name: string; section: string }[] = [];
@@ -253,23 +249,22 @@ export default function PatientKioskPage({ onNavigate }: { onNavigate: (route: s
     const t = new Date();
     const time =
       String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
-    const orderId = nextOrderId();
-    setLastOrderId(orderId);
-    updateFood((d: any) => {
-      d.orders.unshift({
-        id: orderId,
-        name: k.eater === 'Guest' ? `Guest — ${p.name}` : p.name,
-        eater: k.eater,
-        room: p.room,
-        bed: p.bed,
-        diet,
-        meal: k.meal,
-        date: isoForCode(k.day),
-        time,
-        status: 'Submitted',
-        lines: lines.map((l) => [l.section, l.name]),
-      });
+    setSending(true);
+    const { id, error } = await placeOrder({
+      name: k.eater === 'Guest' ? `Guest — ${p.name}` : p.name,
+      eater: k.eater,
+      room: p.room,
+      bed: p.bed,
+      mrn: p.mrn,
+      diet,
+      meal: k.meal,
+      date: isoForCode(k.day),
+      time,
+      lines: lines.map((l) => [l.section, l.name]),
     });
+    setSending(false);
+    if (!id) { toast.error(error || 'Not sent. Please try again.'); return; }
+    setLastOrderId(id);
     setTrayConfirm(false);
     setKiosk((kk) => ({ ...kk, stage: 'done' }));
   }
@@ -289,13 +284,13 @@ export default function PatientKioskPage({ onNavigate }: { onNavigate: (route: s
           </div>
           <div className="min-w-0">
             <h1 className="text-[18px] leading-tight font-semibold text-[#16274D] font-['Poppins',sans-serif]">
-              Patient Kiosk · <span className="text-[#5d6678]">Who is ordering?</span>
+              Patient Kiosk · <span className="text-[#5d6678]">Who is ordering?</span>{db.server && <span className="ml-2 align-middle"><DataPill sample={!db.live} live={db.ordersStatus} /></span>}
             </h1>
             <p className="text-[13px] text-[#6B7280] font-['Poppins',sans-serif]" dir="rtl">من يطلب؟</p>
           </div>
         </div>
         <div className="text-[13px] text-[#5d6678] text-right shrink-0 hidden sm:block">
-          {`Menu: ${liveSet.name} · Serving ${dayLabel(k.day)} · closes ${db.win.close}`}
+          {`${liveMeals.length ? `Menu: ${liveSet.name}` : 'No menu is published'} · Serving ${dayLabel(k.day)} · closes ${db.win.close}`}
         </div>
       </div>
       <div className="p-3.5 sm:p-4 bg-[#f6f8fc] space-y-3">
@@ -305,7 +300,7 @@ export default function PatientKioskPage({ onNavigate }: { onNavigate: (route: s
         <div className="rounded-2xl border border-[#e7edf5] bg-white shadow-sm p-3.5">
         <div className="font-semibold text-[#16274D] mb-1.5"><Bi en="Patient" ar="المريض" /></div>
         {(() => {
-          const p = k.patientIdx >= 0 ? db.patients[k.patientIdx] : null;
+          const p = k.patient;
           return (
             <div className="relative">
               <button
@@ -324,7 +319,7 @@ export default function PatientKioskPage({ onNavigate }: { onNavigate: (route: s
                     <>
                       <span className="block font-semibold text-[#16274D] text-[15px] truncate">{p.name}</span>
                       <span className="block text-[12.5px] text-[#9099ab] truncate">
-                        {`Room ${p.room} · Bed ${p.bed} · ${p.diet}`}
+                        {['Room ' + p.room, p.bed && 'Bed ' + p.bed, p.diet].filter(Boolean).join(' · ')}
                         {p.allergies.length ? <span className="text-[#c0392b]">{` · allergy: ${p.allergies.join(', ')}`}</span> : null}
                       </span>
                     </>
@@ -376,14 +371,14 @@ export default function PatientKioskPage({ onNavigate }: { onNavigate: (route: s
                         .filter(({ op }: any) => patientWard === 'All' || wardOf(op.room) === patientWard)
                         .filter(({ op }: any) => patientFloor === 'All' || String(op.floor || '—') === patientFloor)
                         .filter(({ op }: any) => !q || [op.name, `room ${op.room}`, `bed ${op.bed}`, op.diet].some((f: any) => String(f || '').toLowerCase().includes(q)));
-                      if (list.length === 0) return <div className="px-3.5 py-6 text-center text-[13px] text-[#9099ab]">No patients match “{patientQuery}”.</div>;
+                      if (list.length === 0) return <div className="px-3.5 py-6 text-center text-[13px] text-[#9099ab]">{db.patients.length ? `No patients match “${patientQuery}”.` : 'No rooms yet. They come from the registered tablets and TVs.'}</div>;
                       return list.map(({ op, i }: any) => {
-                      const on = k.patientIdx === i;
+                      const on = k.patient && (k.patient === op || (k.patient.room === op.room && k.patient.bed === op.bed && k.patient.mrn === op.mrn));
                       return (
                         <button
                           key={i}
                           type="button"
-                          onClick={() => { setKiosk((kk) => ({ ...kk, patientIdx: i, sel: {} })); setPatientOpen(false); }}
+                          onClick={() => { setKiosk((kk) => ({ ...kk, patient: op, diet: '', sel: {} })); setPatientOpen(false); }}
                           className={cx('w-full flex items-center gap-3 px-3.5 py-2.5 text-left transition-colors', on ? 'bg-[#eaf7fc]' : 'hover:bg-[#f7f8fb]')}
                         >
                           <span className="w-9 h-9 rounded-full bg-[#4EBEE3]/15 text-[#1d7da3] flex items-center justify-center font-semibold text-[13px] shrink-0">
@@ -392,7 +387,7 @@ export default function PatientKioskPage({ onNavigate }: { onNavigate: (route: s
                           <span className="min-w-0 flex-1">
                             <span className="block font-medium text-[#19233a] truncate">{op.name}</span>
                             <span className="block text-[12px] text-[#9099ab] truncate">
-                              {`Room ${op.room} · Bed ${op.bed} · ${op.diet}`}
+                              {['Room ' + op.room, op.bed && 'Bed ' + op.bed, op.diet].filter(Boolean).join(' · ')}
                               {op.allergies.length ? <span className="text-[#c0392b]">{` · allergy: ${op.allergies.join(', ')}`}</span> : null}
                             </span>
                           </span>
@@ -441,13 +436,18 @@ export default function PatientKioskPage({ onNavigate }: { onNavigate: (route: s
               })}
             </div>
             <p className="text-[12px] text-[#5d6678] mt-2 leading-snug flex items-center gap-1.5">
-              <ShieldCheck size={14} className="text-[#1f9e75] shrink-0" />
-              {k.patientIdx < 0
+              <ShieldCheck size={14} className={cx('shrink-0', db.live && k.patient && k.eater === 'Patient' ? 'text-[#b9770b]' : 'text-[#1f9e75]')} />
+              {!k.patient
                 ? 'Select a patient to see diet & allergy info.'
                 : k.eater === 'Guest'
-                ? `${db.patients[k.patientIdx].name.split(' ')[0]}’s companion · Regular diet · no restrictions`
-                : `${db.patients[k.patientIdx].diet} diet · allergy-checked`}
+                ? `${db.live ? k.patient.name : k.patient.name.split(' ')[0]}’s companion · ${regularDiet} diet · no restrictions`
+                : db.live
+                ? 'Allergies are not known here: ask the nurse.'
+                : `${k.patient.diet} diet · allergy-checked`}
             </p>
+            {k.patient && k.eater === 'Patient' && !k.patient.diet && (
+              <SingleSelectDropdown options={dietChoices} value={k.diet} onChange={(v: string) => setKiosk((kk) => ({ ...kk, diet: v, sel: {} }))} placeholder="Diet, as ordered by the doctor" className="mt-2 text-[13px]" />
+            )}
           </div>
 
           {/* Serving day */}
@@ -517,9 +517,13 @@ export default function PatientKioskPage({ onNavigate }: { onNavigate: (route: s
       </div>
       <Bar>
         <div className="flex-1" />
-        {k.patientIdx < 0 ? (
+        {!k.patient ? (
           <Btn variant="accent" lg disabled>
             <BiMini en="Select a patient first" ar="اختر مريضًا أولًا" />
+          </Btn>
+        ) : !curDiet(k) ? (
+          <Btn variant="accent" lg disabled>
+            <BiMini en="Select the diet" ar="اختر النظام الغذائي" />
           </Btn>
         ) : !liveMeals.includes(k.meal) ? (
           <Btn variant="accent" lg disabled>
@@ -538,7 +542,7 @@ export default function PatientKioskPage({ onNavigate }: { onNavigate: (route: s
   // STAGE: order
   // =========================================================
   const kioskOrder = () => {
-    const p = db.patients[k.patientIdx];
+    const p = k.patient;
     const diet = curDiet(k);
     const cfg = resolve(activeMenu, diet, k.meal, k.day);
     // Which of the patient's allergens a dish contains (empty when ordering for a companion).
@@ -678,7 +682,7 @@ export default function PatientKioskPage({ onNavigate }: { onNavigate: (route: s
   // STAGE: review
   // =========================================================
   const kioskReview = () => {
-    const p = db.patients[k.patientIdx];
+    const p = k.patient;
     const diet = curDiet(k);
     const cfg = resolve(activeMenu, diet, k.meal, k.day);
     const lines: { name: string; section: string }[] = [];
@@ -725,9 +729,13 @@ export default function PatientKioskPage({ onNavigate }: { onNavigate: (route: s
           })}
         </div>
         <div className="px-5 pt-3">
-          <Note tone="ok" icon={<ShieldCheck size={18} />}>
-            {`No allergy conflicts — checked against ${p.name}'s record.`} · لا تعارض مع الحساسية.
-          </Note>
+          {db.live && k.eater === 'Patient' ? (
+            <Note tone="warn" icon={<ShieldCheck size={18} />}>Allergies are not known here: check with the nurse before sending. · الحساسية غير معروفة هنا: راجع الممرضة قبل الإرسال.</Note>
+          ) : (
+            <Note tone="ok" icon={<ShieldCheck size={18} />}>
+              {k.eater === 'Guest' ? 'Meal for the companion.' : `No allergy conflicts — checked against ${p.name}'s record.`} · {k.eater === 'Guest' ? 'وجبة للمرافق.' : 'لا تعارض مع الحساسية.'}
+            </Note>
+          )}
         </div>
         <Bar>
           <Btn variant="neutral" onClick={() => setKiosk((kk) => ({ ...kk, stage: 'order' }))}>
@@ -746,7 +754,7 @@ export default function PatientKioskPage({ onNavigate }: { onNavigate: (route: s
   // STAGE: done
   // =========================================================
   const kioskDone = () => {
-    const p = db.patients[k.patientIdx];
+    const p = k.patient;
     return (
       <Card>
         <div className="p-[46px] text-center">
@@ -779,7 +787,7 @@ export default function PatientKioskPage({ onNavigate }: { onNavigate: (route: s
   // Tray confirmation — same card as the printed kitchen ticket
   // =========================================================
   const trayConfirmModal = () => {
-    const p = db.patients[k.patientIdx];
+    const p = k.patient;
     const diet = curDiet(k);
     const isCompanion = k.eater === 'Guest';
     const cfg = resolve(activeMenu, diet, k.meal, k.day);
@@ -798,7 +806,7 @@ export default function PatientKioskPage({ onNavigate }: { onNavigate: (route: s
         if (dish) pushLine(sec.sec, dish.en);
       });
     });
-    const allergies = isCompanion ? 'None' : (p.allergies.length ? p.allergies.join(', ') : 'None');
+    const allergies = isCompanion ? 'None' : p.allergies.length ? p.allergies.join(', ') : db.live ? 'Not known' : 'None';
     const location = `Room ${p.room}${p.bed ? ` · Bed ${p.bed}` : ''}`;
     const headerBg = isCompanion ? 'bg-[#eaf7fc]' : 'bg-[#f4f7fb]';
     const avatarBg = isCompanion ? 'bg-[#4EBEE3]' : 'bg-[#16274D]';
@@ -864,8 +872,8 @@ export default function PatientKioskPage({ onNavigate }: { onNavigate: (route: s
             <Btn variant="neutral" onClick={() => setTrayConfirm(false)}>
               <BiMini en="Back" ar="رجوع" />
             </Btn>
-            <Btn variant="primary" lg onClick={kConfirm}>
-              <Check size={16} /> <BiMini en="Confirm & send to kitchen" ar="تأكيد وإرسال للمطبخ" />
+            <Btn variant="primary" lg onClick={kConfirm} disabled={sending}>
+              <Check size={16} /> <BiMini en={sending ? 'Sending…' : 'Confirm & send to kitchen'} ar={sending ? 'جارٍ الإرسال…' : 'تأكيد وإرسال للمطبخ'} />
             </Btn>
           </div>
         </div>

@@ -65,7 +65,8 @@ export function SingleSelectDropdown({
     };
     // Any scroll (including the modal body's) would detach the fixed menu from
     // its trigger, so close instead of trying to track it.
-    const handleScroll = () => setIsOpen(false);
+    // Scrolling the menu's own list keeps it open.
+    const handleScroll = (e: Event) => { if (!(e.target instanceof Node && menuRef.current?.contains(e.target))) setIsOpen(false); };
 
     document.addEventListener('mousedown', handleClickOutside);
     window.addEventListener('scroll', handleScroll, true);

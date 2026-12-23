@@ -2,7 +2,10 @@ import { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { ChefHat, Tablet, Printer, Check, CheckCheck, User, Clock, Utensils, CheckCircle2, Edit, BedDouble, Gem, Crown, ShieldAlert, AlertTriangle, LayoutGrid, Table as TableIcon, ChevronUp, ChevronDown, ChevronRight, PlusCircle, MoreVertical, Wheat, Egg, Croissant, Milk, Soup, Salad, Beef, CupSoda, CakeSlice, ClipboardList, Package, TrendingUp, Download, Plus, Search, X, MapPin, Link2, Layers } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
-import { useFood, updateFood, resolve, MEAL_SECTIONS, sectionRule, nextOrderId, setKioskPrefill, dietColor, dietAr, mealAr, allergenAr } from './foodStore';
+import { useFood, updateFood, MEAL_SECTIONS, sectionRule, setKioskPrefill, dietColor, dietAr, mealAr, allergenAr, getLiveSet, mealServingTime, orderSource } from './foodStore';
+import { openMealDay } from '../../services/mealOrders';
+import { servicePlace } from '../../services/careSuiteService';
+import { DataPill, SampleSwitch } from '../caresuite/LiveData';
 import { buildSheets, type Sheet } from './mealTicket';
 import { MealSheet, MealTicketPrintStyles } from './MealTicketSheet';
 import { cx, Btn, Badge, Card, FoodPage } from './foodAtoms';
@@ -247,6 +250,10 @@ const dietTone = (diet: string, meal?: string): DietTone => {
   return DIET_COLORS[diet] || DIET_TONE_DEFAULT;
 };
 
+const ORDER_SOURCE_AR: Record<string, string> = {
+  'TV, ordered by phone': 'التلفزيون، طُلب من الجوال', TV: 'التلفزيون', 'Bedside tablet': 'الجهاز اللوحي', 'Entered by staff': 'أدخله الموظف',
+};
+
 export default function KitchenPage({
   onNavigate,
   restrictToWardId,
@@ -312,22 +319,21 @@ export default function KitchenPage({
       if (!o) {
         draft.orders.unshift({
           ...editingOrder,
-          id: editingOrder.id.startsWith('DEF-') ? nextOrderId() : editingOrder.id,
           lines: newLines
         });
       } else {
         o.lines = newLines;
       }
-    });
-
-    toast.success('Order updated successfully');
+    }).then((ok) => ok && toast.success('Order updated successfully'));
     setEditingOrder(null);
   };
 
   const renderEditModal = () => {
     if (!editingOrder) return null;
 
-    const sections = MEAL_SECTIONS[editingOrder.meal] || [];
+    // The sections this diet is offered in the published menu, and any the order already has.
+    const offered = (getLiveSet(db).menu[editingOrder.diet]?.[editingOrder.meal] || []).map((s: any) => s.sec);
+    const sections: string[] = Array.from(new Set([...(offered.length ? offered : MEAL_SECTIONS[editingOrder.meal] || []), ...Object.keys(editSelections)]));
 
     return (
       <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[999] flex items-center justify-center p-4">
@@ -336,7 +342,7 @@ export default function KitchenPage({
           <div className="bg-[#16274D] text-white p-5 flex items-center justify-between">
             <div>
               <h3 className="font-['Poppins',sans-serif] font-bold text-[18px]">
-                Edit Order #{editingOrder.id.replace('ORD-', '')}
+                Edit Order #{editingOrder.orderNo || editingOrder.id.replace('ORD-', '')}
               </h3>
               <p className="text-[12.5px] text-[#4EBEE3] mt-0.5">
                 For {editingOrder.name} · Room {editingOrder.room}{editingOrder.bed && ` / Bed ${editingOrder.bed}`} · Diet: {editingOrder.diet} · {editingOrder.meal}
@@ -531,12 +537,14 @@ export default function KitchenPage({
   const [mealPopover, setMealPopover] = useState<{ id: string; x: number; y: number } | null>(null);
   const [queueGroupBy, setQueueGroupBy] = useState<'none' | 'meal' | 'diet' | 'orderfor' | 'floor'>('none');
   const [cardsGroupBy, setCardsGroupBy] = useState<'none' | 'floor' | 'ward'>('none');
-  // Floor / ward for an order (device data first, else derived from room number).
+  // Floor / ward for an order. A live order shows only the floor its device is registered on; samples derive one from the room number.
   const orderFloor = (o: any): string => {
     if (o._floor) return String(o._floor);
+    if (db.live) return '—';
     const n = parseInt(String(o.room), 10);
     return Number.isFinite(n) ? String(Math.floor(n / 100)) : '—';
   };
+  const onFloor = (f: string) => (f && f !== '—' ? ` · Floor ${f}` : '');
   const orderWard = (o: any): string => {
     const n = parseInt(String(o.room), 10);
     return Number.isFinite(n) ? String(Math.floor(n / 100) * 100) : '—';
@@ -573,6 +581,29 @@ export default function KitchenPage({
   const appToday = isoOf(new Date());
   const appYesterday = shiftDays(appToday, -1);
   const appTomorrow = shiftDays(appToday, 1);
+  // The last day that can be opened: tomorrow, or further when orders for later days are in.
+  const lastDay = db.live ? db.orders.reduce((d: string, o: any) => (o.date > d ? o.date : d), appTomorrow) : appTomorrow;
+  /** Today or tomorrow, each with the number of live orders waiting there. */
+  const dayTabs = (value: string, onChange: (d: string) => void) => (
+    <div className="flex bg-[#f7f8fb] p-1 rounded-[10px] border border-[#e7e9f0]">
+      {[{ d: appToday, label: 'Today' }, { d: appTomorrow, label: 'Tomorrow' }].map(({ d, label }) => {
+        const n = db.live ? db.orders.filter((o: any) => o.date === d && orderHere(o)).length : 0;
+        return (
+          <button
+            key={label}
+            onClick={() => onChange(d)}
+            className={cx(
+              'px-3 py-1 rounded-[8px] text-[12.5px] font-semibold transition-all cursor-pointer border-none outline-none whitespace-nowrap inline-flex items-center gap-1.5',
+              value === d ? 'bg-white text-[#16274D] shadow border border-[#e7e9f0]' : 'text-[#5d6678] hover:text-[#16274D]'
+            )}
+          >
+            {label}
+            {n > 0 && <span className="min-w-[18px] px-1 rounded-full bg-[#4EBEE3] text-white text-[11px] leading-[18px] text-center">{n}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
   const [selectedDate, setSelectedDate] = useState<string>(appToday);
   const [mainTab, setMainTab] = useState<'queue' | 'summary' | 'missing' | 'dietchanged'>('summary');
   // "Not ordered" tab — its own filters so switching tabs doesn't carry the
@@ -594,6 +625,7 @@ export default function KitchenPage({
   const [summaryPrint, setSummaryPrint] = useState(false);
   const isTodaySelected = selectedDate === appToday;
   const isHistory = selectedDate < appToday;
+  useEffect(() => { [selectedDate, summaryDate].forEach(openMealDay); }, [selectedDate, summaryDate]);
 
   // Jump to a specific order when arriving from the kiosk ("See it in the kitchen").
   useEffect(() => {
@@ -604,7 +636,6 @@ export default function KitchenPage({
     const ord = db.orders.find((o: any) => o.id === id);
     if (!ord) return;
     setMainTab('queue');
-    setActiveTab('queue');
     setQueueStatus('all');
     setViewMode('cards');
     if (ord.date) setSelectedDate(ord.date);
@@ -651,7 +682,7 @@ export default function KitchenPage({
   // Advance an order along its lifecycle: Submitted -> Printed -> Delivered.
   const advance = (id: string) => {
     let newStatus = '';
-    updateFood((d: any) => {
+    void updateFood((d: any) => {
       let o = d.orders.find((ord: any) => ord.id === id);
       if (!o) {
         const generated = allOrders.find(x => x.id === id);
@@ -664,8 +695,7 @@ export default function KitchenPage({
         newStatus = o.status === 'Submitted' ? 'Printed' : 'Delivered';
         o.status = newStatus;
       }
-    });
-    toast(newStatus === 'Printed' ? 'Ticket printed' : 'Marked delivered');
+    }).then((ok) => ok && toast(newStatus === 'Printed' ? 'Ticket printed' : 'Marked delivered'));
   };
 
   /* Every print path below goes through the same meal-ticket sheet — one A4
@@ -715,8 +745,7 @@ export default function KitchenPage({
       } else {
         o.status = 'Delivered';
       }
-    });
-    toast('Marked delivered');
+    }).then((ok) => ok && toast('Marked delivered'));
   };
 
   // Revert a delivered order back to pending (undo accidental delivery)
@@ -728,8 +757,7 @@ export default function KitchenPage({
       } else {
         o.status = 'Printed';
       }
-    });
-    toast('Reverted to pending');
+    }).then((ok) => ok && toast('Reverted to pending'));
   };
 
   // ---- batch meal-ticket sheets ---------------------------------------------
@@ -798,8 +826,7 @@ export default function KitchenPage({
           o.status = 'Delivered';
         }
       });
-    });
-    toast(`Marked ${selectedOrderIds.length} orders as delivered`);
+    }).then((ok) => ok && toast(`Marked ${selectedOrderIds.length} orders as delivered`));
     setSelectedOrderIds([]);
   };
 
@@ -818,8 +845,17 @@ export default function KitchenPage({
     return false;
   };
 
+  // Live: the site's real beds and orders; on a nurse station, those of its rooms only.
+  const wardPlaces = station ? new Set(station.rooms.map((r: any) => servicePlace(r.roomNumber, r.bed))) : null;
+  const orderHere = (o: any) => !restrictToWardId || !!wardPlaces?.has(o._place);
+  function bedsHere() { return db.patients.filter((p: any) => !restrictToWardId || !!wardPlaces?.has(p._place)); }
+
   // Extract unique rooms
-  const uniqueRooms = restrictToWardId && station
+  const uniqueRooms = db.live
+    ? (Array.from(new Set([...bedsHere(), ...db.orders.filter(orderHere)].map((x: any) => x.room))) as string[])
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+    : restrictToWardId && station
     ? Array.from(new Set(station.rooms.map((r: any) => r.roomNumber)))
         .filter(Boolean)
         .sort() as string[]
@@ -902,6 +938,7 @@ export default function KitchenPage({
   /* Every bed the kitchen serves, order or no order. buildOrdersForDate only
      yields tickets, so the "Not Ordered" tab reads the roster instead. */
   const bedRoster = () => {
+    if (db.live) return bedsHere();
     const devRaw = typeof window !== 'undefined' ? localStorage.getItem('careinn_devices') : null;
     const allDevs: any[] = devRaw ? JSON.parse(devRaw) : [];
     const devices = restrictToWardId && station
@@ -927,6 +964,7 @@ export default function KitchenPage({
     });
   };
 
+  // Live: the orders of that day. With sample data:
   // Build a realistic kitchen order list for a given service day, one ticket per
   // device for the ~60% of patients who placed an order. Every order is placed
   // by hand — a bed with no order simply has no ticket, and is chased from the
@@ -934,6 +972,7 @@ export default function KitchenPage({
   // (edited/printed/delivered) take precedence and are never overwritten.
   // Yesterday is presented as delivered history.
   const buildOrdersForDate = (dateStr: string) => {
+    if (db.live) return db.orders.filter((o: any) => o.date === dateStr && orderHere(o));
     const past = dateStr < appToday;
     const today = dateStr === appToday;
     const devRaw = typeof window !== 'undefined' ? localStorage.getItem('careinn_devices') : null;
@@ -1270,6 +1309,7 @@ export default function KitchenPage({
           <td className="px-3 py-3">
             <div className="font-semibold text-[#0a84b1] text-[13px] truncate">#{o.orderNo || o.id.replace('ORD-', '')}</div>
             <div className="text-[11.5px] text-[#9099ab] truncate">{o.meal}</div>
+            {orderSource(o) && <div className="text-[11.5px] text-[#9099ab]">{orderSource(o)}</div>}
           </td>
           <td className="px-3 py-3">
             <div className="flex flex-wrap items-center gap-1 mb-0.5">
@@ -1293,7 +1333,7 @@ export default function KitchenPage({
                 <AlertTriangle size={13} className="shrink-0" />
                 <span className="font-medium truncate">{allg.join(', ')}</span>
               </span>
-            ) : (<span className="text-gray-400">None</span>)}
+            ) : (<span className="text-gray-400">{db.live && !isCompanion ? 'Not known' : 'None'}</span>)}
           </td>
           <td className="px-3 py-3 text-[12.5px] text-[#5d6678]">
             <button
@@ -1726,7 +1766,7 @@ export default function KitchenPage({
   const renderDietChangedPage = () => {
     const row = (o: any) => {
       const isGuest = isCompanionOrder(o);
-      const loc = `Room ${o.room}${o.bed ? ` · Bed ${o.bed}` : ''} · Floor ${orderFloor(o)}`;
+      const loc = `Room ${o.room}${o.bed ? ` · Bed ${o.bed}` : ''}${onFloor(orderFloor(o))}`;
       return (
         <div
           key={o.id}
@@ -1856,7 +1896,7 @@ export default function KitchenPage({
             </span>
           </div>
           <div className="text-[12px] text-[#9099ab] truncate">
-            {`Room ${r.room}${r.bed ? ` · Bed ${r.bed}` : ''} · Floor ${r.floor} · ${r.diet}`}
+            {`Room ${r.room}${r.bed ? ` · Bed ${r.bed}` : ''}${onFloor(r.floor)}${r.diet ? ` · ${r.diet}` : ''}`}
           </div>
         </div>
         <span className="shrink-0 px-2.5 py-1 rounded-full bg-[#f0f4f8] text-[#5d6678] text-[12px] font-semibold">
@@ -1911,23 +1951,7 @@ export default function KitchenPage({
               )}
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
-              <div className="flex bg-[#f7f8fb] p-1 rounded-[10px] border border-[#e7e9f0]">
-                {([
-                  { d: appToday, label: 'Today' },
-                  { d: appTomorrow, label: 'Tomorrow' },
-                ] as const).map(({ d, label }) => (
-                  <button
-                    key={label}
-                    onClick={() => setMissDate(d)}
-                    className={cx(
-                      'px-3.5 py-1.5 rounded-[8px] text-[12.5px] font-semibold transition-all cursor-pointer border-none outline-none',
-                      missDate === d ? 'bg-white text-[#16274D] shadow border border-[#e7e9f0]' : 'text-[#5d6678] hover:text-[#16274D]'
-                    )}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              {dayTabs(missDate, setMissDate)}
             </div>
           </div>
 
@@ -2182,23 +2206,16 @@ export default function KitchenPage({
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+                {dayTabs(summaryDate, setSummaryDate)}
                 <div className="flex items-center gap-2 h-[40px] px-3 rounded-[10px] border border-[#e7e9f0] bg-white">
                   <Clock size={15} className="text-[#5d6678] shrink-0" />
                   <input
                     type="date"
                     value={summaryDate}
-                    max={appTomorrow}
+                    max={lastDay}
                     onChange={(e) => e.target.value && setSummaryDate(e.target.value)}
                     className="bg-transparent text-[13px] font-semibold text-[#16274D] outline-none cursor-pointer"
                   />
-                  {summaryDate !== appToday && (
-                    <button
-                      onClick={() => setSummaryDate(appToday)}
-                      className="shrink-0 px-2 py-0.5 rounded-[6px] text-[12px] font-semibold text-[#0a84b1] hover:bg-[#eaf5fa] transition-colors cursor-pointer border-none outline-none"
-                    >
-                      Today
-                    </button>
-                  )}
                 </div>
                 <Btn variant="primary" onClick={printSummary}>
                   <Printer size={16} />
@@ -2393,8 +2410,8 @@ export default function KitchenPage({
               <ChefHat size={20} className="text-[#4EBEE3]" strokeWidth={2} />
             </div>
             <div className="min-w-0 flex-1">
-              <h1 className="text-[22px] font-semibold text-[#16274D] font-['Poppins',sans-serif]">
-                Kitchen
+              <h1 className="text-[22px] font-semibold text-[#16274D] font-['Poppins',sans-serif] flex items-center gap-2">
+                Kitchen <DataPill sample={!db.live} live={db.ordersStatus} />
               </h1>
               <p className="text-[14px] text-[#6B7280] font-['Poppins',sans-serif]">
                 Review patient meals, dietary alerts, printing and delivery progress.
@@ -2403,6 +2420,7 @@ export default function KitchenPage({
             {/* Queue actions live on the title row — they were costing a whole
                 band of vertical space in a sub-header that only repeated the
                 tab label and the order count. */}
+            {db.server && <SampleSwitch sample={!db.live} what="orders and patients" onSwitch={() => { setSelectedOrderIds([]); setEditingOrder(null); }} />}
             {mainTab === 'queue' && allOrders.length > 0 && (
               <div className="flex items-center gap-2 shrink-0">
                 <button
@@ -2491,9 +2509,16 @@ export default function KitchenPage({
         <Card>
           <div className="text-center py-[50px] px-5 text-[#5d6678]">
             <ChefHat size={48} className="mx-auto text-[#9099ab]" />
-            <div className="font-semibold text-[#16274D] mt-3">No orders yet</div>
-            <div className="text-[#5d6678] mt-1">
-              Place an order in the patient kiosk and it lands here.
+            <div className="font-semibold text-[#16274D] mt-3">No orders for {dateDisplay}</div>
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+              {dayTabs(selectedDate, setSelectedDate)}
+              <input
+                type="date"
+                value={selectedDate}
+                max={lastDay}
+                onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
+                className="h-[38px] px-3 rounded-[10px] border border-[#e7e9f0] bg-white text-[13px] font-semibold text-[#16274D] outline-none cursor-pointer"
+              />
             </div>
             <div className="mt-4 flex justify-center">
               <Btn variant="primary" onClick={() => { setKioskPrefill({ returnTo: 'food-kitchen', returnLabel: 'Back to Kitchen' }); onNavigate('food-kiosk'); }}>
@@ -2674,27 +2699,13 @@ export default function KitchenPage({
                 <input
                   type="date"
                   value={selectedDate}
-                  max={appTomorrow}
+                  max={lastDay}
                   onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
                   className="flex-1 min-w-0 bg-transparent text-[11.5px] font-semibold text-[#16274D] outline-none cursor-pointer"
                 />
-                {selectedDate !== appToday ? (
-                  <button
-                    onClick={() => setSelectedDate(appToday)}
-                    className="shrink-0 px-1.5 py-0.5 rounded-[6px] text-[11px] font-semibold text-[#0a84b1] hover:bg-[#eaf5fa] transition-colors cursor-pointer border-none outline-none"
-                  >
-                    Today
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => setSelectedDate(appTomorrow)}
-                    className="shrink-0 px-1.5 py-0.5 rounded-[6px] text-[11px] font-semibold text-[#0a84b1] hover:bg-[#eaf5fa] transition-colors cursor-pointer border-none outline-none"
-                  >
-                    Tomorrow
-                  </button>
-                )}
               </div>
             </div>
+            <div className="shrink-0">{dayTabs(selectedDate, setSelectedDate)}</div>
           </div>
         </div>
 
@@ -2815,7 +2826,7 @@ export default function KitchenPage({
               ? 'None'
               : patientObj && patientObj.allergies.length > 0
               ? patientObj.allergies.join(', ')
-              : 'None';
+              : db.live ? 'Not known' : 'None';
 
 
             // Status badge styling (single source of truth for label + colors)
@@ -2830,7 +2841,8 @@ export default function KitchenPage({
             const isReal = !o._deviceId;
             const displayName = isCompanion ? basePatientName(o) : (isReal ? o.name : info.patientName);
             const allDishes = [...mealItems, ...accompaniments];
-            const timeRange = o.meal === 'Breakfast' ? '8:00 AM – 9:00 AM' : o.meal === 'Lunch' ? '1:00 PM – 2:00 PM' : '7:00 PM – 8:00 PM';
+            const served = mealServingTime(db, o.meal);
+            const timeRange = `${served.start} – ${served.end}`;
 
             // Bilingual + diet-colour data (single source of truth = the store).
             const dietClr = dietColor(db, o.diet);
@@ -2845,14 +2857,14 @@ export default function KitchenPage({
             const mealArabic = mealAr(db, o.meal);
             const dietArabic = dietAr(db, o.diet);
             const floorNum = Math.floor(parseInt(o.room, 10) / 100);
-            const floor = String(o._floor ?? (patientObj && patientObj.floor) ?? (isNaN(floorNum) ? '' : floorNum));
+            const floor = String(o._floor || (patientObj && patientObj.floor) || (db.live || isNaN(floorNum) ? '' : floorNum));
             const bldg = o.building || (patientObj && patientObj.building) || '';
             const allergyArr: string[] = isCompanion ? (o.allergies || []) : ((patientObj && patientObj.allergies) || o.allergies || []);
             const hasAllergy = allergyArr.length > 0;
-            const allergiesEn = hasAllergy ? allergyArr.join(', ') : 'None known';
-            const allergiesArText = hasAllergy ? allergyArr.map((a) => allergenAr(db, a) || a).join('، ') : 'لا توجد حساسية معروفة';
-            const roomWardEn = `Room ${o.room}${o.bed ? ` · Bed ${o.bed}` : ''} · Floor ${floor}${bldg ? ` · Bldg ${bldg}` : ''}`;
-            const roomWardAr = `غرفة ${o.room}${o.bed ? ` · سرير ${o.bed}` : ''} · الدور ${floor}${bldg ? ` · المبنى ${bldg}` : ''}`;
+            const allergiesEn = hasAllergy ? allergyArr.join(', ') : db.live ? 'Not known' : 'None known';
+            const allergiesArText = hasAllergy ? allergyArr.map((a) => allergenAr(db, a) || a).join('، ') : db.live ? 'غير معروفة' : 'لا توجد حساسية معروفة';
+            const roomWardEn = `Room ${o.room}${o.bed ? ` · Bed ${o.bed}` : ''}${onFloor(floor)}${bldg ? ` · Bldg ${bldg}` : ''}`;
+            const roomWardAr = `غرفة ${o.room}${o.bed ? ` · سرير ${o.bed}` : ''}${floor ? ` · الدور ${floor}` : ''}${bldg ? ` · المبنى ${bldg}` : ''}`;
             const roleLabel = isCompanion ? 'Guest' : 'Patient';
             const roleLabelAr = isCompanion ? 'مرافق' : 'مريض';
             const expanded = expandedCards.includes(o.id);
@@ -2949,7 +2961,7 @@ export default function KitchenPage({
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium text-white bg-white/20">
-                            No known allergies
+                            {db.live ? 'Allergies not known' : 'No known allergies'}
                           </span>
                         )}
                       </div>
@@ -2993,6 +3005,7 @@ export default function KitchenPage({
                       {detailRow(Salad, 'Diet Type', 'نوع النظام الغذائي', o.diet, dietArabic, dietClr)}
                       {detailRow(BedDouble, 'Room / Ward', 'الغرفة / الجناح', roomWardEn, roomWardAr)}
                       {detailRow(AlertTriangle, 'Allergies', 'الحساسية', allergiesEn, allergiesArText, hasAllergy ? '#C0392B' : '#16274D')}
+                      {orderSource(o) && detailRow(Tablet, 'Ordered from', 'مصدر الطلب', orderSource(o), ORDER_SOURCE_AR[orderSource(o)])}
                     </div>
 
                 {/* Footer actions */}
@@ -3048,7 +3061,7 @@ export default function KitchenPage({
             const pIsReal = !po._deviceId;
             const pairLabel = patientEntry && companionEntry ? 'Patient & Companion' : patientEntry ? 'Patient' : 'Companion';
             const baseLoc = pIsReal ? `Room ${po.room}${po.bed ? ` · Bed ${po.bed}` : ''}` : pInfo.locationDetails;
-            const loc = /floor/i.test(baseLoc) ? baseLoc : `${baseLoc} · Floor ${orderFloor(po)}`;
+            const loc = /floor/i.test(baseLoc) ? baseLoc : `${baseLoc}${onFloor(orderFloor(po))}`;
             const pairIds = group.map((g) => g.o.id);
             const allSel = pairIds.length > 0 && pairIds.every((id) => selectedOrderIds.includes(id));
 

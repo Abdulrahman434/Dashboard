@@ -1,7 +1,6 @@
-import { ArrowLeft, Check, RefreshCw } from 'lucide-react';
-import { toast } from 'sonner@2.0.3';
+import { ArrowLeft, Check } from 'lucide-react';
 import { SingleSelectDropdown } from '../UnifiedDropdown';
-import { DAYS, resetFood } from './foodStore';
+import { DAYS, canEditFood, useFoodSave } from './foodStore';
 
 /**
  * foodAtoms — shared UI building blocks for the Food Management feature,
@@ -265,11 +264,25 @@ export function ContextBar({ withDay, ctx, onCtx, db, diets, meals }: any) {
 }
 
 // Page shell: centered content with process tracker on top.
+/** Next to the title of the list pages: whether the last change is on the server, or that this site only reads the list. */
+export function FoodSavePill() {
+  const { state, error } = useFoodSave();
+  if (!canEditFood()) return <span title="CareInn changes this list in Central Administration" className="text-[11px] font-semibold px-2 py-0.5 rounded-full select-none shrink-0 text-[#5d6678] bg-[#eef0f4]">Same for all sites</span>;
+  const ok = state === 'saved';
+  return (
+    <span title={error ?? undefined} className={cx('inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full select-none shrink-0', ok ? 'text-[#1f9e75] bg-[#e7f6f0]' : 'text-[#b9770b] bg-[#fbf1de]')}>
+      <span className={cx('w-1.5 h-1.5 rounded-full', ok ? 'bg-[#1f9e75]' : 'bg-[#b9770b]')} />
+      {ok ? 'Saved for all sites' : state === 'error' ? 'Not saved' : 'Saving…'}
+    </span>
+  );
+}
+
 export function FoodPage({ children }: any) {
+  const { ready, error } = useFoodSave();
   return (
     <div className="p-6 font-['Poppins',sans-serif]">
       <div className="mx-auto w-full max-w-full">
-        {children}
+        {ready ? children : <Card><div className="py-14 px-5 text-center text-[14px] text-[#5d6678]">{error ?? 'Loading the food list…'}</div></Card>}
       </div>
     </div>
   );

@@ -9,9 +9,6 @@ import {
   Search,
   ImagePlus,
   ShieldCheck,
-  GripVertical,
-  ArrowUpDown,
-  PlugZap,
   Clock,
   X,
   Check,
@@ -30,7 +27,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
-import { useFood, updateFood, ruleText, ruleTextAr, mealServingTime } from './foodStore';
+import { canEditFood, useFood, updateFood, ruleText, ruleTextAr, mealServingTime, saveFoodPhoto } from './foodStore';
 import {
   cx,
   Btn,
@@ -44,6 +41,7 @@ import {
   Bar,
   rowCls,
   FoodPage,
+  FoodSavePill,
   MiniSeg,
   Stepper,
 } from './foodAtoms';
@@ -56,7 +54,7 @@ type View = 'dishes' | 'dish' | 'reflists';
 type RefTab = 'sections' | 'diets' | 'allergens' | 'meals';
 type Mode = 'dishes' | 'reflists';
 
-const blankDish = () => ({ en: '', ar: '', section: 'Mains', allergens: [] as string[], on: true });
+const blankDish = () => ({ en: '', ar: '', section: 'Mains', allergens: [] as string[], kcal: '' as number | '', photo: '', on: true });
 
 // Default Arabic labels for the built-in allergens & meals (data stays plain
 // strings; editable overrides live in db.allergenAr / db.mealMeta).
@@ -75,49 +73,15 @@ const ALLERGEN_AR: Record<string, string> = {
 };
 const MEAL_AR: Record<string, string> = { Breakfast: 'الإفطار', Lunch: 'الغداء', Dinner: 'العشاء' };
 
-// Read an image File, downscale it to `maxDim` on its longest side, and return
-// a compressed base64 data URL — keeps the in-memory store small and fast.
-// Downscale to maxDim and encode as JPEG, lowering quality until the result is
-// under maxBytes (default 400 KB) so stored meal images stay small.
-function shrinkImage(file: File, maxDim: number, maxBytes = 400 * 1024): Promise<string> {
-  const dataUrlBytes = (u: string) => Math.round((u.length - (u.indexOf(',') + 1)) * 0.75);
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = reject;
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = reject;
-      img.onload = () => {
-        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-        const w = Math.round(img.width * scale);
-        const h = Math.round(img.height * scale);
-        const canvas = document.createElement('canvas');
-        canvas.width = w; canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) { resolve(String(reader.result)); return; }
-        ctx.drawImage(img, 0, 0, w, h);
-        let q = 0.85;
-        let out = canvas.toDataURL('image/jpeg', q);
-        while (dataUrlBytes(out) > maxBytes && q > 0.4) {
-          q -= 0.1;
-          out = canvas.toDataURL('image/jpeg', q);
-        }
-        resolve(out);
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
 export default function FoodLibraryPage({
-  onNavigate,
   mode,
 }: {
-  onNavigate: (route: string) => void;
+  onNavigate?: (route: string) => void;
   mode: Mode;
 }) {
   const db = useFood();
+  // The list is one for all sites: CareInn edits it, a hospital's own login reads it.
+  const canEdit = canEditFood();
   const [view, setView] = useState<View>(mode);
   // Dashboard renders this same component instance for both sidebar entries
   // ('food-dishes' / 'food-reflists') — React only swaps props on navigation,
@@ -128,6 +92,7 @@ export default function FoodLibraryPage({
   const [tab, setTab] = useState<RefTab>('sections');
   const [dishIdx, setDishIdx] = useState<number | null>(null);
   const [form, setForm] = useState<any>(blankDish());
+  const [uploading, setUploading] = useState('');
   const [importOpen, setImportOpen] = useState(false);
   const [dishSearch, setDishSearch] = useState('');
   const [dishSort, setDishSort] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(null);
@@ -186,6 +151,17 @@ export default function FoodLibraryPage({
 
   const patchForm = (p: any) => setForm((f: any) => ({ ...f, ...p }));
 
+  /** Uploads a picked photo and hands its link to the form. */
+  const pickPhoto = (label: string, onChange: (link: string) => void) => async (e: any) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploading(label);
+    try { onChange(await saveFoodPhoto(file)); }
+    catch (err: any) { toast.error(`The photo was not uploaded: ${err?.message ?? 'could not read that image'}`); }
+    finally { setUploading(''); }
+  };
+
   const toggleFormAllergen = (a: string) =>
     setForm((f: any) => ({
       ...f,
@@ -203,11 +179,12 @@ export default function FoodLibraryPage({
       return;
     }
     const exists = db.sections.some((s: any) => s.en.toLowerCase() === name.toLowerCase());
-    if (!exists) updateFood((d: any) => d.sections.push({ en: name, ar: '', on: true }));
+    const saved = exists ? null : updateFood((d: any) => d.sections.push({ en: name, ar: '', on: true }));
     patchForm({ section: name });
     setAddingSection(false);
     setNewSection('');
-    toast(exists ? 'Section already exists — selected' : `Section “${name}” added to library`);
+    if (saved) void saved.then((ok) => { if (ok) toast.success(`Section “${name}” added to the library`); });
+    else toast('Section already exists — selected');
   };
 
   // Add a brand-new allergen from inside the dish form — saved to db.allergens
@@ -219,7 +196,7 @@ export default function FoodLibraryPage({
       return;
     }
     const exists = db.allergens.some((a: string) => a.toLowerCase() === name.toLowerCase());
-    if (!exists) updateFood((d: any) => d.allergens.push(name));
+    const saved = exists ? null : updateFood((d: any) => d.allergens.push(name));
     setForm((f: any) => ({
       ...f,
       allergens: f.allergens.some((x: string) => x.toLowerCase() === name.toLowerCase())
@@ -228,7 +205,8 @@ export default function FoodLibraryPage({
     }));
     setAddingAllergen(false);
     setNewAllergen('');
-    toast(exists ? 'Allergen already exists — tagged' : `Allergen “${name}” added to library`);
+    if (saved) void saved.then((ok) => { if (ok) toast.success(`Allergen “${name}” added to the library`); });
+    else toast('Allergen already exists — tagged');
   };
 
   const handleSave = (keepOpen: boolean) => {
@@ -239,7 +217,7 @@ export default function FoodLibraryPage({
     }
 
     let success = false;
-    updateFood((d: any) => {
+    const saved = updateFood((d: any) => {
       if (tab === 'sections') {
         const arName = (addForm.ar || '').trim();
         const exists = d.sections.some((x: any, i: number) => i !== editIdx && x.en.toLowerCase() === enName.toLowerCase());
@@ -296,7 +274,8 @@ export default function FoodLibraryPage({
     });
 
     if (success) {
-      toast.success(editIdx != null ? `${enName} updated` : `${enName} added successfully`);
+      const text = editIdx != null ? `${enName} updated` : `${enName} added`;
+      void saved.then((ok) => { if (ok) toast.success(text); });
       if (keepOpen && editIdx == null) {
         setAddForm({ en: '', ar: '', code: '', active: true, min: 1, max: 1, forAll: false, regular: '', landscape: '', start: '', end: '', color: DIET_COLOR_FALLBACK });
       } else {
@@ -314,42 +293,16 @@ export default function FoodLibraryPage({
       toast('Enter a dish name');
       return;
     }
-    const tmp = { ...form, en };
-
-    // Editing an existing dish — save straight away.
-    if (dishIdx != null) {
-      updateFood((d: any) => {
-        d.dishes[dishIdx] = { ...d.dishes[dishIdx], ...tmp };
-      });
-      setView('dishes');
-      toast('Dish saved');
+    if (db.dishes.some((x: any, i: number) => i !== dishIdx && String(x.en).trim().toLowerCase() === en.toLowerCase())) {
+      toast.error(`${en} already exists`);
       return;
     }
-
-    // Adding a new dish — detect duplicate name (case-insensitive) and handle it
-    // the same way as the Excel import: offer to merge missing data or skip.
-    const isDup = db.dishes.some(
-      (x: any) => String(x.en).trim().toLowerCase() === en.toLowerCase()
-    );
-    if (isDup) {
-      setImportPreview({
-        news: [],
-        dups: [{
-          en,
-          ar: (tmp.ar || '').trim(),
-          ur: (tmp.ur || '').trim(),
-          section: (tmp.section || '').trim(),
-          allergens: (tmp.allergens || []).filter(Boolean),
-          on: tmp.on !== false,
-        }],
-      });
-      setView('dishes');
-      return;
-    }
-
-    updateFood((d: any) => d.dishes.push({ ...tmp }));
+    const dish = { ...form, en };
+    void updateFood((d: any) => {
+      if (dishIdx != null) d.dishes[dishIdx] = { ...d.dishes[dishIdx], ...dish };
+      else d.dishes.push(dish);
+    }).then((ok) => { if (ok) toast.success(`${en} saved`); });
     setView('dishes');
-    toast('Dish saved');
   };
 
   // ---- import: handled by the DishImportWizard component -------------------
@@ -405,15 +358,22 @@ export default function FoodLibraryPage({
       key={i}
       className={cx('border-b border-gray-100 hover:bg-gray-50 transition-colors', selectedDishes.has(i) && 'bg-[#4EBEE3]/5')}
     >
+      {canEdit && <td className="px-5 py-3.5">
+          <input
+            type="checkbox"
+            checked={selectedDishes.has(i)}
+            onChange={() => toggleDishSelect(i)}
+            className="w-4 h-4 rounded border-2 border-gray-300 text-[#4EBEE3] focus:ring-2 focus:ring-[#4EBEE3]/20 cursor-pointer accent-[#4EBEE3]"
+          />
+        </td>}
       <td className="px-5 py-3.5">
-        <input
-          type="checkbox"
-          checked={selectedDishes.has(i)}
-          onChange={() => toggleDishSelect(i)}
-          className="w-4 h-4 rounded border-2 border-gray-300 text-[#4EBEE3] focus:ring-2 focus:ring-[#4EBEE3]/20 cursor-pointer accent-[#4EBEE3]"
-        />
+        <div className="flex items-center gap-3">
+          {dish.photo
+            ? <img src={dish.photo} alt="" loading="lazy" className="w-10 h-10 rounded-lg object-cover border border-gray-200 shrink-0" />
+            : <div className="w-10 h-10 rounded-lg bg-[#f7f8fb] border border-gray-200 flex items-center justify-center text-[#c3cad8] shrink-0"><Utensils size={16} /></div>}
+          <span className="font-medium text-[#19233a] text-[13.5px]">{dish.en}</span>
+        </div>
       </td>
-      <td className="px-5 py-3.5 font-medium text-[#19233a] text-[13.5px]">{dish.en}</td>
       <td className="px-5 py-3.5 text-[13px]">
         {dish.ar ? (
           <span className="text-[#5d6678]" dir="rtl">{dish.ar}</span>
@@ -436,10 +396,11 @@ export default function FoodLibraryPage({
       <td className="px-5 py-3.5" onClick={(e) => e.stopPropagation()}>
         <Toggle
           on={dish.on}
+          disabled={!canEdit}
           onClick={() => updateFood((d: any) => { d.dishes[i].on = !d.dishes[i].on; })}
         />
       </td>
-      <td className="px-5 py-3.5 text-right">
+      {canEdit && <td className="px-5 py-3.5 text-right">
         <div className="inline-flex items-center gap-1">
           <button
             onClick={() => openDish(i)}
@@ -456,7 +417,7 @@ export default function FoodLibraryPage({
             <Trash2 size={15} />
           </button>
         </div>
-      </td>
+      </td>}
     </tr>
   );
 
@@ -512,7 +473,7 @@ export default function FoodLibraryPage({
     setEditIdx(i);
     const meta = (db.mealMeta && db.mealMeta[name]) || {};
     const svc = mealServingTime(db, name);
-    setAddForm({ en: name, ar: meta.ar || MEAL_AR[name] || '', code: '', active: true, min: 1, max: 1, forAll: false, regular: meta.regular || '', landscape: meta.landscape || '', start: svc.start, end: svc.end });
+    setAddForm({ en: name, ar: meta.ar || MEAL_AR[name] || '', code: '', active: true, min: 1, max: 1, forAll: false, regular: meta.regular || '', landscape: meta.landscape || '', start: svc.start, end: svc.end, color: DIET_COLOR_FALLBACK });
     setAddModalOpen(true);
   };
   const refDeleteLabel = (): string => {
@@ -568,7 +529,7 @@ export default function FoodLibraryPage({
             <Salad size={20} className="text-[#4EBEE3]" strokeWidth={2} />
           </div>
           <div className="flex-1">
-            <h1 className="text-[24px] font-semibold text-[#16274D] font-['Poppins',sans-serif]">Menu Dishes</h1>
+            <h1 className="text-[24px] font-semibold text-[#16274D] font-['Poppins',sans-serif] flex items-center gap-3">Menu Dishes <FoodSavePill /></h1>
             <p className="text-[14px] text-[#6B7280] font-['Poppins',sans-serif]">{db.dishes.length} dishes in the library</p>
           </div>
           <div className="flex items-center gap-2 flex-wrap justify-end">
@@ -638,7 +599,7 @@ export default function FoodLibraryPage({
                   Cancel
                 </button>
               </>
-            ) : (
+            ) : canEdit && (
               <>
                 <button
                   onClick={() => setImportOpen(true)}
@@ -750,14 +711,14 @@ export default function FoodLibraryPage({
               <table className="w-full">
                 <thead className="bg-gray-50 border-y border-gray-200">
                   <tr>
-                    <th className="px-5 py-3 w-10">
+                    {canEdit && <th className="px-5 py-3 w-10">
                       <input
                         type="checkbox"
                         checked={allDishesSelected}
                         onChange={toggleSelectAllDishes}
                         className="w-4 h-4 rounded border-2 border-gray-300 text-[#4EBEE3] focus:ring-2 focus:ring-[#4EBEE3]/20 cursor-pointer accent-[#4EBEE3]"
                       />
-                    </th>
+                    </th>}
                     {[
                       { label: 'Name (EN)', k: 'en' },
                       { label: 'Name (AR)', k: 'ar' },
@@ -776,7 +737,7 @@ export default function FoodLibraryPage({
                         </span>
                       </th>
                     ))}
-                    <th className="px-5 py-3 text-right text-[11px] font-medium text-gray-600 font-['Poppins',sans-serif] w-20">Actions</th>
+                    {canEdit && <th className="px-5 py-3 text-right text-[11px] font-medium text-gray-600 font-['Poppins',sans-serif] w-20">Actions</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -860,13 +821,25 @@ export default function FoodLibraryPage({
         <section className="rounded-2xl border border-[#e7edf5] bg-white shadow-sm p-4">
           {dishSecHead(FileText, 'Dish details', 'Name, language and section for this dish.')}
           <div className="flex gap-4">
-            <button
-              type="button"
-              className="w-[96px] h-[96px] flex-shrink-0 flex flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-gray-200 text-[#9099ab] hover:bg-[#f7f8fb] hover:border-[#4EBEE3] cursor-pointer transition-colors"
-            >
-              <ImagePlus size={24} />
-              <span className="text-[12px] font-medium">Add photo</span>
-            </button>
+            {form.photo ? (
+              <div className="relative w-[96px] h-[96px] flex-shrink-0 rounded-xl overflow-hidden border border-gray-200">
+                <img src={form.photo} alt="" className="w-full h-full object-cover" />
+                <button
+                  type="button"
+                  onClick={() => patchForm({ photo: '' })}
+                  title="Remove photo"
+                  className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-white text-[#dc2626] flex items-center justify-center shadow cursor-pointer"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ) : (
+              <label className="w-[96px] h-[96px] flex-shrink-0 flex flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-gray-200 text-[#9099ab] hover:bg-[#f7f8fb] hover:border-[#4EBEE3] cursor-pointer transition-colors">
+                <ImagePlus size={24} />
+                <span className="text-[12px] font-medium">{uploading === 'dish' ? 'Uploading…' : 'Add photo'}</span>
+                <input type="file" accept="image/*" disabled={!!uploading} onChange={pickPhoto('dish', (photo) => patchForm({ photo }))} className="hidden" />
+              </label>
+            )}
             <div className="flex-1 space-y-3.5">
               <div>
                 <label className={labelCls}>Name (English) <span className="text-[#dc2626]">*</span></label>
@@ -937,11 +910,22 @@ export default function FoodLibraryPage({
               </div>
             )}
           </div>
+          <div className="mt-4">
+            <label className={labelCls}>Calories (kcal)</label>
+            <input
+              type="number"
+              min={0}
+              className={inputCls}
+              value={form.kcal ?? ''}
+              onChange={(e) => patchForm({ kcal: e.target.value === '' ? '' : Math.max(0, Math.round(Number(e.target.value))) })}
+              placeholder="e.g. 350"
+            />
+          </div>
         </section>
 
         {/* Allergens */}
         <section className="rounded-2xl border border-[#e7edf5] bg-white shadow-sm p-4">
-          {dishSecHead(ShieldCheck, 'Allergens', "Tagged allergens are checked against each patient's record.")}
+          {dishSecHead(ShieldCheck, 'Allergens', 'What this dish contains. Patients and staff see it on the menu.')}
           <div className="flex flex-wrap gap-2 items-center">
             {db.allergens.map((a: string) => (
               <Chip key={a} on={form.allergens.includes(a)} onClick={() => toggleFormAllergen(a)}>
@@ -996,10 +980,6 @@ export default function FoodLibraryPage({
               </button>
             )}
           </div>
-          <p className="text-[12px] text-[#9099ab] mt-2.5 flex items-start gap-1.5">
-            <ShieldCheck size={14} className="text-[#1f9e75] shrink-0 mt-0.5" />
-            <span>Tagged allergens are cross-checked against each patient before an order is allowed. New sections &amp; allergens are saved to the library.</span>
-          </p>
         </section>
 
         {/* Status */}
@@ -1019,7 +999,7 @@ export default function FoodLibraryPage({
         <Btn variant="neutral" onClick={() => setView('dishes')}>
           Cancel
         </Btn>
-        <Btn variant="primary" onClick={saveDish}>
+        <Btn variant="primary" disabled={!!uploading} onClick={saveDish}>
           Save dish
         </Btn>
       </Bar>
@@ -1054,17 +1034,10 @@ export default function FoodLibraryPage({
   const cbCls = 'w-4 h-4 rounded border-2 border-gray-300 text-[#4EBEE3] focus:ring-2 focus:ring-[#4EBEE3]/20 cursor-pointer accent-[#4EBEE3]';
   const modalInput = "w-full px-3 py-2.5 border border-gray-200 rounded-lg text-[14px] font-['Poppins',sans-serif] text-[#19233a] focus:outline-none focus:ring-2 focus:ring-[#4EBEE3]/20 focus:border-[#4EBEE3]";
   // Image upload — matches the Assets Hub style (dashed dropzone → filled row).
-  const imageUploader = (label: string, shape: 'square' | 'wide', value: string, maxDim: number, onChange: (v: string) => void) => {
+  const imageUploader = (label: string, shape: 'square' | 'wide', value: string, onChange: (v: string) => void) => {
     const inputId = `meal-img-${label.replace(/\s+/g, '-').toLowerCase()}`;
-    const onFile = async (e: any) => {
-      const file = e.target.files?.[0];
-      e.target.value = '';
-      if (!file) return;
-      try { onChange(await shrinkImage(file, maxDim)); }
-      catch { toast.error('Could not read that image'); }
-    };
     const wide = shape === 'wide';
-    const hint = '1600 × 1200 px (4:3) · JPEG, under 400 KB';
+    const hint = 'Landscape photo, 4:3';
     const aspect = 'aspect-[4/3]';
     return (
       <div className={wide ? 'flex-1 min-w-[240px]' : 'w-[220px] shrink-0'}>
@@ -1097,10 +1070,10 @@ export default function FoodLibraryPage({
               <UploadCloud size={22} className="text-[#4EBEE3]" strokeWidth={2} />
             </div>
             <div>
-              <p className="text-[14px] font-semibold text-[#16274D] font-['Poppins',sans-serif]">Click to upload</p>
+              <p className="text-[14px] font-semibold text-[#16274D] font-['Poppins',sans-serif]">{uploading === label ? 'Uploading…' : 'Click to upload'}</p>
               <p className="text-[12px] text-gray-500 font-['Poppins',sans-serif] mt-0.5">{hint}</p>
             </div>
-            <input type="file" accept="image/*" onChange={onFile} className="hidden" id={inputId} />
+            <input type="file" accept="image/*" disabled={!!uploading} onChange={pickPhoto(label, onChange)} className="hidden" id={inputId} />
           </label>
         )}
       </div>
@@ -1137,9 +1110,9 @@ export default function FoodLibraryPage({
         <table className="w-full">
           <thead className="bg-gray-50 border-y border-gray-200">
             <tr>
-              <th className="px-5 py-3 w-10">
+              {canEdit && <th className="px-5 py-3 w-10">
                 <input type="checkbox" checked={allChecked} onChange={() => toggleSelectAllRef(visIdx)} className={cbCls} />
-              </th>
+              </th>}
               {columns.map((c) => (
                 c.sortKey ? (
                   <th key={c.label} onClick={() => refToggleSort(c.sortKey!)} className={cx(refThCls, c.className || 'text-left', 'cursor-pointer select-none hover:bg-gray-100 transition-colors')}>
@@ -1152,7 +1125,7 @@ export default function FoodLibraryPage({
                   <th key={c.label} className={cx(refThCls, c.className || 'text-left')}>{c.label}</th>
                 )
               ))}
-              <th className="px-5 py-3 text-right text-[11px] font-medium text-gray-600 font-['Poppins',sans-serif] w-20">Actions</th>
+              {canEdit && <th className="px-5 py-3 text-right text-[11px] font-medium text-gray-600 font-['Poppins',sans-serif] w-20">Actions</th>}
             </tr>
           </thead>
           <tbody>
@@ -1161,11 +1134,11 @@ export default function FoodLibraryPage({
             )}
             {entries.map(({ item, idx }) => (
               <tr key={idx} className={cx('border-b border-gray-100 hover:bg-gray-50 transition-colors', refSel.has(idx) && 'bg-[#4EBEE3]/5')}>
-                <td className="px-5 py-3.5">
+                {canEdit && <td className="px-5 py-3.5">
                   <input type="checkbox" checked={refSel.has(idx)} onChange={() => toggleRefSelect(idx)} className={cbCls} />
-                </td>
+                </td>}
                 {columns.map((c) => <td key={c.label} className={cx('px-5 py-3.5', c.className)}>{c.cell(item, idx)}</td>)}
-                <td className="px-5 py-3.5 text-right">
+                {canEdit && <td className="px-5 py-3.5 text-right">
                   <div className="inline-flex items-center gap-1">
                     <button onClick={() => onEdit(item, idx)} className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-[#5d6678] hover:bg-gray-100 hover:text-[#16274D] transition-colors cursor-pointer" title="Edit">
                       <Pencil size={15} />
@@ -1174,7 +1147,7 @@ export default function FoodLibraryPage({
                       <Trash2 size={15} />
                     </button>
                   </div>
-                </td>
+                </td>}
               </tr>
             ))}
           </tbody>
@@ -1199,8 +1172,8 @@ export default function FoodLibraryPage({
             <ListChecks size={20} className="text-[#4EBEE3]" strokeWidth={2} />
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="text-[22px] font-semibold text-[#16274D] font-['Poppins',sans-serif]">
-              Reference Lists
+            <h1 className="text-[22px] font-semibold text-[#16274D] font-['Poppins',sans-serif] flex items-center gap-3">
+              Reference Lists <FoodSavePill />
             </h1>
             <p className="text-[14px] text-[#6B7280] font-['Poppins',sans-serif]">
               Manage the sections, diets, allergens and meals used across menus.
@@ -1245,7 +1218,7 @@ export default function FoodLibraryPage({
                 </div>
               </>
             )}
-            <Btn
+            {canEdit && <Btn
               variant="primary"
               onClick={() => {
                 setEditIdx(null);
@@ -1255,7 +1228,7 @@ export default function FoodLibraryPage({
             >
               <Plus size={16} />
               {addLabel[tab]}
-            </Btn>
+            </Btn>}
           </div>
         </div>
         <PillTabs
@@ -1311,17 +1284,12 @@ export default function FoodLibraryPage({
                 );
               } },
               { label: 'Status', sortKey: 'on', sortVal: (s: any) => (s.on ? 1 : 0), cell: (s: any, i: number) => (
-                <Toggle on={s.on} onClick={() => updateFood((d: any) => { d.sections[i].on = !d.sections[i].on; })} />
+                <Toggle on={s.on} disabled={!canEdit} onClick={() => updateFood((d: any) => { d.sections[i].on = !d.sections[i].on; })} />
               ) },
             ],
             (s: any, i: number) => openEditSection(s, i),
             refSearch ? 'No sections match your search.' : 'No sections yet.',
           )}
-          <div className="p-5">
-            <Note tone="info" icon={<ArrowUpDown size={16} />}>
-              Drag to reorder — this is the order sections appear on the patient screen.
-            </Note>
-          </div>
         </>
       )}
 
@@ -1346,18 +1314,12 @@ export default function FoodLibraryPage({
                 );
               } },
               { label: 'Status', sortKey: 'on', sortVal: (dt: any) => (dt.on ? 1 : 0), cell: (dt: any, i: number) => (
-                <Toggle on={dt.on} onClick={() => updateFood((d: any) => { d.diets[i].on = !d.diets[i].on; })} />
+                <Toggle on={dt.on} disabled={!canEdit} onClick={() => updateFood((d: any) => { d.diets[i].on = !d.diets[i].on; })} />
               ) },
             ],
             (dt: any, i: number) => openEditDiet(dt, i),
             refSearch ? 'No diets match your search.' : 'No diets yet.',
           )}
-          <div className="p-5">
-            <Note tone="info" icon={<PlugZap size={16} />}>
-              The HIS code is how a doctor's diet order automatically picks the right menu for each
-              patient.
-            </Note>
-          </div>
         </>
       )}
 
@@ -1373,12 +1335,6 @@ export default function FoodLibraryPage({
             (a: string, i: number) => openEditAllergen(a, i),
             refSearch ? 'No allergens match your search.' : 'No allergens yet.',
           )}
-          <div className="p-5">
-            <Note tone="warn" icon={<AlertTriangle size={16} />}>
-              Allergens drive the safety check — a dish tagged here is blocked for any patient who
-              lists that allergy.
-            </Note>
-          </div>
         </>
       )}
 
@@ -1503,8 +1459,8 @@ export default function FoodLibraryPage({
               <h3 className="text-[16px] font-semibold text-[#16274D]">Meal images</h3>
             </div>
             <div className="flex flex-wrap items-start gap-6">
-              {imageUploader('Regular image', 'square', addForm.regular, 1600, (v) => setAddForm((f) => ({ ...f, regular: v })))}
-              {imageUploader('Landscape image', 'wide', addForm.landscape, 1600, (v) => setAddForm((f) => ({ ...f, landscape: v })))}
+              {imageUploader('Regular image', 'square', addForm.regular, (v) => setAddForm((f) => ({ ...f, regular: v })))}
+              {imageUploader('Landscape image', 'wide', addForm.landscape, (v) => setAddForm((f) => ({ ...f, landscape: v })))}
             </div>
           </section>
         </div>

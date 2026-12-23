@@ -8,11 +8,11 @@ import {
 import { toast } from 'sonner@2.0.3';
 import {
   useFood, updateFood, resolve, ruleText, DAYS, buildMenu, sectionRule, getLiveSet,
-  setKioskPrefill,
+  setKioskPrefill, canEditFood, editedText,
 } from './foodStore';
 import {
   cx, Btn, Toggle, Chip, StatusBadge, Tag, Badge, Note, Metric, Stepper,
-  MiniSeg, Card, CardHead, Bar, rowCls, ContextBar, FoodPage,
+  MiniSeg, Card, CardHead, Bar, rowCls, ContextBar, FoodPage, FoodSavePill,
 } from './foodAtoms';
 import { MultiSelectDropdown, SingleSelectDropdown } from '../UnifiedDropdown';
 import PillTabs from '../PillTabs';
@@ -66,8 +66,13 @@ function to12h(hhmm: string): string {
   return `${h}:${m[2]} ${ap}`;
 }
 
-export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: string) => void }) {
+/** `onNavigate` opens the kiosk preview; the admin portal has none, so it leaves it out. */
+export default function MenuSetsPage({ onNavigate }: { onNavigate?: (route: string) => void }) {
   const db: any = useFood();
+  // The menus are the same for all sites: CareInn edits them, a hospital's own login reads them.
+  const canEdit = canEditFood();
+  /** Saves a change, then says so once it is really saved. */
+  const saveThen = (change: Promise<boolean>, text: string) => { void change.then((ok) => { if (ok) toast.success(text); }); };
 
   const [sub, setSub] = useState<'list' | 'overview' | 'wizard'>('list');
   const [setId, setSetId] = useState('standard');
@@ -115,8 +120,8 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
   // Every menu set owns its own independent menu tree — this is the one
   // currently open in Overview/Wizard. All reads/writes below are scoped to
   // it via setId, so editing one set never touches another's dishes/rules.
-  const currentSet = db.sets.find((x: any) => x.id === setId) || db.sets[0];
-  const currentMenu = currentSet.menu;
+  const currentSet = db.sets.find((x: any) => x.id === setId);
+  const currentMenu = currentSet?.menu ?? {};
 
   // Patch top-level fields (name, groups, dates, …) on the set being edited.
   const patchSet = (fields: Record<string, any>) => {
@@ -138,7 +143,7 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
         nameAr: '',
         status: 'Draft',
         sub: 'not published yet',
-        edited: 'just now',
+        edited: '',
         groups: [...GROUP_OPTIONS],
         activeFrom: '',
         activeTo: '',
@@ -191,20 +196,20 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
     const toggleSetSelect = (id: string) => setSelectedSets((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
     const toggleSelectAllSets = () => setSelectedSets((prev) => (allSelected ? new Set() : new Set(visIds)));
     const bulkDeleteSets = () => {
-      updateFood((d: any) => { d.sets = d.sets.filter((s: any) => !selectedSets.has(s.id)); });
+      void updateFood((d: any) => { d.sets = d.sets.filter((s: any) => !selectedSets.has(s.id)); });
       setSelectedSets(new Set());
       setSetsBulkDeleteOpen(false);
     };
     const duplicateSet = (id: string) => {
       const nid = 'dup' + Date.now();
-      updateFood((d: any) => {
+      const saved = updateFood((d: any) => {
         const src = d.sets.find((s: any) => s.id === id);
         if (!src) return;
-        d.sets.unshift({ ...structuredClone(src), id: nid, name: `${src.name} (copy)`, status: 'Draft', sub: 'Duplicated · edit and publish', edited: 'just now' });
+        d.sets.unshift({ ...structuredClone(src), id: nid, name: `${src.name} (copy)`, status: 'Draft', sub: 'not published yet', edited: '' });
       });
       setSelectedSets(new Set());
       setSetsBulkMenuOpen(false);
-      toast('Menu set duplicated');
+      saveThen(saved, 'Menu set duplicated');
     };
     const th = "px-5 py-3 text-[11px] font-medium text-gray-600 font-['Poppins',sans-serif]";
     const SortTh = ({ label, k, align }: { label: string; k: string; align?: string }) => (
@@ -223,11 +228,11 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
               <ClipboardList size={20} className="text-[#4EBEE3]" strokeWidth={2} />
             </div>
             <div className="min-w-0 flex-1">
-              <h1 className="text-[22px] font-semibold text-[#16274D] font-['Poppins',sans-serif]">
-                Menu Sets
+              <h1 className="text-[22px] font-semibold text-[#16274D] font-['Poppins',sans-serif] flex items-center gap-3">
+                Menu Sets <FoodSavePill />
               </h1>
               <p className="text-[14px] text-[#6B7280] font-['Poppins',sans-serif]">
-                Build and publish the weekly menus served to patients.
+                {canEdit ? 'Build and publish the weekly menus served to patients at every site.' : 'The weekly menus served to patients. CareInn makes them for all sites.'}
               </p>
             </div>
             {selectedSets.size > 0 ? (
@@ -283,7 +288,7 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
                 </div>
                 <button onClick={() => { setSelectedSets(new Set()); setSetsBulkMenuOpen(false); }} className="px-3 py-2.5 text-[#5d6678] hover:text-[#16274D] rounded-lg transition-colors font-['Poppins',sans-serif] text-[14px] font-medium cursor-pointer">Cancel</button>
               </div>
-            ) : (
+            ) : canEdit && (
               <Btn variant="primary" onClick={createSet}>
                 <Plus size={16} /> Create menu set
               </Btn>
@@ -322,17 +327,17 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
             <div className="w-14 h-14 rounded-full bg-[#f7f8fb] flex items-center justify-center text-[#9099ab] mb-3">
               <ClipboardList size={26} />
             </div>
-            <div className="font-semibold text-[#16274D]">No menu sets match your search</div>
-            <div className="text-[13px] text-[#5d6678] mt-1">Try a different name, or clear the search.</div>
+            <div className="font-semibold text-[#16274D]">{q ? 'No menu sets match your search' : 'No menu sets yet'}</div>
+            {q && <div className="text-[13px] text-[#5d6678] mt-1">Try a different name, or clear the search.</div>}
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead className="bg-gray-50 border-y border-gray-200">
                 <tr>
-                  <th className="px-5 py-3 w-10">
+                  {canEdit && <th className="px-5 py-3 w-10">
                     <input type="checkbox" checked={allSelected} onChange={toggleSelectAllSets} className={cbCls} />
-                  </th>
+                  </th>}
                   <SortTh label="Name (EN)" k="name" />
                   <SortTh label="Name (AR)" k="nameAr" align="text-right" />
                   <SortTh label="Status" k="status" />
@@ -347,9 +352,9 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
                     onClick={() => { setSetId(s.id); openWizard(1); }}
                     className={cx('border-b border-gray-100 hover:bg-gray-50 transition-colors cursor-pointer', selectedSets.has(s.id) && 'bg-[#4EBEE3]/5')}
                   >
-                    <td className="px-5 py-3.5" onClick={(e) => e.stopPropagation()}>
+                    {canEdit && <td className="px-5 py-3.5" onClick={(e) => e.stopPropagation()}>
                       <input type="checkbox" checked={selectedSets.has(s.id)} onChange={() => toggleSetSelect(s.id)} className={cbCls} />
-                    </td>
+                    </td>}
                     <td className="px-5 py-3.5">
                       <div className="font-medium text-[#19233a] text-[13.5px] flex items-center gap-2">
                         {s.name}
@@ -367,30 +372,30 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
                         : <span className="text-[13px] text-gray-300">—</span>}
                     </td>
                     <td className="px-5 py-3.5"><StatusBadge status={s.status} /></td>
-                    <td className="px-5 py-3.5 text-right text-[12.5px] text-[#5d6678] whitespace-nowrap">{s.edited}</td>
+                    <td className="px-5 py-3.5 text-right text-[12.5px] text-[#5d6678] whitespace-nowrap">{editedText(s.edited)}</td>
                     <td className="px-5 py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="inline-flex items-center gap-1">
-                        <button
+                        {canEdit && <button
                           onClick={() => { setSetId(s.id); openWizard(1); setPublishOpen(true); }}
                           className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-[#157f5c] hover:bg-[#e7f6f0] transition-colors cursor-pointer"
                           title={s.status === 'Published' ? 'Re-publish menu set' : 'Publish menu set'}
                         >
                           <Rocket size={15} />
-                        </button>
+                        </button>}
                         <button
                           onClick={() => { setSetId(s.id); openWizard(1); }}
                           className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-[#5d6678] hover:bg-gray-100 hover:text-[#16274D] transition-colors cursor-pointer"
-                          title="Edit menu set"
+                          title={canEdit ? 'Edit menu set' : 'View menu set'}
                         >
-                          <Pencil size={15} />
+                          {canEdit ? <Pencil size={15} /> : <Eye size={15} />}
                         </button>
-                        <button
+                        {canEdit && <button
                           onClick={() => { setSelectedSets(new Set([s.id])); setSetsBulkDeleteOpen(true); }}
                           className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-[#b91c1c] hover:bg-red-50 transition-colors cursor-pointer"
                           title="Delete menu set"
                         >
                           <Trash2 size={15} />
-                        </button>
+                        </button>}
                       </div>
                     </td>
                   </tr>
@@ -399,10 +404,10 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
             </table>
           </div>
         )}
-        <Bar>
+        {canEdit && <Bar>
           <Copy size={16} className="text-[#9099ab]" />
           <span className="text-[13px] text-[#5d6678]">Duplicate a published set to start next season in seconds.</span>
-        </Bar>
+        </Bar>}
         {setsBulkDeleteOpen && (
           <div className="fixed inset-0 bg-[#16274D]/45 flex items-center justify-center z-50 p-5" onClick={() => setSetsBulkDeleteOpen(false)}>
             <div className="bg-white rounded-2xl shadow-xl max-w-[420px] w-full font-['Poppins',sans-serif]" onClick={(e) => e.stopPropagation()}>
@@ -433,20 +438,20 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
   // ============================================================
   function dupSet() {
     const id = 'dup' + Date.now();
-    updateFood((d: any) => {
+    const saved = updateFood((d: any) => {
       const source = d.sets.find((s: any) => s.id === setId) || d.sets[0];
       d.sets.unshift({
         ...structuredClone(source),
         id,
         name: `${source.name} (copy)`,
         status: 'Draft',
-        sub: 'Duplicated · edit and publish',
-        edited: 'just now',
+        sub: 'not published yet',
+        edited: '',
       });
     });
     setSetId(id);
     openWizard(1);
-    toast('Menu set duplicated');
+    saveThen(saved, 'Menu set duplicated');
   }
 
   // Publish flow — readiness checks + final publish (opened from the wizard header)
@@ -493,7 +498,7 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
           ))}
           <div className="p-5">
             <Btn variant="primary" lg disabled={bad.length > 0} onClick={bad.length > 0 ? undefined : publishSet} className="w-full justify-center">
-              <Rocket size={18} /> {bad.length > 0 ? 'Fix required sections to publish' : published ? 'Re-publish to bedside' : 'Publish to bedside'}
+              <Rocket size={18} /> {bad.length > 0 ? 'Fix required sections to publish' : published ? 'Re-publish' : 'Publish'}
             </Btn>
             <div className="text-[12px] text-[#5d6678] text-center mt-2.5">
               Goes live for the next ordering window · patients order from {db.win.open}
@@ -719,7 +724,7 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
   // cover, so removed rows actually disappear (not merge-only).
   function applyMenuImport() {
     const rows = (menuImport || []).filter((r) => r.errors.length === 0);
-    updateFood((d: any) => {
+    const saved = updateFood((d: any) => {
       const dSet = d.sets.find((s: any) => s.id === setId);
       // 1) Clear the day-slots that appear in the file (covered combos).
       const covered = new Set<string>();
@@ -749,12 +754,12 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
     const added = rows.length;
     const skipped = (menuImport || []).length - added;
     setMenuImport(null);
-    toast.success(`Imported ${added} row${added === 1 ? '' : 's'}${skipped ? ` · ${skipped} skipped` : ''}`);
+    saveThen(saved, `Imported ${added} row${added === 1 ? '' : 's'}${skipped ? ` · ${skipped} skipped` : ''}`);
   }
 
   function applyAcrossDays() {
     let n = 0;
-    updateFood((d: any) => {
+    const saved = updateFood((d: any) => {
       const dSet = d.sets.find((s: any) => s.id === setId);
       const cfg = dSet.menu[ctx.diet][ctx.meal];
       DAYS.forEach((dy: string) => {
@@ -763,12 +768,12 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
         cfg.forEach((s: any) => { s.days[dy] = structuredClone(s.days[ctx.day]); });
       });
     });
-    toast(`Copied ${ctx.day} items to ${n} days`);
+    saveThen(saved, `Copied ${ctx.day} items to ${n} days`);
   }
 
   function applyAcross() {
     let n = 0;
-    updateFood((d: any) => {
+    const saved = updateFood((d: any) => {
       const dSet = d.sets.find((s: any) => s.id === setId);
       d.diets.forEach((dt: any) => {
         if (dt.en === ctx.diet || !applyTargets?.[dt.en]) return;
@@ -776,20 +781,20 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
         dSet.menu[dt.en][ctx.meal] = structuredClone(dSet.menu[ctx.diet][ctx.meal]);
       });
     });
-    toast(`Copied ${ctx.diet} setup to ${n} diets`);
+    saveThen(saved, `Copied ${ctx.diet} setup to ${n} diets`);
   }
 
   function publishSet() {
-    updateFood((d: any) => {
+    const saved = updateFood((d: any) => {
       // Only one set is live at a time — publishing this one retires any other.
       d.sets.forEach((x: any) => {
-        if (x.id === setId) { x.status = 'Published'; x.edited = 'just now'; }
+        if (x.id === setId) { x.status = 'Published'; x.sub = ''; }
         else if (x.status === 'Published') x.status = 'Draft';
       });
     });
     openWizard(1);
     setPublishOpen(false);
-    toast('Published to bedside · now the live menu');
+    saveThen(saved, 'Published: this is now the live menu');
   }
 
   // ---- validation for review step ----
@@ -1056,17 +1061,18 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
       return (
         <Fragment key={key}>
           <tr className={cx('border-b border-[#e7e9f0] hover:bg-[#f7f8fb]', sel && 'bg-[#eaf7fc]')}>
-            <td className="px-5 py-2.5">
+            {canEdit && <td className="px-5 py-2.5">
               <input
                 type="checkbox"
                 checked={sel}
                 onChange={() => setMenuSel((s) => { const n = new Set(s); n.has(key) ? n.delete(key) : n.add(key); return n; })}
                 className="w-4 h-4 rounded border-2 border-gray-300 cursor-pointer accent-[#4EBEE3]"
               />
-            </td>
+            </td>}
             <td className="px-3 py-2.5">
               <div className="w-[130px]">
                 <SingleSelectDropdown
+                  disabled={!canEdit}
                   options={DAYS.map((dy) => DAY_LABELS[dy])}
                   value={DAY_LABELS[r.day]}
                   onChange={(v: string) => {
@@ -1079,6 +1085,7 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
             <td className="px-3 py-2.5">
               <div className="w-[110px]">
                 <SingleSelectDropdown
+                  disabled={!canEdit}
                   options={mealOptions}
                   value={r.meal}
                   onChange={(v: string) => { if (v !== r.meal) moveRowItem(r.item, { diet: r.diet, meal: r.meal, day: r.day }, { diet: r.diet, meal: v, day: r.day }); }}
@@ -1088,6 +1095,7 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
             <td className="px-3 py-2.5">
               <div className="w-[130px]">
                 <SingleSelectDropdown
+                  disabled={!canEdit}
                   options={dietOptions}
                   value={r.diet}
                   onChange={(v: string) => { if (v !== r.diet) moveRowItem(r.item, { diet: r.diet, meal: r.meal, day: r.day }, { diet: v, meal: r.meal, day: r.day }); }}
@@ -1108,11 +1116,11 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
             </td>
             <td className="px-3 py-2.5">
               <div className="flex items-center gap-2">
-                <Toggle on={r.isDefault} onClick={() => setRowDefault(r.diet, r.meal, r.section, r.day, r.item, !r.isDefault)} />
+                <Toggle on={r.isDefault} disabled={!canEdit} onClick={() => setRowDefault(r.diet, r.meal, r.section, r.day, r.item, !r.isDefault)} />
                 <span className="text-[13px] text-[#5d6678]">{r.isDefault ? 'Yes' : 'No'}</span>
               </div>
             </td>
-            <td className="px-3 py-2.5">
+            {canEdit && <td className="px-3 py-2.5">
               <div className="flex justify-end gap-1.5">
                 <button
                   type="button"
@@ -1135,7 +1143,7 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
                   <Trash2 size={15} />
                 </button>
               </div>
-            </td>
+            </td>}
           </tr>
           {showEditor && (
             <tr className="bg-[#f7f8fb] border-b border-[#e7e9f0]">
@@ -1310,7 +1318,7 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
             <div className="text-[13px] text-[#5d6678]">Manage the menu dishes served for each day</div>
           </div>
           <div className="flex items-center gap-2">
-            <Btn
+            {canEdit && <Btn
               variant="primary"
               onClick={() => {
                 setDraft({
@@ -1323,7 +1331,7 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
               }}
             >
               <Plus size={15} /> Add Row
-            </Btn>
+            </Btn>}
           </div>
         </div>
 
@@ -1426,7 +1434,7 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
             <table className="w-full text-[13.5px] border-collapse">
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr className="text-left text-[11px] text-gray-600 font-['Poppins',sans-serif]">
-                  <th className="px-5 py-2 w-10">
+                  {canEdit && <th className="px-5 py-2 w-10">
                     <input
                       type="checkbox"
                       checked={pageRows.length > 0 && pageRows.every((r) => menuSel.has(rowKey(r)))}
@@ -1439,7 +1447,7 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
                       })}
                       className="w-4 h-4 rounded border-2 border-gray-300 cursor-pointer accent-[#4EBEE3]"
                     />
-                  </th>
+                  </th>}
                   <SortTh label="Day" k="day" />
                   <SortTh label="Meal Type" k="meal" />
                   <SortTh label="Diet" k="diet" />
@@ -1447,7 +1455,7 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
                   <SortTh label="Section" k="section" />
                   <SortTh label="Allergies" k="allergies" />
                   <th className="px-3 py-2 font-medium">Default?</th>
-                  <th className="px-3 py-2 font-medium text-right">Actions</th>
+                  {canEdit && <th className="px-3 py-2 font-medium text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -1683,7 +1691,7 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
           <input
             type="time"
             value={to24h(db.win.open)}
-            onChange={(e) => updateFood((d: any) => { d.win.open = to12h(e.target.value); })}
+            onChange={(e) => { const at = e.target.value; if (at) void updateFood((d: any) => { d.win.open = to12h(at); }); }}
             className={timeCls}
           />
         ),
@@ -1695,7 +1703,7 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
           <input
             type="time"
             value={to24h(db.win.close)}
-            onChange={(e) => updateFood((d: any) => { d.win.close = to12h(e.target.value); })}
+            onChange={(e) => { const at = e.target.value; if (at) void updateFood((d: any) => { d.win.close = to12h(at); }); }}
             className={timeCls}
           />
         ),
@@ -1722,12 +1730,13 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
   }
 
   function wizardBody() {
+    const readOnly = (body: any) => <fieldset disabled={!canEdit} className="border-0 p-0 m-0 min-w-0">{body}</fieldset>;
     switch (step) {
-      case 1: return step1();
-      case 2: return step2();
+      case 1: return readOnly(step1());
+      case 2: return readOnly(step2());
       case 4: return step4();
       case 5: return step5();
-      case 6: return step6();
+      case 6: return readOnly(step6());
       default: return null;
     }
   }
@@ -1746,7 +1755,7 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
   );
 
   function viewWizard() {
-    const set = db.sets.find((x: any) => x.id === setId) || db.sets[0];
+    const set = currentSet;
     const published = set.status === 'Published';
 
     // Set-specific counts (not the whole library).
@@ -1771,14 +1780,15 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
         <CardHead
           back={{ label: 'Menu sets', onClick: () => setSub('list') }}
           title={<>{set.name}{set.nameAr ? <span className="text-[#9099ab] font-normal text-[16px] mr-1" dir="rtl"> · {set.nameAr}</span> : null} <StatusBadge status={set.status} /></>}
-          sub={`${groupsLabel(set.groups)} · edited ${set.edited}`}
+          sub={`${groupsLabel(set.groups)}${set.edited ? ` · edited ${editedText(set.edited)}` : ''}`}
           right={
             <>
-              <Btn variant="neutral" onClick={dupSet}><Copy size={16} /> Duplicate</Btn>
-              <Btn variant="accent" onClick={() => { setKioskPrefill({ returnTo: 'food-sets', returnLabel: 'Back to Menu Sets' }); onNavigate('food-kiosk'); }}><Eye size={16} /> Preview</Btn>
-              <Btn variant="primary" onClick={() => setPublishOpen(true)}>
+              <span className="self-center"><FoodSavePill /></span>
+              {canEdit && <Btn variant="neutral" onClick={dupSet}><Copy size={16} /> Duplicate</Btn>}
+              {onNavigate && <Btn variant="accent" onClick={() => { setKioskPrefill({ returnTo: 'food-sets', returnLabel: 'Back to Menu Sets' }); onNavigate('food-kiosk'); }}><Eye size={16} /> Preview</Btn>}
+              {canEdit && <Btn variant="primary" onClick={() => setPublishOpen(true)}>
                 <Rocket size={16} /> {published ? 'Re-publish' : 'Publish'}
-              </Btn>
+              </Btn>}
             </>
           }
         />
@@ -1801,10 +1811,10 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
               <Btn variant="neutral" onClick={exportMenuToCSV}>
                 <Download size={15} /> Export
               </Btn>
-              <label className="inline-flex items-center justify-center gap-2 h-[38px] px-[15px] text-[13.5px] rounded-[10px] border border-[#d6dae6] bg-white hover:bg-[#f7f8fb] text-[#19233a] font-medium cursor-pointer transition-colors">
+              {canEdit && <label className="inline-flex items-center justify-center gap-2 h-[38px] px-[15px] text-[13.5px] rounded-[10px] border border-[#d6dae6] bg-white hover:bg-[#f7f8fb] text-[#19233a] font-medium cursor-pointer transition-colors">
                 <Upload size={15} /> Import
                 <input type="file" accept=".csv" onChange={importMenuFromCSV} className="hidden" />
-              </label>
+              </label>}
             </div>
           )}
         </div>
@@ -1817,8 +1827,7 @@ export default function MenuSetsPage({ onNavigate }: { onNavigate: (route: strin
   // ============================================================
   return (
     <FoodPage current="set" onNavigate={onNavigate}>
-      {sub === 'list' && viewSets()}
-      {sub === 'wizard' && viewWizard()}
+      {sub === 'wizard' && currentSet ? viewWizard() : viewSets()}
       {menuImport && menuImportModal()}
     </FoodPage>
   );

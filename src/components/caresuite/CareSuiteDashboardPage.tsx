@@ -1,29 +1,14 @@
 import { useMemo, useState, useEffect } from 'react';
 import { LayoutGrid, CheckCircle2, ArrowRight, MessageSquare, UserCircle2, Search, X, Tablet, Tv } from 'lucide-react';
 import { careSuiteService, requestPatient, requestTitle, SCREEN_PLATFORMS } from '../../services/careSuiteService';
-import { setSample } from '../../services/sampleRequests';
 import { useCareSuite, useServiceRooms, useTick } from '../../hooks/useCareSuite';
 import { userService, USER_EVENT, User } from '../../services/userService';
 import type { CSRequest } from '../../services/careSuiteService';
-import { cx, Btn, Badge, Card, rowCls, CareSuitePage, Metric, PriorityPill, TypeBadge, StatusPill, ElapsedBadge, Toggle, ListHeader } from './careSuiteAtoms';
+import { cx, Btn, Badge, Card, rowCls, CareSuitePage, Metric, PriorityPill, TypeBadge, StatusPill, ElapsedBadge, ListHeader } from './careSuiteAtoms';
+import { DataPill, SampleSwitch } from './LiveData';
 
 type PriorityFilter = 'All' | 'High' | 'Medium' | 'Low';
 type KPIFilter = 'All' | 'Open' | 'HighOpen' | 'Escalated' | 'CompletedToday';
-
-/** What the page shows right now: sample data, live requests, or why they are not live. */
-function DataPill({ sample, live }: Pick<ReturnType<typeof useCareSuite>, 'sample' | 'live'>) {
-  const ok = !sample && live.status === 'live';
-  const label = sample ? 'Sample data · View only' : ok ? 'Live Data' : live.status === 'connecting' ? 'Connecting…' : 'Not live';
-  return (
-    <span
-      title={sample ? undefined : live.error ?? undefined}
-      className={cx('inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full select-none shrink-0', ok ? 'text-[#1f9e75] bg-[#e7f6f0]' : 'text-[#b9770b] bg-[#fbf1de]')}
-    >
-      <span className={cx('w-1.5 h-1.5 rounded-full', ok ? 'bg-[#1f9e75] animate-pulse' : 'bg-[#b9770b]')} />
-      {label}
-    </span>
-  );
-}
 
 const sourceLabel = (s: CSRequest['source']) => SCREEN_PLATFORMS.find((p) => p.value === s)?.label ?? s;
 
@@ -157,10 +142,7 @@ export default function CareSuiteDashboardPage({ scope, onNavigate, restrictToRo
           </div>
         </div>
         <div className="flex items-center gap-4">
-        <div className="flex items-center gap-2 text-[13px] text-[#5d6678] select-none" title="Shows made-up requests, only to look at. Nothing here is sent or saved.">
-          Sample data
-          <Toggle on={sample} onClick={() => { setSelectedRequest(null); setSample(!sample); }} />
-        </div>
+        <SampleSwitch sample={sample} what="requests" onSwitch={() => setSelectedRequest(null)} />
         <div className="flex bg-[#eef1f7] p-1 rounded-lg">
           <button 
             onClick={() => setViewMode('list')} 

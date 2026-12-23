@@ -51,6 +51,8 @@ export type Sheet = {
   dietColor: string;
   pediatric: boolean;
   allergies: { en: string; ar: string }[];
+  /** The hospital system does not send allergies yet: the ticket must not say there are none. */
+  allergiesKnown: boolean;
   servingDate: string;
   tickets: Ticket[];     // always SHEET_MEALS.length, in that order
   sortKey: string;
@@ -118,7 +120,8 @@ export function buildSheets(db: any, orders: any[], servingDate: string): Sheet[
     const first = group[0];
     const companion = isCompanionOrder(first);
     const baseName = companion ? basePatientNameOf(first) : String(first.name || '');
-    const patient = patientByName(db, baseName) || {};
+    // Live, a person is found by their bed: two may share a name, or have none yet.
+    const patient = (db.live ? db.patients.find((p: any) => p._place === first._place) : patientByName(db, baseName)) || {};
 
     // A companion's diet and allergies come from their OWN order, never the
     // patient's — they are a different person eating a different meal.
@@ -170,6 +173,7 @@ export function buildSheets(db: any, orders: any[], servingDate: string): Sheet[
       // inferred from the diet. A companion is an adult guest, so never decorated.
       pediatric: !companion && (first._pediatric ?? !!patient.pediatric),
       allergies: allergyNames.map((a: string) => ({ en: a, ar: allergenAr(db, a) })),
+      allergiesKnown: !db.live,
       servingDate,
       tickets,
       // Floor, then room, then bed — with the patient's sheet immediately
