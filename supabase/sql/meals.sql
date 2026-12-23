@@ -135,11 +135,13 @@ $$ select menu from public.food_library where site in (p_site, '*') order by sit
 
 /** Whether a meal of that day can be ordered now. The hospitals' clock is Riyadh's.
  *  service "tomorrow": only the next day. "week": the next day until the end of its week, which begins on week_start.
- *  The same opening and closing time every day; opening = closing means all day. */
+ *  The same opening and closing time every day; opening = closing means all day. Closing after midnight (10 AM to 1 AM):
+ *  in that last hour it is still the day that began at the opening time, so "the next day" is today's date. */
 create or replace function public.meal_window_open(w jsonb, p_date date, p_now timestamptz default now()) returns boolean
 language plpgsql stable as $$
-declare t timestamp := p_now at time zone 'Asia/Riyadh'; next date := t::date + 1; last date := next;
-  o time := coalesce(w ->> 'open', '00:00')::time; c time := coalesce(w ->> 'close', '00:00')::time; n time := t::time;
+declare t timestamp := p_now at time zone 'Asia/Riyadh'; n time := t::time;
+  o time := coalesce(w ->> 'open', '00:00')::time; c time := coalesce(w ->> 'close', '00:00')::time;
+  next date := t::date + case when c < o and n < c then 0 else 1 end; last date := next;
 begin
   if w ->> 'service' = 'week' then
     while to_char(last + 1, 'Dy') <> coalesce(w ->> 'week_start', 'Sun') and last < next + 6 loop last := last + 1; end loop;
