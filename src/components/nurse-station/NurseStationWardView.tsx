@@ -658,8 +658,9 @@ export default function NurseStationWardView({
 
   const simStepRef = React.useRef(0);
 
-  // Live simulation ticker (runs continuously every 3s)
+  // The made-up video calls belong to the sample data: they move on every 3s while it shows
   useEffect(() => {
+    if (!sample) return;
     const timer = setInterval(() => {
       simStepRef.current += 1;
       const step = simStepRef.current;
@@ -716,7 +717,7 @@ export default function NurseStationWardView({
     }, 3000);
 
     return () => clearInterval(timer);
-  }, []);
+  }, [sample]);
 
   // Sync state if focusStationId changes
   useEffect(() => {
@@ -975,7 +976,7 @@ export default function NurseStationWardView({
       ? careSuiteEvents
       : activeBottomTab === "Kitchen"
       ? kitchenEvents
-      : [...simulatedEvents, ...careSuiteEvents, ...kitchenEvents];
+      : [...(sample ? simulatedEvents : []), ...careSuiteEvents, ...kitchenEvents];
   const sortedEvents = [...allEvents].sort((a, b) => (b.ts || 0) - (a.ts || 0));
   const visibleEvents = sortedEvents.filter((e) => (eventFilter === "all" ? true : e.tone === eventFilter));
   const pendingEventCount = sortedEvents.filter((e) => e.tone === "pending").length;
@@ -989,7 +990,7 @@ export default function NurseStationWardView({
   };
 
   const getVCInfo = (roomNo: string) => {
-    const info = liveVcMap[roomNo];
+    const info = sample ? liveVcMap[roomNo] : undefined;
     if (info) {
       if (info.status === "active") {
         return { ...info, duration: formatDuration(info.seconds) };
