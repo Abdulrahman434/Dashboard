@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect } from 'react';
 import DashboardLogin from './imports/DashboardLogin';
 import Dashboard from './components/Dashboard';
 import AnalyticsPrintView from './components/AnalyticsPrintView';
@@ -6,10 +6,12 @@ import { Toaster } from './components/ui/sonner';
 import { backendOn, signOut } from './backend/sync';
 import { SIPProvider } from './contexts/SIPContext';
 import { initializeDevices } from './services/deviceInitializer';
-import AdminApp from './admin/AdminApp';
 import { isAdminPath } from './admin/router';
 import DashboardLook from './theme/DashboardLook';
 import './styles/chart-animations.css';
+
+// Loaded only when /admin is opened, so a hospital's dashboard starts without it.
+const AdminApp = lazy(() => import('./admin/AdminApp'));
 
 // Extend Window interface for our custom property
 declare global {
@@ -245,7 +247,7 @@ export default function App() {
   if (isAdminPath()) {
     return (
       <>
-        <AdminApp onLogout={handleLogout} />
+        <Suspense fallback={null}><AdminApp onLogout={handleLogout} /></Suspense>
         <Toaster />
       </>
     );

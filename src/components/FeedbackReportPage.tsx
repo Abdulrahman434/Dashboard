@@ -1,6 +1,4 @@
 import { useState, useEffect, useRef } from 'react';
-import html2canvas from 'html2canvas';
-import jsPDF from 'jspdf';
 import { toast } from 'sonner@2.0.3';
 import { downloadCsv, localDateStamp, localDateTime, slugForFile } from '../utils/exportFiles';
 import { BarChart3, TrendingUp, Users, Clock, Download, Calendar, Star, ChevronDown, PieChart as PieChartIcon, FileText, Table2, Loader2 } from 'lucide-react';
@@ -368,6 +366,8 @@ export default function FeedbackReportPage() {
     const loadingId = toast.loading('Generating PDF...');
     try {
       await new Promise(r => setTimeout(r, 100));
+      // Fetched here: half a megabyte that only a PDF export needs.
+      const [{ default: html2canvas }, { default: jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')]);
       const canvas = await html2canvas(element, {
         scale: 2,
         useCORS: true,
