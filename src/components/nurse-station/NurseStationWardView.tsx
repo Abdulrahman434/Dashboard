@@ -39,7 +39,7 @@ import { nurseStationService } from "../../services/nurseStationService";
 import { NurseInterface } from "./bedside/nurse/NurseInterface";
 import { nurseActions } from "./bedside/NurseDataStore";
 import { useCareSuite } from "../../hooks/useCareSuite";
-import { careSuiteService, requestTitle, servicePlace, type CSRequest } from "../../services/careSuiteService";
+import { careSuiteService, requestPatient, requestTitle, servicePlace, type CSRequest } from "../../services/careSuiteService";
 import { userService } from "../../services/userService";
 import { useFood, updateFood } from "../food/foodStore";
 import { toast } from "sonner@2.0.3";
@@ -1420,6 +1420,10 @@ function RequestDetailsModal({ requestId, onClose, users, sample, requests }: { 
                 <span className="inline-flex items-center text-[12px] font-semibold px-2.5 py-[3px] rounded-[20px] bg-[#fcebe9] text-[#c0392b]">
                   {request.priority}
                 </span>
+              </div>
+              <div>
+                <div className="text-sm text-[#5d6678] mb-1">Patient MRN</div>
+                <div className="text-[14px] text-[#16274D]">{requestPatient(request)}</div>
               </div>
             </div>
             {request.comment && (

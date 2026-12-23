@@ -250,6 +250,8 @@ export interface RequestSource {
 let requestSource: RequestSource = { list: () => [], update: () => {}, renameStatus: () => {} };
 export const connectRequests = (source: RequestSource) => { requestSource = source; };
 
+/** Who the request is for: the MRN, or "Demo patient" when no patient is admitted to that bed. */
+export const requestPatient = (r: Pick<CSRequest, 'mrn'>): string => r.mrn || 'Demo patient';
 export const requestTitle = (r: Pick<CSRequest, 'items'>): string => r.items.map((i) => i.nameEn).join(', ') || 'Unknown item';
 
 /** Room and bed in one key: "01" and "1" are the same bed. Same rule as service_place in service_requests.sql. */

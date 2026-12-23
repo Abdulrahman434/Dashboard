@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect } from 'react';
 import { LayoutGrid, CheckCircle2, ArrowRight, MessageSquare, UserCircle2, Search, X, Tablet, Tv } from 'lucide-react';
-import { careSuiteService, requestTitle, SCREEN_PLATFORMS } from '../../services/careSuiteService';
+import { careSuiteService, requestPatient, requestTitle, SCREEN_PLATFORMS } from '../../services/careSuiteService';
 import { setSample } from '../../services/sampleRequests';
 import { useCareSuite, useServiceRooms, useTick } from '../../hooks/useCareSuite';
 import { userService, USER_EVENT, User } from '../../services/userService';
@@ -104,7 +104,7 @@ export default function CareSuiteDashboardPage({ scope, onNavigate, restrictToRo
         if (
           !r.room.toLowerCase().includes(q) &&
           !requestTitle(r).toLowerCase().includes(q) &&
-          !r.mrn.toLowerCase().includes(q) &&
+          !requestPatient(r).toLowerCase().includes(q) &&
           !r.comment?.toLowerCase().includes(q)
         ) {
           return false;
@@ -275,6 +275,7 @@ export default function CareSuiteDashboardPage({ scope, onNavigate, restrictToRo
                         <span className="text-[#9099ab] flex-shrink-0" title={`From ${sourceLabel(r.source)}`}>{r.source === 'tv' ? <Tv size={14} /> : <Tablet size={14} />}</span>
                         <span className="font-medium text-[#19233a] truncate" title={requestTitle(r)}>{requestTitle(r)}</span>
                         {r.comment && <span className="text-[#9099ab] flex-shrink-0" title={r.comment}><MessageSquare size={14} /></span>}
+                        {!r.mrn && <span className="flex-shrink-0"><Badge tone="mute">{requestPatient(r)}</Badge></span>}
                       </div>
 
                       <div className="w-[130px] flex-shrink-0">
@@ -366,7 +367,7 @@ export default function CareSuiteDashboardPage({ scope, onNavigate, restrictToRo
                     </div>
 
                     <div className="text-[11px] text-[#5d6678] space-y-1">
-                      <div><span className="text-gray-400">MRN:</span> <span className="font-semibold text-gray-800">{dev.mrn || '—'}</span></div>
+                      <div><span className="text-gray-400">MRN:</span> <span className="font-semibold text-gray-800">{dev.mrn || (activeRequests.length && activeRequests.every((r) => !r.mrn) ? requestPatient(activeRequests[0]) : '—')}</span></div>
                       <div><span className="text-gray-400">{sample ? 'DOA' : 'Screens'}:</span> <span className="font-sans">{(sample ? dev.poc : dev.tag) || '—'}</span></div>
                     </div>
 
@@ -461,7 +462,7 @@ function RequestModal({ requestId, onClose, users, sample, requests }: { request
               </div>
               <div>
                 <div className="text-sm text-[#5d6678] mb-1">Patient MRN</div>
-                <div className="text-[14px] text-[#16274D]">{request.mrn || '—'}</div>
+                <div className="text-[14px] text-[#16274D]">{requestPatient(request)}</div>
               </div>
               <div>
                 <div className="text-sm text-[#5d6678] mb-1">Sent from</div>

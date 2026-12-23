@@ -63,6 +63,7 @@ In every case the category is removed from all teams; requests are never modifie
   One request can hold several items; each keeps the names, type and priority it had when it
   was sent, so deleting an item never changes a request.
 - **Same bed.** Same MRN when both are known, else the same room and bed (or only the bed).
+  A request with no MRN shows in the dashboard as "Demo patient".
 - **Statuses** come from Workflow, with an Arabic name (`statusAr`). Staff move them; nothing
   moves on by itself. Renaming a status renames it on its requests.
 - **Sample data** on the CareSuite Dashboard is view only and never reaches a screen.

@@ -20,6 +20,7 @@ import { defaultServices } from './careSuiteDefaults.ts';
 import {
   careSuiteService as cs,
   connectRequests,
+  requestPatient,
   requestTitle,
   roomIdOf,
   servicePlace,
@@ -197,6 +198,8 @@ for (const opts of MODES) {
     cs.deleteCategory('A', opts as any);
     assert.deepEqual(changes, []);
     assert.deepEqual(cs.listRequests().map(requestTitle), ['x1']);
+    assert.equal(requestPatient({ mrn: '' }), 'Demo patient');
+    assert.equal(requestPatient({ mrn: '123' }), '123');
   });
 }
 
