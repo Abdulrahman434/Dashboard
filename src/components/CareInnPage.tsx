@@ -9,6 +9,8 @@ import { isTvType, useSiteDevices } from '../usage/siteDevices';
 import { backendOn, currentSiteId } from '../backend/sync';
 import { setTabletField, useTabletFields } from '../usage/overrides';
 import { SampleTag } from '../usage/sample';
+import { reloadBlocked, reloadContent, SAMPLE, screenName } from '../usage/reloadContent';
+import { ConfirmDialog } from '../admin/ui';
 import { patientAt, useCurrentPatients, useOsensePolling } from '../osense/feed';
 import { useAdminDb } from '../admin/store/adminStore';
 import { orgGroups } from '../admin/org/shared';
@@ -713,7 +715,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
 
   // Bulk Actions handlers
   const getSelectedDevices = () => selectedRows;
-  /** Remote commands don't reach real tablets yet: say so instead of showing success. */
+  /** Restart and Clear Data don't reach real tablets from here yet: say so instead of showing success. */
   const notSentToReal = (what: string) => {
     if (!selectedRows.some(d => isReal(d.id))) return false;
     toast.info(`${what} not sent`, { description: `${what} can't be sent to the tablets from here yet.` });
@@ -731,13 +733,14 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
     toast.success('Terminals Restarted', { description: `${selectedRows.length} terminal(s) are restarting`, duration: 2000 });
   };
 
-  const handleBulkRefresh = () => {
-    if (notSentToReal('Refresh')) return;
-    const selected = getSelectedDevices();
-    toast.success('Terminals Refreshed', {
-      description: `${selected.length} terminal(s) have been refreshed`,
-      duration: 2000,
-    });
+  /** Why this row can't be reloaded now; undefined when it can. */
+  const cantReload = (d: Device) => isReal(d.id) ? reloadBlocked(placedOf(d.deviceId), d.isConnected) : SAMPLE;
+  const [askReload, setAskReload] = useState<Device[] | null>(null);
+  const reloadRows = (list: Device[]) => void reloadContent(list.map(d => ({ serial: d.deviceId, name: screenName(d.deviceId, d.roomNo, d.bedNo) })));
+  const handleBulkReload = () => {
+    const ready = selectedRows.filter(d => !cantReload(d));
+    if (ready.length) setAskReload(ready);
+    else toast.info('Reload Content not sent', { description: 'None of the selected terminals is connected right now.' });
   };
 
   const handleBulkClearData = () => {
@@ -896,6 +899,8 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
 
   // Calculate summary statistics
   const totalUnits = (backendOn ? 0 : devices.length) + liveRows.length;
+  const rowMenuDevice = [...liveRows, ...withLive(devices)].find(d => d.id === openRowMenuId);
+  const rowMenuBlocked = rowMenuDevice && cantReload(rowMenuDevice);
   const connectedUnits = [...liveRows, ...withLive(devices)].filter(d => d.isConnected).length;
   const offlineUnits = totalUnits - connectedUnits;
 
@@ -1018,7 +1023,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
                         <div className="absolute top-full left-0 mt-2 w-64 bg-white rounded-lg shadow-xl border-2 border-gray-200 z-[100] overflow-hidden">
                           <button
                             onClick={() => {
-                              handleBulkRefresh();
+                              handleBulkReload();
                               setIsQuickActionsOpen(false);
                             }}
                             className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors text-left"
@@ -1027,7 +1032,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
                               <RefreshCw size={16} className="text-[#4EBEE3]" strokeWidth={2} />
                             </div>
                             <span className="text-[13px] font-medium text-[#16274D] font-['Poppins',sans-serif]">
-                              Refresh
+                              Reload Content
                             </span>
                           </button>
                           <button
@@ -2437,6 +2442,17 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
         </div>
       )}
 
+      {askReload && (
+        <ConfirmDialog onClose={() => setAskReload(null)} onConfirm={() => reloadRows(askReload)} confirmLabel="Reload Content"
+          title={`Reload ${askReload.length === 1 ? 'this screen' : `${askReload.length} screens`} now?`}
+          message={(
+            <>
+              <p>{askReload.length === 1 ? 'The screen goes' : 'The screens go'} back to the home page and {askReload.length === 1 ? 'shows' : 'show'} the newest content. Anything a patient has open is closed.</p>
+              {selectedRows.length > askReload.length && <p className="mt-3">{selectedRows.length - askReload.length} selected {selectedRows.length - askReload.length === 1 ? 'terminal is' : 'terminals are'} not connected, so not included.</p>}
+            </>
+          )} />
+      )}
+
       {/* Row Actions Menu - Fixed Positioning */}
       {openRowMenuId && menuPosition && (
         <div 
@@ -2449,16 +2465,18 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
         >
           <button
             onClick={() => {
-              toast.info('Refresh', { description: 'Refreshing device...', duration: 2000 });
+              if (rowMenuDevice) reloadRows([rowMenuDevice]);
               setOpenRowMenuId(null);
             }}
-            className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors text-left"
+            disabled={!!rowMenuBlocked}
+            title={rowMenuBlocked}
+            className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors text-left disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
           >
             <div className="w-8 h-8 bg-[#4EBEE3]/10 rounded-lg flex items-center justify-center">
               <RefreshCw size={16} className="text-[#4EBEE3]" strokeWidth={2} />
             </div>
             <span className="text-[13px] font-medium text-[#16274D] font-['Poppins',sans-serif]">
-              Refresh
+              Reload Content
             </span>
           </button>
           <button

@@ -24,6 +24,10 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import PillTabs from './PillTabs';
+import { currentSiteId } from '../backend/sync';
+import { useTabletFields } from '../usage/overrides';
+import { ReloadButton, screenName } from '../usage/reloadContent';
+import { useSiteDevices, type SiteDevice } from '../usage/siteDevices';
 import { SingleSelectDropdown } from './UnifiedDropdown';
 import {
   careSignTypeService,
@@ -982,6 +986,9 @@ export function CareSignDoorDisplayScreen({
 // TAB 3: CareSign Device
 // ═══════════════════════════════════════════════════════════════════════════
 
+/** A row of the devices table: a real signage screen CareInn put at this site, or one of the sample door signs. */
+type DeviceRow = CareSignDevice & { device?: SiteDevice };
+
 type DeviceSortField = 'deviceId' | 'room' | 'bed' | 'bldg' | 'floor' | 'poc' | 'group' | 'careSignTypeId' | 'isConnected' | 'patientId' | 'status';
 
 function DeviceTab({
@@ -1028,11 +1035,26 @@ function DeviceTab({
     }
   }, [devices]);
 
+  // The signage screens CareInn put at this site (type Signage in admin); the sample door signs until there is one.
+  const siteDevices = useSiteDevices(currentSiteId());
+  const fields = useTabletFields();
+  const rows: DeviceRow[] = useMemo(() => {
+    const real = siteDevices.filter((d) => d.type === 'signage').map((d): DeviceRow => {
+      const f = fields[d.serial] ?? {}, i = d.inventory;
+      return {
+        id: d.serial, deviceId: d.serial, room: f.roomNo ?? i?.room ?? '', bed: f.bedNo ?? i?.bed ?? '', bldg: f.building ?? i?.building ?? '',
+        floor: f.floor ?? i?.floor ?? '', poc: f.poc ?? '', group: f.group ?? '', careSignTypeId: '', isConnected: d.online,
+        patientId: 'No Patient', status: 'Available', device: d,
+      };
+    });
+    return real.length ? real : devices;
+  }, [siteDevices, fields, devices]);
+
   // Stats
-  const totalDevices = devices.length;
-  const connected = devices.filter((d) => d.isConnected).length;
+  const totalDevices = rows.length;
+  const connected = rows.filter((d) => d.isConnected).length;
   const disconnected = totalDevices - connected;
-  const withPatients = devices.filter((d) => d.patientId !== 'No Patient').length;
+  const withPatients = rows.filter((d) => d.patientId !== 'No Patient').length;
 
   // Type color & name helpers
   const selectedTypeObj = types.find((t) => t.id === selectedDevice?.careSignTypeId);
@@ -1041,9 +1063,9 @@ function DeviceTab({
 
   // Groups list
   const allGroups = useMemo(() => {
-    const set = new Set(devices.map((d) => d.group));
+    const set = new Set(rows.map((d) => d.group).filter(Boolean));
     return ['All Groups', ...Array.from(set)];
-  }, [devices]);
+  }, [rows]);
 
   const allTypes = useMemo(() => {
     return ['All Types', ...types.map((t) => t.name)];
@@ -1051,7 +1073,7 @@ function DeviceTab({
 
   // Filter + sort
   const filtered = useMemo(() => {
-    let list = devices;
+    let list = rows;
     if (search) {
       const q = search.toLowerCase();
       list = list.filter(
@@ -1077,7 +1099,7 @@ function DeviceTab({
       return sortDir === 'asc' ? cmp : -cmp;
     });
     return list;
-  }, [devices, search, filterGroup, filterType, types, sortField, sortDir]);
+  }, [rows, search, filterGroup, filterType, types, sortField, sortDir]);
 
   const handleSort = (field: DeviceSortField) => {
     if (sortField === field) setSortDir(sortDir === 'asc' ? 'desc' : 'asc');
@@ -1333,22 +1355,23 @@ function DeviceTab({
                 <tr key={d.id} className={`border-b border-gray-100 hover:bg-gray-50/60 transition-colors ${selectedDevice?.id === d.id ? 'bg-[#EBF8FC]/40' : ''}`}>
                   <td className="px-3 py-3">
                     <span className="text-[13px] font-medium text-[#4EBEE3]">{d.deviceId}</span>
+                    {!d.device && <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#4EBEE3]/10 text-[#16274D] border border-[#4EBEE3]/30">Sample</span>}
                   </td>
-                  <td className="px-3 py-3 text-[13px] font-bold text-[#16274D]">Room {d.room}</td>
+                  <td className="px-3 py-3 text-[13px] font-bold text-[#16274D]">{d.room ? `Room ${d.room}` : '—'}</td>
                   <td className="px-3 py-3 text-[13px] text-[#16274D]">{d.bed}</td>
                   <td className="px-3 py-3 text-[13px] text-[#16274D]">{d.bldg}</td>
                   <td className="px-3 py-3 text-[13px] text-[#16274D]">{d.floor}</td>
                   <td className="px-3 py-3 text-[13px] text-[#16274D]">{d.poc}</td>
                   <td className="px-3 py-3">
-                    <span className="px-2 py-0.5 bg-[#EBF8FC] text-[#4EBEE3] rounded text-[12px] font-medium">{d.group}</span>
+                    {d.group ? <span className="px-2 py-0.5 bg-[#EBF8FC] text-[#4EBEE3] rounded text-[12px] font-medium">{d.group}</span> : '—'}
                   </td>
                   <td className="px-3 py-3">
-                    <span className="px-2 py-0.5 bg-purple-50 text-purple-700 rounded text-[12px] font-medium">{typeName(d.careSignTypeId)}</span>
+                    {d.device ? '—' : <span className="px-2 py-0.5 bg-purple-50 text-purple-700 rounded text-[12px] font-medium">{typeName(d.careSignTypeId)}</span>}
                   </td>
 
                   {/* Door Signage Status Badge + Toggle */}
                   <td className="px-3 py-3">
-                    <button
+                    {d.device ? '—' : <button
                       onClick={() => handleToggleRowStatus(d)}
                       title="Click to toggle status (Available ↔ Occupied)"
                       className="cursor-pointer group"
@@ -1364,7 +1387,7 @@ function DeviceTab({
                           • Occupied
                         </span>
                       )}
-                    </button>
+                    </button>}
                   </td>
 
                   <td className="px-3 py-3">
@@ -1380,12 +1403,13 @@ function DeviceTab({
                       </span>
                     )}
                   </td>
-                  <td className="px-3 py-3 text-[13px] text-[#637381] italic">{d.patientId}</td>
+                  <td className="px-3 py-3 text-[13px] text-[#637381] italic">{d.device ? '—' : d.patientId}</td>
 
                   {/* Actions */}
                   <td className="px-3 py-3 text-right">
                     <div className="flex items-center justify-end gap-1">
-                      <button
+                      <ReloadButton device={d.device} name={screenName(d.deviceId, d.room, d.bed)} />
+                      {!d.device && <><button
                         onClick={() => {
                           setSelectedDevice(d);
                           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1417,7 +1441,7 @@ function DeviceTab({
                             Delete Device
                           </button>
                         </div>
-                      )}
+                      )}</>}
                     </div>
                   </td>
                 </tr>

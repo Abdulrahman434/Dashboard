@@ -5,6 +5,7 @@
  * Patient ID: the MRN of the patient in the TV's room and bed, from O-sense, as on Device Manager → CareInn.
  * Patient details: a TV shows its real patient by itself; staff can stop it here, and allow one that was reset or
  * replaced (usage/screenKeys.ts).
+ * Reload Content: the TV loads its screens again at once (usage/reloadContent.tsx).
  */
 import { useState } from 'react';
 import { ArrowUpDown, Circle, ExternalLink, MonitorOff, Search, Tv, Wifi } from 'lucide-react';
@@ -12,6 +13,7 @@ import { toast } from 'sonner@2.0.3';
 import { currentSiteId } from '../backend/sync';
 import { setTabletField, useTabletFields, type TabletFields } from '../usage/overrides';
 import { isTvType, useSiteDevices } from '../usage/siteDevices';
+import { ReloadButton, screenName } from '../usage/reloadContent';
 import { usePatientAccess } from '../usage/screenKeys';
 import { patientAt, useCurrentPatients, useOsensePolling } from '../osense/feed';
 import { ConfirmDialog, DEVICE_TYPE_LABEL, fmtAgo } from '../admin/ui';
@@ -41,7 +43,7 @@ export default function CareTVPage() {
     const f = fields[d.serial] ?? {}, i = d.inventory, r = d.registry?.info, a = access?.[d.serial];
     const roomNo = f.roomNo ?? i?.room ?? '', bedNo = f.bedNo ?? i?.bed ?? '';
     return {
-      serial: d.serial, online: d.online, registered: d.registered, lastSeen: d.lastSeen,
+      device: d, serial: d.serial, online: d.online, registered: d.registered, lastSeen: d.lastSeen,
       type: DEVICE_TYPE_LABEL[d.type], model: [r?.manufacturer, r?.model].filter(Boolean).join(' ') || i?.model || '',
       roomNo, bedNo, mrn: patientAt(patients, roomNo, bedNo)?.mrn ?? '', building: f.building ?? i?.building ?? '', floor: f.floor ?? i?.floor ?? '',
       patient: a?.waiting ? 'Waiting' : a?.allowed ? 'Shown' : a?.stopped ? 'Stopped' : '', code: a?.waiting ?? null, asking: a?.asking ?? 0,
@@ -118,7 +120,7 @@ export default function CareTVPage() {
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead><tr className="bg-gray-50 border-b-2 border-gray-200">
-                {head('serial', 'Device ID')}{head('type', 'Type')}{head('model', 'Model')}{PLACE.map(([k, l]) => head(k, l))}{head('mrn', 'Patient ID (MRN)')}{AREA.map(([k, l]) => head(k, l))}{access && head('patient', 'Patient details')}{head('app', 'App')}{head('ip', 'IP address')}<th className={th}>Status</th>
+                {head('serial', 'Device ID')}{head('type', 'Type')}{head('model', 'Model')}{PLACE.map(([k, l]) => head(k, l))}{head('mrn', 'Patient ID (MRN)')}{AREA.map(([k, l]) => head(k, l))}{access && head('patient', 'Patient details')}{head('app', 'App')}{head('ip', 'IP address')}<th className={th}>Status</th><th className={`${th} text-center`}>Actions</th>
               </tr></thead>
               <tbody>
                 {visible.map(r => (
@@ -154,6 +156,7 @@ export default function CareTVPage() {
                         </span>
                       )}
                     </td>
+                    <td className={`${td} text-center`}><ReloadButton device={r.device} name={screenName(r.serial, r.roomNo, r.bedNo)} /></td>
                   </tr>
                 ))}
               </tbody>

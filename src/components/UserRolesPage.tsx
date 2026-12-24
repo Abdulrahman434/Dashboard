@@ -126,7 +126,7 @@ const DASHBOARD_PERMISSION_MODULES: PermissionModule[] = [
     permissions: [
       { id: 'device-activate', label: 'Activate' },
       { id: 'device-restart', label: 'Restart' },
-      { id: 'device-refresh', label: 'Refresh' },
+      { id: 'device-refresh', label: 'Reload Content' },
       { id: 'device-clear-cache', label: 'Clear Cache' },
       { id: 'device-view-details', label: 'View Details' }
     ]
