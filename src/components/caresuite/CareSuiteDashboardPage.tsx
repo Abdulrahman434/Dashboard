@@ -223,7 +223,7 @@ export default function CareSuiteDashboardPage({ scope, onNavigate, restrictToRo
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <div className="min-w-[1060px]">
+              <div className="min-w-[1300px]">
                 <ListHeader
                   cols={[
                     { label: 'Room', className: 'w-[80px] flex-shrink-0' },
