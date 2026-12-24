@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import { mutate } from '../../store/adminStore';
+import { useLiveDb } from '../../lib/fleet';
 import { Btn, Card, DEVICE_TYPE_LABEL, EmptyState, InfoBanner, Modal, StatusBadge, fmtAgo, cx } from '../../ui';
 import type { AdminDb, Device, DeviceType } from '../../store/types';
 import { DEVICE_TYPES, cmpVersion, latestStable, orgDevices, type OrgTabProps } from '../shared';
@@ -53,7 +54,8 @@ export function VersionSummaryList({ db, orgId }: { db: AdminDb; orgId: string }
   );
 }
 
-export default function VersionsTab({ org, db }: OrgTabProps) {
+export default function VersionsTab({ org, db: stored }: OrgTabProps) {
+  const db = useLiveDb(stored);
   const [open, setOpen] = useState<{ title: string; devices: Device[] } | null>(null);
   const rows = versionSummary(db, org.id);
   const lastRequest = db.audit.find(a => a.orgId === org.id && a.action === RETRIEVAL_ACTION && a.result === 'success');

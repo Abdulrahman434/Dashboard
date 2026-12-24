@@ -175,7 +175,7 @@ export function orgDeviceStats(d: AdminDb, orgId: ID) {
   return {
     total: devs.length,
     registered: devs.filter(x => x.registered).length,
-    online: devs.filter(x => x.online).length,
+    online: devs.filter(x => x.registered && x.online).length, // pass the db from useLiveDb (admin/lib/fleet)
     allowed,
     expiry: expiries[0] ?? null,
   };

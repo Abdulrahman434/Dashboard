@@ -7,6 +7,7 @@ import { useMemo, type Dispatch, type ReactNode, type SetStateAction } from 'rea
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, EyeOff } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import { getSession, mutate, uid, useAdminDb } from '../../store/adminStore';
+import { useFleet } from '../../lib/fleet';
 import type { Device, Product } from '../../store/types';
 import {
   Btn, Card, DEVICE_TYPE_LABEL, EmptyState, FilterSelect, InfoBanner, PRODUCT_LABEL, StatusBadge, Toggle, cx, inputCls,
@@ -126,7 +127,9 @@ function StepDevices({ state, set, setState }:
   const setF = (p: Partial<WizardState['filters']>) => setState(s => ({ ...s, filters: { ...s.filters, ...p } }));
   const groupName = (d: Device) => d.groupIds.map(g => db.groups.find(x => x.id === g && x.orgId === d.orgId)?.name).filter(Boolean).join(', ') || '—';
 
-  const orgDevices = useMemo(() => db.devices.filter(d => d.orgId === state.orgId && d.registered && isCompatible(d, state.product)), [db.devices, state.orgId, state.product]);
+  // A deployment names inventory devices; ones that only reported themselves ("reg-") join it from Device Inventory first.
+  const { devices: fleet } = useFleet(db);
+  const orgDevices = useMemo(() => fleet.filter(d => !d.id.startsWith('reg-') && d.orgId === state.orgId && d.registered && isCompatible(d, state.product)), [fleet, state.orgId, state.product]);
   const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort().map(v => ({ value: v, label: v }));
   const rows = orgDevices.filter(d =>
     (!f.type || d.type === f.type) && (!f.building || d.building === f.building) && (!f.floor || d.floor === f.floor) &&
@@ -226,7 +229,8 @@ function StepApply({ state, set, onCreated }: { state: WizardState; set: (p: Par
   const version = db.software.find(s => s.id === state.versionId);
   const org = db.organizations.find(o => o.id === state.orgId);
   // Only keep selections that still belong to the org (defensive against data changes).
-  const devices = db.devices.filter(d => state.selected.includes(d.id) && d.orgId === state.orgId);
+  const { devices: fleet } = useFleet(db);
+  const devices = fleet.filter(d => state.selected.includes(d.id) && d.orgId === state.orgId);
   if (!version || !org || devices.length === 0) {
     return <InfoBanner tone="warn" title="Nothing to deploy">Go back and choose a version, an organization and at least one device.</InfoBanner>;
   }

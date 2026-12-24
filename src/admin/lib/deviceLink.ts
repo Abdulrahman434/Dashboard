@@ -8,9 +8,10 @@
  * No tables are needed. Configure with VITE_POC_SUPABASE_URL and VITE_POC_SUPABASE_ANON_KEY in .env.local.
  * Demo devices only — never route real patient screens through the POC.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AdminDb } from '../store/types';
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@jsr/supabase__supabase-js';
+import { noteHeard } from '../../usage/deviceStatus';
 
 const URL_ = (import.meta as unknown as { env: Record<string, string | undefined> }).env.VITE_POC_SUPABASE_URL as string | undefined;
 const KEY = (import.meta as unknown as { env: Record<string, string | undefined> }).env.VITE_POC_SUPABASE_ANON_KEY as string | undefined;
@@ -19,12 +20,12 @@ export const deviceLinkConfigured = !!(URL_ && KEY);
 let client: SupabaseClient | null = null;
 const sb = () => (client ??= createClient(URL_!, KEY!));
 
-export interface DeviceState { serial: string; app?: string; version?: string; volume?: number; brightness?: number; ip?: string; mode?: string; at: string; /** Site channel the device is connected on. */ site?: string }
+export interface DeviceState { serial: string; app?: string; version?: string; volume?: number; brightness?: number; ip?: string; mode?: string; at: string; /** When this dashboard heard the report (its own clock). */ heardAt: number; /** Site channel the device is connected on. */ site?: string }
 export interface CommandResult { id: string; serial: string; ok: boolean; data?: string; error?: string }
 export type CommandType = 'screenshot' | 'refresh' | 'restart-app' | 'clear-cache' | 'reboot' | 'set-volume' | 'set-brightness' | 'open-url' | 'open-app' | 'go-home' | 'live-start' | 'live-stop';
 
 export type Signal = { serial: string; session: string; from: 'admin' | 'device'; kind: string; [k: string]: unknown };
-const channels = new Map<string, { ch: RealtimeChannel; ready: Promise<void>; listeners: Set<(r: CommandResult) => void>; presence: Set<() => void>; signals: Set<(s: Signal) => void> }>();
+const channels = new Map<string, { ch: RealtimeChannel; ready: Promise<void>; listeners: Set<(r: CommandResult) => void>; presence: Set<() => void>; signals: Set<(s: Signal) => void>; heard: Map<string, number> }>();
 
 export const channelName = (orgId: string) => `careinn-devices:${orgId}`;
 
@@ -42,9 +43,16 @@ function site(orgId: string) {
     if (st === 'SUBSCRIBED') res();
     else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') rej(new Error(`Realtime ${st}`));
   }));
-  s = { ch, ready, listeners, presence, signals };
+  s = { ch, ready, listeners, presence, signals, heard: new Map() };
   channels.set(orgId, s);
   return s;
+}
+
+/** What the devices on a site's channel last sent, keyed by serial, with when it was heard. */
+function liveStates(s: ReturnType<typeof site>): Record<string, DeviceState> {
+  const r = noteHeard(Object.values(s.ch.presenceState<Omit<DeviceState, 'heardAt'>>()).flat(), s.heard);
+  s.heard = r.heard;
+  return r.states;
 }
 
 /** Live device states of a site, keyed by serial. Empty when the POC is not configured. */
@@ -53,11 +61,7 @@ export function useLiveDevices(orgId: string) {
   useEffect(() => {
     if (!deviceLinkConfigured) return;
     const s = site(orgId);
-    const read = () => {
-      const next: Record<string, DeviceState> = {};
-      Object.values(s.ch.presenceState<DeviceState>()).flat().forEach(p => { next[p.serial] = p; });
-      setMap(next);
-    };
+    const read = () => setMap(liveStates(s));
     s.presence.add(read); read();
     return () => { s.presence.delete(read); };
   }, [orgId]);
@@ -79,7 +83,7 @@ export async function sendCommand(orgId: string, serial: string, type: CommandTy
 }
 
 /** Device side: join the site channel, publish state, and run commands addressed to this serial. */
-export function connectDevice(orgId: string, state: () => DeviceState, run: (type: CommandType, params: Record<string, unknown>) => Promise<string | void>) {
+export function connectDevice(orgId: string, state: () => Omit<DeviceState, 'heardAt'>, run: (type: CommandType, params: Record<string, unknown>) => Promise<string | void>) {
   const ch = sb().channel(channelName(orgId), { config: { presence: { key: state().serial } } });
   ch.on('broadcast', { event: 'command' }, async m => {
     const c = m.payload as { id: string; serial: string; type: CommandType; params: Record<string, unknown> };
@@ -165,11 +169,6 @@ export async function alignRegistry(db: AdminDb): Promise<string[]> {
   return wrong.map(w => w.serial).filter(s => !failed.includes(s));
 }
 
-/** Devices that keep no live connection (CareInn TV on Android TV / set-top boxes) report to the registry every
- *  minute instead: seen within the last 2.5 minutes counts as online. */
-export const REPORT_FRESH_MS = 150_000;
-export const recentlySeen = (iso?: string | null) => !!iso && Date.now() - new Date(iso).getTime() < REPORT_FRESH_MS;
-
 /** Re-reads the registry every 20 s. */
 export function useRegistry(site: string) {
   const [rows, setRows] = useState<RegistryDevice[]>([]);
@@ -234,7 +233,7 @@ export function useLiveAcross(orgIds: string[]) {
     const sites = orgIds.map(site);
     const read = () => {
       const next: Record<string, DeviceState> = {};
-      sites.forEach((s, i) => Object.values(s.ch.presenceState<DeviceState>()).flat().forEach(p => { next[p.serial] = { ...p, site: orgIds[i] }; }));
+      sites.forEach((s, i) => Object.values(liveStates(s)).forEach(p => { if (!next[p.serial] || p.heardAt >= next[p.serial].heardAt) next[p.serial] = { ...p, site: orgIds[i] }; }));
       setMap(next);
     };
     sites.forEach(s => s.presence.add(read)); read();
@@ -242,13 +241,4 @@ export function useLiveAcross(orgIds: string[]) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   return map;
-}
-
-/** The admin db with each device's online / last-seen taken from the live channels of every site. */
-export function useLiveDb(db: AdminDb): AdminDb {
-  const live = useLiveAcross(db.organizations.map(o => o.id));
-  return useMemo(() => ({ ...db, devices: db.devices.map(d => {
-    const l = live[d.serial];
-    return l ? { ...d, online: true, lastSeen: l.at || new Date().toISOString() } : { ...d, online: false };
-  }) }), [db, live]);
 }

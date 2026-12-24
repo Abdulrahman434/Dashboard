@@ -4,6 +4,7 @@ import { toast } from 'sonner@2.0.3';
 import { SingleSelectDropdown } from './UnifiedDropdown';
 import DeviceModal from './DeviceModal';
 import { isOnline, useLiveDevices } from '../usage/tablets';
+import { isOnlineAt } from '../usage/deviceStatus';
 import { isTvType, useSiteDevices } from '../usage/siteDevices';
 import { backendOn, currentSiteId } from '../backend/sync';
 import { setTabletField, useTabletFields } from '../usage/overrides';
@@ -395,7 +396,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
   const liveRows: Device[] = [
     ...liveDevices.filter(l => !devices.some(d => d.deviceId === l.serial)).map(l => {
       const p = placedOf(l.serial);
-      return realRow(l.serial, { reporting: isOnline(l, liveNow), online: isOnline(l, liveNow) || !!p?.online, group: 'Live tablet', ui: p?.presence?.version || p?.registry?.info.uiVersion });
+      return realRow(l.serial, { reporting: isOnline(l, liveNow), online: isOnlineAt([l.last_seen, ...(p?.beats ?? [])], liveNow), group: 'Live tablet', ui: p?.presence?.version || p?.registry?.info.uiVersion });
     }),
     ...placed.filter(r => !liveDevices.some(l => l.serial === r.serial) && !devices.some(d => d.deviceId === r.serial)).map(r =>
       realRow(r.serial, { reporting: false, online: r.online, group: 'Registered tablet', ui: r.presence?.version || r.registry?.info.uiVersion })),
@@ -1544,7 +1545,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
       <DeviceModal 
         isOpen={isModalOpen}
         deviceId={selectedDeviceId}
-        isConnected={selectedDeviceConnected}
+        isConnected={liveRows.find(r => r.deviceId === selectedDeviceId)?.isConnected ?? selectedDeviceConnected}
         server={selectedDeviceServer}
         onClose={handleCloseModal}
         live={liveDevices.find(l => l.serial === selectedDeviceId)}
@@ -1553,7 +1554,6 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
         group={liveRows.find(r => r.deviceId === selectedDeviceId)?.group}
         onGroupChange={g => { if (liveRows.some(r => r.deviceId === selectedDeviceId)) { setTabletField(selectedDeviceId, { group: g }); toast.success('Terminal Updated', { description: 'Changes saved' }); } }}
         info={(() => { const i = realInfos.find(r => r.deviceId === selectedDeviceId); return i ? { version: i.appVersion, ip: i.ipAddress, patient: i.mrn } : undefined; })()}
-        now={liveNow}
       />
       {isModalOpen && false && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">

@@ -5,14 +5,15 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { RefreshCw, Wifi, WifiOff, Moon, Sun, BedDouble, LogIn } from 'lucide-react';
-import { duration, fetchUsage, isOnline, requestSync, type LiveDevice, type UsageRow } from './tablets';
+import { duration, fetchUsage, requestSync, type LiveDevice, type UsageRow } from './tablets';
 
 const KIND: Record<UsageRow['kind'], string> = { app: 'Android app', module: 'CareInn screen', channel: 'TV channel', pdf: 'PDF' };
 const SOURCE: Record<UsageRow['source'], string> = { system: 'System', 'third-party': 'Third-party', careinn: 'CareInn' };
 const RANGES = [{ id: 'today', label: 'Today', days: 0 }, { id: '7', label: '7 days', days: 7 }, { id: '30', label: '30 days', days: 30 }] as const;
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
 
-export default function DeviceUsagePanel({ device, now }: { device: LiveDevice; now: number }) {
+/** online: the status its row shows. */
+export default function DeviceUsagePanel({ device, online }: { device: LiveDevice; online: boolean }) {
   const [range, setRange] = useState<(typeof RANGES)[number]['id']>('today');
   const [kind, setKind] = useState<'all' | UsageRow['kind']>('all');
   const [rows, setRows] = useState<UsageRow[] | null>(null);
@@ -33,7 +34,7 @@ export default function DeviceUsagePanel({ device, now }: { device: LiveDevice; 
     try {
       const r = await requestSync([device.serial]);
       await load();
-      setSync({ busy: false, note: r.answered.length ? { ok: true, text: `Synced at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` } : { ok: false, text: isOnline(device, Date.now()) ? 'The tablet did not answer. Try again.' : 'The tablet is offline. It sends its usage at the next daily sync once it is back.' } });
+      setSync({ busy: false, note: r.answered.length ? { ok: true, text: `Synced at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` } : { ok: false, text: online ? 'The tablet did not answer. Try again.' : 'The tablet is offline. It sends its usage at the next daily sync once it is back.' } });
     } catch (e) {
       setSync({ busy: false, note: { ok: false, text: e instanceof Error ? e.message : String(e) } });
     }
@@ -51,7 +52,6 @@ export default function DeviceUsagePanel({ device, now }: { device: LiveDevice; 
     return [...m.values()].sort((a, b) => b.seconds - a.seconds);
   }, [rows, kind]);
   const total = items.reduce((s, i) => s + i.seconds, 0);
-  const online = isOnline(device, now);
 
   const th = "py-3 px-4 text-left text-[12px] font-semibold text-[#16274D] font-['Poppins',sans-serif]";
   const thc = "py-3 px-4 text-center text-[12px] font-semibold text-[#16274D] font-['Poppins',sans-serif]";

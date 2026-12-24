@@ -1,4 +1,4 @@
-import { useLiveDb } from '../../lib/deviceLink';
+import { useLiveDb } from '../../lib/fleet';
 import { navigate } from '../../router';
 import { orgDeviceStats } from '../../store/adminStore';
 import { Btn, Card, Kpi, fmtDate } from '../../ui';

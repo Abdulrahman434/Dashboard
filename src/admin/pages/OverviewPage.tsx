@@ -1,4 +1,4 @@
-import { useLiveDb } from '../lib/deviceLink';
+import { useLiveDb } from '../lib/fleet';
 /**
  * Performance Indicator — central overview across all organizations (or one).
  * Numbers come from the admin store. TODO(backend): replace with aggregated API queries.

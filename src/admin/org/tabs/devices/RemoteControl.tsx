@@ -36,7 +36,9 @@ const outline = `w-full ${outlineBase}`;
 
 export default function RemoteControl({ device: d, live, orgId, onClose }:
   { device: Device; live?: { volume?: number; brightness?: number }; orgId: string; onClose: () => void }) {
-  const online = !!live;
+  // Online is the same answer the table gives. Control also needs the live channel, which a device can be missing.
+  const online = d.online;
+  const ready = online && !!live;
   const [volume, setVolume] = useState(live?.volume ?? 50);
   const [brightness, setBrightness] = useState(live?.brightness ?? 70);
   const [shot, setShot] = useState<string | null>(null);
@@ -54,6 +56,7 @@ export default function RemoteControl({ device: d, live, orgId, onClose }:
     const ok = mutate('device.manage', { action: `Remote command: ${label}`, resource: `Device ${d.serial}`, orgId, detail }, () => {});
     if (!ok) return toast.error('You do not have permission to control devices.');
     if (!deviceLinkConfigured || !online) return toast.error(`${d.serial} is offline`);
+    if (!ready) return toast.error(`${d.serial} is online, but not connected for remote control`);
     const id = nextId.current++;
     setHistory(h => [{ id, label, at: new Date().toISOString(), status: 'Sent' as Status, detail }, ...h].slice(0, 20));
     const r = await sendCommand(orgId, d.serial, type, params);
@@ -86,7 +89,10 @@ export default function RemoteControl({ device: d, live, orgId, onClose }:
     <>
       <Modal title={`Remote Control — ${d.serial}`} width="max-w-[640px]" onClose={onClose}
         icon={<Monitor size={24} className="text-[#4EBEE3] mt-0.5" />}
-        titleExtra={online ? <StatusBadge tone="green" dot>Online</StatusBadge> : <StatusBadge tone="red" dot>Offline</StatusBadge>}
+        titleExtra={<>
+          {online ? <StatusBadge tone="green" dot>Online</StatusBadge> : <StatusBadge tone="red" dot>Offline</StatusBadge>}
+          {online && !ready && <StatusBadge tone="amber">Remote control not connected</StatusBadge>}
+        </>}
         footer={<Btn variant="secondary" onClick={onClose}>Close</Btn>}>
 
         <Section icon={<Cpu size={16} />} title="Device Status">
@@ -101,14 +107,14 @@ export default function RemoteControl({ device: d, live, orgId, onClose }:
 
         <Section icon={<Monitor size={16} />} title="Remote Access">
           <div className="grid gap-2">
-            <Btn perm="device.manage" className="w-full h-[40px]" disabled={!online} onClick={() => { if (audit('Live control')) setView('live'); }}>
+            <Btn perm="device.manage" className="w-full h-[40px]" disabled={!ready} onClick={() => { if (audit('Live control')) setView('live'); }}>
               <MousePointerClick size={16} />Live Control
             </Btn>
             <div className="grid grid-cols-2 gap-2">
-              <Btn variant="ghost" perm="device.manage" className={outline} disabled={!online} onClick={() => { if (audit('Watch only')) setView('watch'); }}>
+              <Btn variant="ghost" perm="device.manage" className={outline} disabled={!ready} onClick={() => { if (audit('Watch only')) setView('watch'); }}>
                 <Eye size={16} />Watch Only
               </Btn>
-              <Btn variant="ghost" perm="device.manage" className={outline} disabled={!online} onClick={() => send('Take screenshot', 'screenshot')}>
+              <Btn variant="ghost" perm="device.manage" className={outline} disabled={!ready} onClick={() => send('Take screenshot', 'screenshot')}>
                 <Camera size={16} />Take Screenshot
               </Btn>
             </div>
@@ -118,10 +124,10 @@ export default function RemoteControl({ device: d, live, orgId, onClose }:
 
         <Section icon={<Globe size={16} />} title="Open Applications & Content">
           <div className="grid grid-cols-2 gap-2">
-            <Btn variant="ghost" perm="device.manage" className={outline} disabled={!online} onClick={() => send('Open YouTube', 'open-url', { url: 'https://m.youtube.com/' })}>
+            <Btn variant="ghost" perm="device.manage" className={outline} disabled={!ready} onClick={() => send('Open YouTube', 'open-url', { url: 'https://m.youtube.com/' })}>
               <Youtube size={16} className="text-[#EF4444]" />YouTube
             </Btn>
-            <Btn variant="ghost" perm="device.manage" className={outline} disabled={!online} onClick={() => send('Back to CareInn', 'go-home')}>
+            <Btn variant="ghost" perm="device.manage" className={outline} disabled={!ready} onClick={() => send('Back to CareInn', 'go-home')}>
               <Home size={16} className="text-[#4EBEE3]" />CareInn
             </Btn>
           </div>
@@ -133,10 +139,10 @@ export default function RemoteControl({ device: d, live, orgId, onClose }:
           }}>
             <div className="relative flex-1 min-w-0">
               <Link2 size={15} className="absolute start-3 top-1/2 -translate-y-1/2 text-[#9CA3AF]" />
-              <input value={url} onChange={e => setUrl(e.target.value)} placeholder="Enter website URL (e.g. www.google.com)" disabled={!online}
+              <input value={url} onChange={e => setUrl(e.target.value)} placeholder="Enter website URL (e.g. www.google.com)" disabled={!ready}
                 className="w-full h-[40px] ps-9 pe-3 rounded-lg border border-gray-200 text-[13px] outline-none focus:border-[#4EBEE3] disabled:bg-gray-50" />
             </div>
-            <Btn variant="ghost" perm="device.manage" type="submit" className={`${outlineBase} px-5`} disabled={!online}>Open</Btn>
+            <Btn variant="ghost" perm="device.manage" type="submit" className={`${outlineBase} px-5`} disabled={!ready}>Open</Btn>
           </form>
         </Section>
 
@@ -146,7 +152,7 @@ export default function RemoteControl({ device: d, live, orgId, onClose }:
             return (
               <label key={label} className="flex items-center gap-3 py-1.5 text-[13px] text-[#16274D]">
                 <Icon size={16} className="text-[#6B7280]" /><span className="w-[80px]">{label}</span>
-                <input type="range" min={0} max={100} value={val} disabled={!online} className="flex-1 accent-[#4EBEE3]"
+                <input type="range" min={0} max={100} value={val} disabled={!ready} className="flex-1 accent-[#4EBEE3]"
                   onChange={e => set(+e.target.value)} onMouseUp={commit} onTouchEnd={commit} onKeyUp={commit} />
                 <span className="w-12 text-center border border-gray-200 rounded-md py-0.5">{val}%</span>
               </label>
@@ -156,10 +162,10 @@ export default function RemoteControl({ device: d, live, orgId, onClose }:
 
         <Section icon={<Wrench size={16} />} title="Troubleshooting & Maintenance">
           <div className="grid grid-cols-2 gap-2">
-            <Btn variant="ghost" perm="device.manage" className={outline} disabled={!online} onClick={() => send('Reload content', 'refresh')}><RefreshCw size={16} />Reload Content</Btn>
-            <Btn variant="ghost" perm="device.manage" className={outline} disabled={!online} onClick={() => send('Restart app', 'restart-app')}><RotateCcw size={16} />Restart App</Btn>
-            <Btn variant="ghost" perm="device.manage" className={outline} disabled={!online} onClick={() => send('Clear cache', 'clear-cache')}><Eraser size={16} />Clear Cache</Btn>
-            <Btn variant="ghost" perm="device.manage" className="w-full h-[40px] bg-white border border-[#EF4444] text-[#EF4444] hover:bg-red-50" disabled={!online} onClick={() => setConfirmReboot(true)}>
+            <Btn variant="ghost" perm="device.manage" className={outline} disabled={!ready} onClick={() => send('Reload content', 'refresh')}><RefreshCw size={16} />Reload Content</Btn>
+            <Btn variant="ghost" perm="device.manage" className={outline} disabled={!ready} onClick={() => send('Restart app', 'restart-app')}><RotateCcw size={16} />Restart App</Btn>
+            <Btn variant="ghost" perm="device.manage" className={outline} disabled={!ready} onClick={() => send('Clear cache', 'clear-cache')}><Eraser size={16} />Clear Cache</Btn>
+            <Btn variant="ghost" perm="device.manage" className="w-full h-[40px] bg-white border border-[#EF4444] text-[#EF4444] hover:bg-red-50" disabled={!ready} onClick={() => setConfirmReboot(true)}>
               <Power size={16} />Reboot Device
             </Btn>
           </div>

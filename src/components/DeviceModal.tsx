@@ -17,7 +17,6 @@ interface DeviceModalProps {
   onClose: () => void;
   /** A real tablet reporting to the server: its Device usage tab shows real data. */
   live?: LiveDevice;
-  now?: number;
   /** A real tablet that has not reported usage yet: no sample charts. */
   real?: boolean;
   /** What a real tablet reports about itself; other fields start empty instead of sample values. */
@@ -208,7 +207,7 @@ const getTabSpecificPeakHours = (tab: UsageTabType) => {
  * - Update Frequency: Recalculate daily or in real-time based on performance needs
  */
 
-export default function DeviceModal({ isOpen, deviceId, isConnected = true, server = '192.156.68/api', onClose, live, now = Date.now(), real = false, info, groups, group, onGroupChange }: DeviceModalProps) {
+export default function DeviceModal({ isOpen, deviceId, isConnected = true, server = '192.156.68/api', onClose, live, real = false, info, groups, group, onGroupChange }: DeviceModalProps) {
   const { contacts } = useSIPContacts();
   const [activeTab, setActiveTab] = useState<ModalTabType>('device-info');
   const [usageTab, setUsageTab] = useState<UsageTabType>('engagement');
@@ -675,7 +674,7 @@ export default function DeviceModal({ isOpen, deviceId, isConnected = true, serv
             </div>
           )}
 
-          {activeTab === 'device-usage' && live && <DeviceUsagePanel device={live} now={now} />}
+          {activeTab === 'device-usage' && live && <DeviceUsagePanel device={live} online={isConnected} />}
 
           {activeTab === 'device-usage' && !live && real && (
             <div className="bg-white rounded-xl border-2 border-gray-200 flex flex-col items-center justify-center text-center py-14 px-5 font-['Poppins',sans-serif]">

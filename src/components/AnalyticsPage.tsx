@@ -12,7 +12,8 @@ import { SingleSelectDropdown } from './UnifiedDropdown';
 import { currentSiteId } from '../backend/sync';
 import { useAdminDb } from '../admin/store/adminStore';
 import { isTvType, useSiteDevices } from '../usage/siteDevices';
-import { duration, fetchUsage, isOnline, requestSync, useLiveDevices, type UsageRow } from '../usage/tablets';
+import { isOnlineAt } from '../usage/deviceStatus';
+import { duration, fetchUsage, requestSync, useLiveDevices, type UsageRow } from '../usage/tablets';
 import { useTabletFields } from '../usage/overrides';
 import { SampleTag } from '../usage/sample';
 import { hoursBy, hoursOfDay, items, secondsBySerial, SERVICE_SCREENS, type Item } from '../usage/siteUsage';
@@ -58,7 +59,7 @@ export default function AnalyticsPage({ isPrintView = false }: { onNavigate?: (p
     const serials = new Set([...live.map(d => d.serial), ...siteDevices.filter(d => d.registered && !isTvType(d.type)).map(r => r.serial)]);
     return [...serials].sort().map(serial => {
       const d = live.find(x => x.serial === serial);
-      return { serial, live: d, online: !!d && isOnline(d, now), room: fields[serial]?.roomNo || d?.room || '', group: fields[serial]?.group || '', ward: fields[serial]?.poc || '' };
+      return { serial, live: d, online: isOnlineAt([d?.last_seen, ...(siteDevices.find(x => x.serial === serial)?.beats ?? [])], now), room: fields[serial]?.roomNo || d?.room || '', group: fields[serial]?.group || '', ward: fields[serial]?.poc || '' };
     });
   }, [live, siteDevices, fields, now]);
   const online = terminals.filter(t => t.online);

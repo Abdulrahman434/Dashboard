@@ -47,7 +47,7 @@ $$;
 revoke all on function public.site_for_key(text) from public, anon, authenticated;
 
 -- ── Live device status ───────────────────────────────────────────────────────
--- Online = last_seen within the last 90 seconds (tablets report every 30 s and on every change).
+-- Online = heard from within the last 2.5 minutes (tablets report every 30 s and on every change); the rule is in src/usage/deviceStatus.ts.
 create table if not exists public.device_live (
   serial text primary key,
   site text not null,

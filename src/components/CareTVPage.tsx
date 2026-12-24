@@ -1,7 +1,7 @@
 /**
  * Device Manager → CareTV: the TVs and set-top boxes at this site. CareInn puts each one at a site in admin
  * (Device Inventory); the TV then shows that site's screens. The room and bed set here are what the TV shows
- * (device_place reads careinn-device-overrides). Online: the box reported within the last 2.5 minutes.
+ * (device_place reads careinn-device-overrides). Online: one rule for every page (usage/deviceStatus.ts).
  */
 import { useState } from 'react';
 import { ArrowUpDown, Circle, ExternalLink, MonitorOff, Search, Tv, Wifi } from 'lucide-react';

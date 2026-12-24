@@ -213,7 +213,7 @@ export default function DashboardPage({ onNavigate }: DashboardPageProps = {}) {
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center">
                     <div className="text-[10px] font-medium text-[#637381] font-['Poppins',sans-serif]">Connected Terminals</div>
-                    <MetricTooltip text="Terminals that reported to the server in the last 90 seconds." />
+                    <MetricTooltip text="Terminals that reported to the server in the last 2.5 minutes." />
                   </div>
                   <div className="text-[24px] font-semibold text-[#16274D] font-['Poppins',sans-serif] leading-none">{n(counts.connected)}</div>
                 </div>

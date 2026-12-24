@@ -18,7 +18,8 @@ import { brandOf } from '../services/hospitalBrands';
 import { CAREINN_CHANNELS } from '../data/careinnChannels';
 import { SITE_NEWS } from '../data/siteNews';
 import hospitalProfiles from '../data/hospitalProfiles.json';
-import { duration, fetchUsage, isOnline, useLiveDevices, type LiveDevice, type UsageRow } from '../usage/tablets';
+import { isOnlineAt } from '../usage/deviceStatus';
+import { duration, fetchUsage, useLiveDevices, type LiveDevice, type UsageRow } from '../usage/tablets';
 import { useTabletFields } from '../usage/overrides';
 import { SampleTag } from '../usage/sample';
 import { secondsBySerial } from '../usage/siteUsage';
@@ -63,7 +64,8 @@ export function useTerminals() {
       const live = devices.find(d => d.serial === serial);
       const f = fields[serial];
       return {
-        serial, live, firstSeen: registered.find(r => r.serial === serial)?.registry?.first_seen, online: !!live && isOnline(live, now),
+        serial, live, firstSeen: registered.find(r => r.serial === serial)?.registry?.first_seen, 
+        online: isOnlineAt([live?.last_seen, ...(siteDevices.find(d => d.serial === serial)?.beats ?? [])], now),
         activated: f?.isActive ?? true, room: f?.roomNo || live?.room || '', group: f?.group || '',
       };
     });
@@ -325,7 +327,7 @@ export default function DashboardHome({ onNavigate }: DashboardHomeProps) {
                     </div>
                     <div className="flex items-center gap-0.5 mb-0.5">
                       <div className="text-[9px] md:text-[9.5px] lg:text-[10px] font-medium text-[#637381] font-['Poppins',sans-serif]">Connected</div>
-                      <MetricTooltip text="Terminals that reported to the server in the last 90 seconds." />
+                      <MetricTooltip text="Terminals that reported to the server in the last 2.5 minutes." />
                     </div>
                     <div className="text-[18px] md:text-[20px] lg:text-[22px] font-semibold text-[#16274D] font-['Poppins',sans-serif] leading-none">{n(counts.connected)}</div>
                   </div>

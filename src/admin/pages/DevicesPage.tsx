@@ -7,7 +7,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { MonitorSmartphone, Plus, ArrowLeftRight, Trash2, Info } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import { useAdminDb, mutate, uid, orgName, can } from '../store/adminStore';
-import { placeAll, placeInRegistry, recentlySeen, retryHint, typeOfApp, useLiveAcross, useRegistry } from '../lib/deviceLink';
+import { placeAll, placeInRegistry, retryHint } from '../lib/deviceLink';
+import { useFleet } from '../lib/fleet';
 import type { AdminDb, Device, DeviceType, Product } from '../store/types';
 import {
   PageHeader, PageBody, Btn, IconBtn, DataTable, StatusBadge, FilterSelect, FormDrawer, ConfirmDialog, Modal, EmptyState, Checkbox,
@@ -56,34 +57,14 @@ export default function DevicesPage() {
   // The APK reports its real version (e.g. 1.2.38); store releases use another numbering, so no update hint.
   const updateFor = (_d: Device): string | null => null;
 
-  // Devices the CareInn APK reported (detected or registered) that are not in the inventory yet.
-  const { rows: registry, reload } = useRegistry('*');
-  const reported = useMemo(() => {
-    const known = new Set(db.devices.map(d => d.serial.toLowerCase()));
-    const orgIds = new Set(db.organizations.map(o => o.id));
-    // Web visitors (browser tests) and test rows are not devices.
-    return registry.filter(r => r.status !== 'ignored' && r.info.app !== 'browser-test' && !/^CT-TEST-/i.test(r.serial) && !known.has(r.serial.toLowerCase())).map((r): Device => ({
-      id: `reg-${r.serial}`, deviceId: r.serial, serial: r.serial, type: typeOfApp(r.info.app), model: [r.info.manufacturer, r.info.model].filter(Boolean).join(' '),
-      androidVersion: (r.info as { android?: string }).android ?? '', careinnVersion: r.info.appVersion || r.info.uiVersion || '', ip: r.info.ip ?? '',
-      orgId: r.site && orgIds.has(r.site) ? r.site : null, registered: r.status === 'registered',
-      online: false, proxyRegistered: false, lastSeen: r.last_seen,
-      building: '', floor: '', room: '', bed: '', groupIds: [],
-    }));
-  }, [registry, db.devices, db.organizations]);
-  const live = useLiveAcross(db.organizations.map(o => o.id));
-  const seen = useMemo(() => new Map(registry.map(r => [r.serial.toLowerCase(), r.last_seen])), [registry]);
-  const allDevices = useMemo(() => [...db.devices, ...reported].map(d => {
-    const reported = seen.get(d.serial.toLowerCase());
-    const on = !!live[d.serial] || recentlySeen(reported);
-    const last = live[d.serial] ? new Date().toISOString() : reported ?? d.lastSeen;
-    return { ...d, online: on, lastSeen: last };
-  }), [db.devices, reported, live, seen]);
+  // The inventory, plus devices the CareInn APK reported (detected or registered) that are not in it yet.
+  const { devices: allDevices, reload } = useFleet(db);
 
   const setRegistered = async (d: Device, on: boolean) => {
     if (!can('device.manage')) return toast.error('You do not have permission to register devices');
     if (on && !d.orgId) { if (!d.id.startsWith('reg-')) setAssign({ ids: [d.id] }); return toast.error('Assign the device to a site first'); }
     const ok = mutate('device.manage', { action: on ? 'Device registered' : 'Device unregistered', resource: `Device ${d.deviceId}`, orgId: d.orgId }, draft => {
-      if (d.id.startsWith('reg-')) draft.devices.push({ ...d, id: uid('dev'), registered: on });
+      if (d.id.startsWith('reg-')) draft.devices.push({ ...d, id: uid('dev'), registered: on, online: false }); // online is never stored: it would stay true for ever
       else { const x = draft.devices.find(y => y.id === d.id); if (x) x.registered = on; }
     });
     if (!ok) return;
@@ -219,7 +200,7 @@ export default function DevicesPage() {
           onSave={add} onClose={() => setAdding(false)}
 />
       )}
-      {details && <DeviceDetails db={db} id={details} updateFor={updateFor} onClose={() => setDetails(null)} onAssign={() => setAssign({ ids: [details] })} />}
+      {details && <DeviceDetails db={{ ...db, devices: allDevices }} id={details} updateFor={updateFor} onClose={() => setDetails(null)} onAssign={() => setAssign({ ids: [details] })} />}
       {assign && <AssignDialog db={db} devices={allDevices.filter(d => assign.ids.includes(d.id))} onClose={() => setAssign(null)} onDone={() => { assign.clear?.(); setAssign(null); reload(); }} />}
       {bulkDelete && (() => {
         const sel = db.devices.filter(d => bulkDelete.ids.includes(d.id));

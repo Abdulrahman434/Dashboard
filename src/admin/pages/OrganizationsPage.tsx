@@ -1,4 +1,4 @@
-import { useLiveDb } from '../lib/deviceLink';
+import { useLiveDb } from '../lib/fleet';
 /**
  * Sites — list of organizations (hospitals). Opening a row enters the
  * organization workspace. Sites are never deleted: they can only be hidden,

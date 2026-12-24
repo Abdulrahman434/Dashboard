@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { backendOn, getAccess, supabase } from '../backend/sync';
 import { useAdminDb } from '../admin/store/adminStore';
+import { isOnlineAt } from './deviceStatus';
 import { placedElsewhere } from './siteDevices';
 import { sampleSite, sampleSync, sampleUsage, useSampleDevices } from './sample';
 
@@ -21,8 +22,7 @@ export interface UsageRow {
   name: string; package: string; started_at: string; ended_at: string; seconds: number;
 }
 
-export const ONLINE_MS = 90_000;
-export const isOnline = (d: LiveDevice, now = Date.now()) => now - new Date(d.last_seen).getTime() < ONLINE_MS;
+export const isOnline = (d: LiveDevice, now = Date.now()) => isOnlineAt([d.last_seen], now);
 const currentSite = () => getAccess()?.orgId ?? 'org-demo';
 
 /** Live status of the site's tablets, kept up to date. */
@@ -45,7 +45,7 @@ export function useLiveDevices(): { devices: LiveDevice[]; now: number; ready: b
     const ch = sb.channel(`device-live-${site}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'device_live', filter: `site=eq.${site}` }, () => void load())
       .subscribe();
-    const tick = setInterval(() => setNow(Date.now()), 15_000); // online turns offline after 90 s without news
+    const tick = setInterval(() => setNow(Date.now()), 15_000); // online turns offline when the reports stop (deviceStatus.ts)
     return () => { alive = false; clearInterval(tick); void sb.removeChannel(ch); };
   }, []);
   // A tablet moved to another site in admin reports for its old one until it picks up the change: not this site's any more.
