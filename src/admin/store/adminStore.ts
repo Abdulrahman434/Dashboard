@@ -55,6 +55,12 @@ function load(): AdminDb {
   return seed;
 }
 
+// Saved by someone else: follow it, so the next save here starts from theirs.
+if (typeof window !== 'undefined') window.addEventListener('careinn-backend-remote', e => {
+  if ((e as CustomEvent).detail?.key !== KEY || localStorage.getItem(KEY) === null) return;
+  db = load(); listeners.forEach(l => l());
+});
+
 function emit() {
   try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* quota — keep in memory */ }
   listeners.forEach(l => l());

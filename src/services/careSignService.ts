@@ -10,6 +10,8 @@
  * marked // TODO(backend) so the swap is mechanical.
  */
 
+import { realOnly } from '../usage/realOnly';
+
 const CS_TYPES_KEY = 'careinn_caresign_types';
 const CS_EVENTS_KEY = 'careinn_caresign_events';
 const CS_DEVICES_KEY = 'careinn_caresign_devices';
@@ -190,7 +192,8 @@ export const careSignEventService = {
 // ── CareSign Devices CRUD ────────────────────────────────────────────────
 
 function loadDevices(): CareSignDevice[] {
-  const raw = safeParse<CareSignDevice[]>(localStorage.getItem(CS_DEVICES_KEY), []);
+  const raw = safeParse<CareSignDevice[]>(localStorage.getItem(CS_DEVICES_KEY), [])
+    .filter((d) => !(realOnly() && /^csd-\d+$/.test(d.id))); // the ids of the made-up ones, below
   return raw.map((d, i) => ({
     ...d,
     status: d.status || (d.patientId && d.patientId !== 'No Patient' ? 'Occupied' : 'Available'),

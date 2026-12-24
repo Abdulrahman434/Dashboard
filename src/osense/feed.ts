@@ -8,7 +8,8 @@
  * location wins, a discharge or cancelled admission empties it.
  *
  * The API key and URL are set per site in Site Configuration → HIS Integration.
- * TODO(backend): move the polling server-side so it runs when no dashboard is open.
+ * The TVs, services and meals do not depend on this page being open: the server reads the same messages by itself, from
+ * where this log starts (supabase/sql/patients.sql). This log is for the dashboard's own pages.
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
@@ -62,6 +63,8 @@ const hl7Time = (t?: string) => {
   const m = /^(\d{4})(\d{2})(\d{2})(\d{2})?(\d{2})?(\d{2})?/.exec(t ?? '');
   return m ? new Date(+m[1], +m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0)).toISOString() : '';
 };
+/** "19900510…" → "1990-05-10": the date as written, whatever the time zone of this computer. */
+const hl7Day = (t?: string) => (/^(\d{4})(\d{2})(\d{2})/.exec(t ?? '') ?? []).slice(1, 4).join('-');
 const str = (v: unknown) => (typeof v === 'string' && !v.startsWith('<hl7apy') ? v : '');
 
 /** One O-sense message → the fields the dashboard uses. */
@@ -78,7 +81,7 @@ export function parse(id: number, j: any): HL7Event {
     mrn: str(pid.pid_patient_identifier_list?.id_number) || str(pid.pid_patient_id?.id_number),
     name: [str(name.given_name), str(name.family_name)].filter(Boolean).join(' '),
     sex: str(pid.pid_administrative_sex),
-    dob: hl7Time(pid.pid_date_time_of_birth?.time).slice(0, 10),
+    dob: hl7Day(pid.pid_date_time_of_birth?.time),
     room: str(loc.room),
     bed: str(loc.bed),
     ward: str(loc.point_of_care),

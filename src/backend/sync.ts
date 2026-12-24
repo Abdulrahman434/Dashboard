@@ -6,12 +6,13 @@
  *   A key with no saved row yet is uploaded from this browser (first-time move of existing data), unless this
  *   browser's data belongs to another site: that is removed first, so one site never gets another's identity.
  * - Every later localStorage write of a synced key is uploaded (debounced, last write wins per key).
- * - Changes saved by someone else arrive live; the app offers a reload to show them.
+ * - Changes saved by someone else arrive live; the app offers a reload when they are this site's own content (announce.ts).
  *
  * Shared keys (CENTRAL) are one copy for everyone; all other keys belong to the signed-in user's site.
  * Session, UI and upload-cache keys stay in the browser (LOCAL_ONLY).
  */
 import { createClient, type Session, type SupabaseClient } from '@jsr/supabase__supabase-js';
+import { announced } from './announce';
 import { mergeSettings } from './mergeSettings';
 
 const env = (import.meta as unknown as { env: Record<string, string | undefined> }).env;
@@ -137,8 +138,9 @@ export async function startSync(a: Access): Promise<void> {
 
   Storage.prototype.setItem = function (k: string, v: string) {
     if (detached && this === localStorage) return;
+    const same = this === localStorage && localStorage.getItem(k) === String(v); // pages save what they just read, on opening
     rawSet.call(this, k, v);
-    if (this === localStorage && !isLocal(k)) queue(k, String(v));
+    if (this === localStorage && !isLocal(k) && !same) queue(k, String(v));
   };
   Storage.prototype.removeItem = function (k: string) {
     if (detached && this === localStorage) return;
@@ -151,9 +153,13 @@ export async function startSync(a: Access): Promise<void> {
     const row = (p.new && 'key' in p.new ? p.new : p.old) as { scope?: string; key?: string; value?: string | null; updated_by?: string } | undefined;
     if (!row?.key || row.updated_by === access?.email) return;
     if (row.scope !== 'central' && row.scope !== access?.orgId) return;
-    if (!p.new || !('key' in p.new) || row.value == null) rawRemove.call(localStorage, row.key); else rawSet.call(localStorage, row.key, row.value);
-    if (row.key === SETTINGS) settingsBase = row.value ?? null;
-    window.dispatchEvent(new CustomEvent('careinn-backend-remote', { detail: { key: row.key, by: row.updated_by } }));
+    const value = !p.new || !('key' in p.new) ? null : row.value ?? null;
+    if (row.key === SETTINGS) settingsBase = value;
+    if (localStorage.getItem(row.key) === value) return; // saved again, nothing changed
+    if (value === null) rawRemove.call(localStorage, row.key); else rawSet.call(localStorage, row.key, value);
+    window.dispatchEvent(new CustomEvent('careinn-backend-remote', { detail: {
+      key: row.key, by: row.updated_by, tell: announced(row.scope!, row.key, location.pathname.startsWith('/admin')),
+    } }));
   }).subscribe();
 }
 

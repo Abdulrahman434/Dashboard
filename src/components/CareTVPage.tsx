@@ -2,6 +2,7 @@
  * Device Manager → CareTV: the TVs and set-top boxes at this site. CareInn puts each one at a site in admin
  * (Device Inventory); the TV then shows that site's screens. The room and bed set here are what the TV shows
  * (device_place reads careinn-device-overrides). Online: one rule for every page (usage/deviceStatus.ts).
+ * Patient details: a TV shows its real patient once staff allowed it here (usage/screenKeys.ts).
  */
 import { useState } from 'react';
 import { ArrowUpDown, Circle, ExternalLink, MonitorOff, Search, Tv, Wifi } from 'lucide-react';
@@ -9,7 +10,8 @@ import { toast } from 'sonner@2.0.3';
 import { currentSiteId } from '../backend/sync';
 import { setTabletField, useTabletFields, type TabletFields } from '../usage/overrides';
 import { isTvType, useSiteDevices } from '../usage/siteDevices';
-import { DEVICE_TYPE_LABEL, fmtAgo } from '../admin/ui';
+import { usePatientAccess } from '../usage/screenKeys';
+import { ConfirmDialog, DEVICE_TYPE_LABEL, fmtAgo } from '../admin/ui';
 import InlineEditCell from './InlineEditCell';
 import TablePagination from './TablePagination';
 
@@ -26,6 +28,8 @@ export default function CareTVPage() {
   const [sort, setSort] = useState<{ key: string; asc: boolean }>({ key: 'serial', asc: true });
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(25);
+  const { access, allow, stop } = usePatientAccess(site);
+  const [ask, setAsk] = useState<{ serial: string; place: string; code: string | null } | null>(null); // code: allow it; null: stop it
 
   const rows = all.map(d => {
     const f = fields[d.serial] ?? {}, i = d.inventory, r = d.registry?.info;
@@ -33,6 +37,8 @@ export default function CareTVPage() {
       serial: d.serial, online: d.online, registered: d.registered, lastSeen: d.lastSeen,
       type: DEVICE_TYPE_LABEL[d.type], model: [r?.manufacturer, r?.model].filter(Boolean).join(' ') || i?.model || '',
       roomNo: f.roomNo ?? i?.room ?? '', bedNo: f.bedNo ?? i?.bed ?? '', building: f.building ?? i?.building ?? '', floor: f.floor ?? i?.floor ?? '',
+      patient: access?.[d.serial]?.waiting ? 'Waiting' : access?.[d.serial]?.allowed ? 'Shown' : '', code: access?.[d.serial]?.waiting ?? null,
+      allowedBy: access?.[d.serial]?.allowed?.by ?? '',
       app: r?.appVersion || i?.careinnVersion || '', ip: d.presence?.ip || r?.ip || i?.ip || '',
     };
   });
@@ -48,6 +54,14 @@ export default function CareTVPage() {
   const save = (serial: string, key: keyof TabletFields, value: string) => {
     setTabletField(serial, { [key]: value });
     toast.success('TV updated', { description: 'The TV shows it within a minute.' });
+  };
+
+  const decide = async () => {
+    if (!ask) return;
+    try {
+      if (ask.code) { await allow(ask.serial, ask.code); toast.success('Patient details allowed', { description: 'The TV shows its patient within a minute.' }); }
+      else { await stop(ask.serial); toast.success('Patient details stopped on this TV'); }
+    } catch (e) { toast.error((e as Error).message); }
   };
 
   const th = `px-3 py-4 text-left text-[13px] font-semibold text-[#16274D] ${FONT} tracking-wide`;
@@ -97,7 +111,7 @@ export default function CareTVPage() {
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead><tr className="bg-gray-50 border-b-2 border-gray-200">
-                {head('serial', 'Device ID')}{head('type', 'Type')}{head('model', 'Model')}{PLACE.map(([k, l]) => head(k, l))}{head('app', 'App')}{head('ip', 'IP address')}<th className={th}>Status</th>
+                {head('serial', 'Device ID')}{head('type', 'Type')}{head('model', 'Model')}{PLACE.map(([k, l]) => head(k, l))}{access && head('patient', 'Patient details')}{head('app', 'App')}{head('ip', 'IP address')}<th className={th}>Status</th>
               </tr></thead>
               <tbody>
                 {visible.map(r => (
@@ -106,6 +120,20 @@ export default function CareTVPage() {
                     <td className={td}>{r.type}</td>
                     <td className={td}>{r.model || '—'}</td>
                     {PLACE.map(([k]) => <td key={k} className={td}><InlineEditCell value={r[k]} placeholder="Not set" onSave={v => save(r.serial, k, v)} /></td>)}
+                    {access && (
+                      <td className={`${td} whitespace-nowrap`}>
+                        {r.code ? (
+                          <button onClick={() => setAsk({ serial: r.serial, place: [r.roomNo && `room ${r.roomNo}`, r.bedNo && `bed ${r.bedNo}`].filter(Boolean).join(', '), code: r.code })}
+                            className="px-3 py-1.5 rounded-lg bg-[#4EBEE3] hover:bg-[#3da8cc] text-white text-[13px] font-medium" title="This TV is waiting to show its patient">
+                            Allow · code {r.code}
+                          </button>
+                        ) : r.patient ? (
+                          <span className="inline-flex items-center gap-2" title={r.allowedBy ? `Allowed by ${r.allowedBy}` : undefined}>Shown
+                            <button onClick={() => setAsk({ serial: r.serial, place: '', code: null })} className="text-[13px] text-[#4EBEE3] hover:underline">Stop</button>
+                          </span>
+                        ) : <span title="No patient has been sent for this bed yet">—</span>}
+                      </td>
+                    )}
                     <td className={td}>{r.app || '—'}</td>
                     <td className={td}>{r.ip || '—'}</td>
                     <td className={`${td} whitespace-nowrap`}>
@@ -132,6 +160,17 @@ export default function CareTVPage() {
         <TablePagination currentPage={at} totalItems={shown.length} itemsPerPage={perPage} onPageChange={setPage}
           onItemsPerPageChange={n => { setPerPage(n); setPage(1); }} itemLabel="TVs" />
       </div>
+      {ask && (
+        <ConfirmDialog onClose={() => setAsk(null)} onConfirm={() => void decide()} danger={!ask.code}
+          title={ask.code ? 'Show patient details on this TV?' : 'Stop patient details on this TV?'} confirmLabel={ask.code ? 'Codes match, allow' : 'Stop'}
+          message={ask.code ? (
+            <>
+              <p>Look at the TV{ask.place && ` in ${ask.place}`}. Next to its room number it must show:</p>
+              <p className="my-4 text-center text-[36px] font-semibold tracking-[0.2em] text-[#16274D]">{ask.code}</p>
+              <p>If it shows another code, or none, cancel.</p>
+            </>
+          ) : 'The TV greets a guest and shows no patient details until it is allowed again.'} />
+      )}
     </div>
   );
 }

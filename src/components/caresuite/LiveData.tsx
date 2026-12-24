@@ -1,5 +1,6 @@
 import { setSample } from '../../services/sampleRequests';
 import type { LiveStatus } from '../../services/serviceRequests';
+import { realOnly } from '../../usage/realOnly';
 import { cx, Toggle } from './careSuiteAtoms';
 
 /** What the page shows right now: sample data, live data, or why it is not live. */
@@ -19,6 +20,7 @@ export function DataPill({ sample, live }: { sample: boolean; live: { status: Li
 
 /** Shows made-up data in this browser tab, in CareSuite, the Kitchen and the Nurse Station together. */
 export function SampleSwitch({ sample, what, onSwitch }: { sample: boolean; what: string; onSwitch?: () => void }) {
+  if (realOnly()) return null;
   return (
     <div className="flex items-center gap-2 text-[13px] text-[#5d6678] select-none" title={`Shows made-up ${what}, only to look at. Nothing here is sent or saved.`}>
       Sample data

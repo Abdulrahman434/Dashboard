@@ -1,5 +1,5 @@
 /**
- * Sample terminals and usage for the hospital logins that have no tablets yet (admin@fakeeh.com, admin@dallah.com …).
+ * Sample terminals and usage for the hospital logins that have no tablets yet (admin@dallah.com, admin@burjeel.com …).
  * Made in the browser only: nothing here is written to the server. The CareInn login always shows real data.
  * When a hospital goes live, take its site out of SAMPLE_SITES and its login shows real data too.
  */
@@ -10,7 +10,7 @@ import type { LiveDevice, UsageRow } from './tablets';
 import type { TabletFields } from './overrides';
 
 /** Terminals per site. */
-const SAMPLE_SITES: Record<string, number> = { burjeel: 22, dallah: 26, slh: 16, caremed: 18, dsfh: 28, imc: 24 };
+const SAMPLE_SITES: Record<string, number> = { burjeel: 22, dallah: 26, slh: 16, caremed: 18, imc: 24 };
 
 /** The site to show sample data for, or null when the login shows real data. */
 export const sampleSite = (): string | null => {

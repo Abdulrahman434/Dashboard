@@ -16,6 +16,8 @@
  * truth that powers the Device Manager table: `localStorage['careinn_devices']`.
  */
 
+import { realOnly } from '../usage/realOnly';
+
 const STATIONS_KEY = 'careinn_nurse_stations';
 const DEVICES_KEY = 'careinn_devices'; // single source of truth (Device Manager)
 
@@ -74,7 +76,12 @@ function safeParse<T>(raw: string | null, fallback: T): T {
 function readStations(): Station[] {
   if (typeof window === 'undefined') return [];
   // TODO(backend): replace with GET /nurse-stations
-  return safeParse<Station[]>(localStorage.getItem(STATIONS_KEY), []);
+  const stations = safeParse<Station[]>(localStorage.getItem(STATIONS_KEY), []);
+  if (!realOnly()) return stations;
+  // Rooms made from sample terminals are left out: only the samples have an id in these two lists.
+  const samples = new Set([DEVICES_KEY, 'careinn_caresign_devices'].flatMap((k) =>
+    safeParse<{ id: string; deviceId: string }[]>(localStorage.getItem(k), []).filter((d) => /^(csd-)?\d+$/.test(d.id)).map((d) => d.deviceId)));
+  return stations.map((s) => ({ ...s, rooms: s.rooms.filter((r) => !samples.has(r.deviceId ?? '')) }));
 }
 
 function writeStations(stations: Station[]): void {
@@ -93,7 +100,7 @@ let idCounter = 0;
 export const nurseStationService = {
   /** Read all devices from the Device Manager's single source of truth. */
   listDevices(): DeviceRow[] {
-    if (typeof window === 'undefined') return [];
+    if (typeof window === 'undefined' || realOnly()) return []; // TODO(backend): the site's real tablets
     return safeParse<DeviceRow[]>(localStorage.getItem(DEVICES_KEY), []);
   },
 

@@ -37,9 +37,12 @@ export default function Gate() {
     };
     let shown = false;
     const remote = (e: Event) => {
-      if (shown) return; shown = true;
-      const by = (e as CustomEvent).detail?.by as string | undefined;
-      toast(`${by ?? 'Someone'} saved changes`, { duration: Infinity, action: { label: 'Reload', onClick: () => location.reload() } });
+      const { by, tell } = (e as CustomEvent).detail as { by?: string; tell?: boolean };
+      if (!tell || shown) return; shown = true;
+      // Stays until it is answered: a page that still shows the old content would save it over the new one.
+      toast(`${by ?? 'Someone'} changed this ${location.pathname.startsWith('/admin') ? 'page' : 'hospital'}'s content`, {
+        duration: Infinity, closeButton: true, onDismiss: () => { shown = false; }, action: { label: 'Reload', onClick: () => location.reload() },
+      });
     };
     window.addEventListener('careinn-backend', saveErr);
     window.addEventListener('careinn-backend-remote', remote);

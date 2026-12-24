@@ -92,12 +92,16 @@ $$ select regexp_replace(lower(btrim(coalesce(p, ''))), '^0+(?=[0-9])', '') $$;
 create or replace function public.service_place(p_room text, p_bed text) returns text language sql immutable as
 $$ select public.service_part(p_room) || '|' || public.service_part(p_bed) $$;
 
-/** The patient in a room and bed, from the hospital messages the dashboard read (O-sense log, HIS Integration).
- *  null = the log says nothing about this bed; '' = the last patient left. */
+/** The patient in a room and bed: as the server read it from O-sense (patients.sql) or, where it does not read a site,
+ *  from the messages the dashboard read (O-sense log, HIS Integration). null = nothing said about this bed; '' = the last
+ *  patient left. */
 create or replace function public.service_patient(p_site text, p_place text) returns text
 language plpgsql stable security definer set search_path = public as $$
 declare e jsonb; h record; gone boolean;
 begin
+  if to_regclass('public.patient_reader') is not null then
+    if exists (select 1 from public.patient_reader where site = p_site and ready) then return public.bed_mrn(p_site, p_place); end if;
+  end if;
   select (s.value::jsonb) -> 'events' into e from public.dashboard_state s where s.scope = p_site and s.key = 'careinn-osense-log';
   if e is null then return null; end if;
   select (x ->> 'id')::bigint as id, x ->> 'mrn' as mrn into h from jsonb_array_elements(e) x

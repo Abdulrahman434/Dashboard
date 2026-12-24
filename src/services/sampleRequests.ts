@@ -5,9 +5,10 @@
  */
 import { CARESUITE_EVENT, type CSRequest, type ScreenPlatform, type Team, type WorkflowStep } from './careSuiteService';
 import { defaultServices } from './careSuiteDefaults';
+import { realOnly } from '../usage/realOnly';
 
 const KEY = 'careinn-caresuite-sample'; // sessionStorage: localStorage would switch it on for the whole hospital
-export const sampleOn = () => typeof window !== 'undefined' && sessionStorage.getItem(KEY) === '1';
+export const sampleOn = () => typeof window !== 'undefined' && sessionStorage.getItem(KEY) === '1' && !realOnly();
 export function setSample(on: boolean) {
   if (on) sessionStorage.setItem(KEY, '1'); else sessionStorage.removeItem(KEY);
   window.dispatchEvent(new CustomEvent(CARESUITE_EVENT));
