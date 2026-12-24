@@ -1264,7 +1264,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
                         onClick={() => handleSort('mrn')}
                       >
                         <div className="flex items-center gap-2">
-                          Patient
+                          Patient ID (MRN)
                           <SortIcon field="mrn" currentField={sortField} direction={sortDirection} />
                         </div>
                       </th>

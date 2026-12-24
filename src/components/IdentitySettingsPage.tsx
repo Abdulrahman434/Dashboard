@@ -199,17 +199,17 @@ export default function IdentitySettingsPage() {
       return;
     }
     setSaving(true);
-    // Images are kept as public links, so the screens can show them.
+    // Images and the terms PDF are kept as public links, so the screens can show them.
     const saved = { ...settings };
     const savedPlatforms: PlatformOverrides = JSON.parse(JSON.stringify(platforms));
     try {
-      for (const k of ['logo', 'logoDark', 'hospitalImage'] as const) {
+      for (const k of ['logo', 'logoDark', 'hospitalImage', 'termsPdf'] as const) {
         if (saved[k]?.startsWith('data:')) saved[k] = await uploadMedia(saved[k]!);
         for (const o of Object.values(savedPlatforms)) if (o?.[k]?.startsWith('data:')) o[k] = await uploadMedia(o[k]!);
       }
     } catch {
       setSaving(false);
-      toast.error('Not saved', { description: 'The image could not be uploaded. Try again.' });
+      toast.error('Not saved', { description: 'A file could not be uploaded. Try again.' });
       return;
     }
     setSaving(false);
@@ -422,7 +422,7 @@ export default function IdentitySettingsPage() {
             {/* Terms & Conditions */}
             <div className="mt-6 pt-6 border-t border-gray-100">
               <div className="text-[13px] font-medium text-[#16274D]">Terms &amp; Conditions</div>
-              <p className="text-[12px] text-[#16274D]/60 mt-0.5">Choose one: an external page or a PDF. The bedside reader shows it in the same preview.</p>
+              <p className="text-[12px] text-[#16274D]/60 mt-0.5">Choose one: an external page or a PDF. On CareTV a new patient reads it on the TV or on a phone, and agrees to it before using the screen.</p>
               <div className="flex flex-col gap-2.5 mt-3" role="radiogroup" aria-label="Terms & Conditions source">
                 <CustomRadio name="terms-type" label="External link" checked={view.termsType === 'link'} onChange={() => update({ termsType: 'link' })} />
                 <CustomRadio name="terms-type" label="PDF document" checked={view.termsType === 'pdf'} onChange={() => update({ termsType: 'pdf' })} />
@@ -442,7 +442,7 @@ export default function IdentitySettingsPage() {
                   {termsUrlError ? (
                     <p className="text-[11px] text-[#EF4444] flex items-center gap-1 mt-1.5"><AlertCircle className="w-3 h-3" /> Use a web address starting with http:// or https://</p>
                   ) : (
-                    <p className="text-[12px] text-[#16274D]/60 mt-1.5">Bedside preferences setup — patients open this page and must scroll to the end before accepting.</p>
+                    <p className="text-[12px] text-[#16274D]/60 mt-1.5">Patients open this page before they agree.</p>
                   )}
                 </div>
               ) : (
@@ -454,7 +454,7 @@ export default function IdentitySettingsPage() {
                       <span className="w-11 h-11 rounded-lg bg-white border border-gray-200 flex items-center justify-center text-[#16274D] shrink-0"><FileText className="w-5 h-5" /></span>
                       <div className="min-w-0 flex-1">
                         <div className="text-[13px] font-medium text-[#16274D] truncate">{view.termsPdfName || 'Terms & Conditions.pdf'}</div>
-                        <div className="text-[11px] text-[#16274D]/60">Patients must scroll to the end before accepting.</div>
+                        <div className="text-[11px] text-[#16274D]/60">Patients open it before they agree.</div>
                       </div>
                       <button type="button" onClick={() => termsPdfRef.current?.click()} className="h-8 px-3 rounded-lg text-[12px] font-medium text-[#16274D] border border-gray-200 bg-white hover:bg-gray-50 cursor-pointer">Replace</button>
                       <button type="button" onClick={() => update({ termsPdf: null, termsPdfName: '' })} className="w-8 h-8 rounded-lg flex items-center justify-center text-[#EF4444] border border-gray-200 bg-white hover:bg-red-50 cursor-pointer" title="Remove PDF" aria-label="Remove PDF"><X className="w-4 h-4" /></button>
@@ -465,7 +465,7 @@ export default function IdentitySettingsPage() {
                       <span><span className="text-[#4EBEE3] font-medium">Upload a PDF</span> · up to 5MB</span>
                     </button>
                   )}
-                  <p className="text-[12px] text-[#16274D]/60 mt-1.5">Bedside preferences setup — patients open this document and must scroll to the end before accepting.</p>
+                  <p className="text-[12px] text-[#16274D]/60 mt-1.5">Patients open this document before they agree.</p>
                 </div>
               )}
             </div>

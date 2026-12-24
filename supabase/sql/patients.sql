@@ -1,9 +1,12 @@
--- The real patient on the TVs: who is in each bed, read from O-sense by the server, and handed only to a TV that staff
--- allowed. Run after service_requests.sql; safe to run again. patients_cron.sql then switches the reading on.
+-- The real patient on the TVs: who is in each bed, read from O-sense by the server, and handed only to that bed's own TV.
+-- Run after service_requests.sql; safe to run again. patients_cron.sql then switches the reading on.
 --
 -- Privacy: names are never in a table the public key can read. A TV's serial is no secret (the device list is public),
--- so each TV makes a secret of its own, and staff allow that secret once (Device Manager → CareTV), comparing the
--- 4-digit code on the TV with the one in the dashboard. Until then the TV gets no name, only its code.
+-- so each TV makes a secret of its own. The first secret shown for a registered TV is taken as that TV's (it asks within
+-- a minute of being registered); from then on any other one gets no name until staff allow it in the dashboard (Device
+-- Manager → CareTV), which shuts the one before out: a TV that was reset or replaced, or somebody else asking.
+--
+-- A new patient is welcomed on the TV and agrees to the hospital's terms, once only: by the MRN (patient_agreements).
 
 -- ── Who is in each bed ───────────────────────────────────────────────────────
 create table if not exists public.bed_patients (
@@ -12,7 +15,7 @@ create table if not exists public.bed_patients (
   place text,                               -- room and bed (service_place); null once the patient has left it
   last_place text not null default '',      -- the bed they left: known to be empty, not "never heard of"
   gone boolean not null default false,      -- discharged, or the admission was cancelled
-  info jsonb not null default '{}'::jsonb,  -- name, sex, dob, doctor, admitted; emptied when the patient leaves
+  info jsonb not null default '{}'::jsonb,  -- name, name_ar, sex, dob, doctor, admitted, allergies; emptied when the patient leaves
   msg bigint not null,                      -- the last O-sense message about this patient
   changed_at timestamptz not null default now(),
   primary key (site, mrn)
@@ -32,7 +35,21 @@ create table if not exists public.patient_reader (
   error text
 );
 
--- The TVs that asked for their patient, and the ones staff allowed. The secret itself is never kept, only its fingerprint.
+-- Who was welcomed on the TV and agreed to the hospital's terms. Once for a patient (MRN) at a hospital, also when they
+-- come back later. Kept as the record of it; no screen can read it.
+create table if not exists public.patient_agreements (
+  site text not null,
+  mrn text not null,
+  serial text not null,                     -- the TV it was done on
+  lang text not null,                       -- the language it was read in
+  terms text not null default '',           -- the address of the terms then ('' = the hospital had none in the dashboard)
+  agreed_at timestamptz not null default now(),
+  primary key (site, mrn)
+);
+
+-- The secrets of the TVs. A secret itself is never kept, only its fingerprint. allowed_by: the staff who allowed it, or
+-- null for a TV's first secret. stopped_at: staff took it back, so it is not taken again by itself. code: points the
+-- dashboard's Allow at the right request; no screen shows it.
 create table if not exists public.screen_keys (
   serial text not null,
   hash text not null,
@@ -41,14 +58,17 @@ create table if not exists public.screen_keys (
   asked_at timestamptz not null default now(),
   allowed_at timestamptz,
   allowed_by text,
+  stopped_at timestamptz,
   primary key (serial, hash)
 );
+alter table public.screen_keys add column if not exists stopped_at timestamptz;
 
 alter table public.bed_patients enable row level security;
 alter table public.patient_reader enable row level security;
 alter table public.screen_keys enable row level security;
-revoke all on public.bed_patients, public.patient_reader, public.screen_keys from public, anon, authenticated;
-grant select (serial, code, site, asked_at, allowed_at, allowed_by) on public.screen_keys to authenticated;
+alter table public.patient_agreements enable row level security;
+revoke all on public.bed_patients, public.patient_reader, public.screen_keys, public.patient_agreements from public, anon, authenticated;
+grant select (serial, code, site, asked_at, allowed_at, allowed_by, stopped_at) on public.screen_keys to authenticated;
 drop policy if exists "screen keys read" on public.screen_keys;
 create policy "screen keys read" on public.screen_keys for select to authenticated
   using (public.dashboard_role() = 'super-admin' or site = public.dashboard_org());
@@ -66,11 +86,24 @@ begin
 exception when others then return '';
 end $$;
 
-/** One O-sense message → what the screens need of it. The same fields as src/osense/feed.ts. */
+/** The allergies of a message, in its order. A hospital that writes "no known allergies" as one says none. */
+create or replace function public.patient_allergies(j jsonb) returns jsonb language sql immutable as $$
+  select coalesce(jsonb_agg(left(a, 60) order by n), '[]'::jsonb) from (
+    select a, min(n) as n from (
+      select coalesce(nullif(regexp_replace(k, '\D', '', 'g'), ''), '0')::numeric as n,
+        coalesce(nullif(public.hl7_text(v, 'al1_allergen_code_mnemonic_description', 'text'), ''), public.hl7_text(v, 'al1_allergen_code_mnemonic_description', 'identifier')) as a
+      from jsonb_each(case when jsonb_typeof(j) = 'object' then j else '{}'::jsonb end) x(k, v) where k like 'patient_allergy%' and jsonb_typeof(v) = 'object') y
+    where a <> '' and a !~* '^(nka|nkda|none|nil|no( known)?( drug| food)? allerg.*)$' group by a order by min(n) limit 20) z
+$$;
+
+/** One O-sense message → what the screens need of it. The same fields as src/osense/feed.ts, and two for the TV: an
+ *  Arabic name sent beside the English one (the alias field), and the allergies. */
 create or replace function public.patient_fields(j jsonb) returns jsonb language sql immutable as $$
   select jsonb_build_object(
     'event', coalesce(nullif(public.hl7_text(j, 'event_type', 'et_event_type_code'), ''), public.hl7_text(j, 'message_header', 'mh_message_type', 'trigger_event')),
-    'mrn', coalesce(nullif(public.hl7_text(j, 'patient_identification', 'pid_patient_identifier_list', 'id_number'), ''), public.hl7_text(j, 'patient_identification', 'pid_patient_id', 'id_number')),
+    -- The MRN O-sense chose for the hospital; without it PID-2, then PID-3, as O-sense does.
+    'mrn', coalesce(nullif(public.hl7_text(j, 'patient_identification', 'pid_mrn'), ''), nullif(public.hl7_text(j, 'patient_identification', 'pid_patient_id', 'id_number'), ''),
+      public.hl7_text(j, 'patient_identification', 'pid_patient_identifier_list', 'id_number')),
     'room', public.hl7_text(j, 'patient_visit', 'pv_assigned_patient_location', 'room'),
     'bed', public.hl7_text(j, 'patient_visit', 'pv_assigned_patient_location', 'bed'),
     'name', btrim(public.hl7_text(j, 'patient_identification', 'pid_patient_name', 'given_name') || ' ' || public.hl7_text(j, 'patient_identification', 'pid_patient_name', 'family_name')),
@@ -79,7 +112,9 @@ create or replace function public.patient_fields(j jsonb) returns jsonb language
     'doctor', coalesce(
       nullif(btrim(public.hl7_text(j, 'patient_visit', 'pv_attending_doctor', 'given_name') || ' ' || public.hl7_text(j, 'patient_visit', 'pv_attending_doctor', 'family_name')), ''),
       btrim(public.hl7_text(j, 'patient_visit', 'pv_admitting_doctor', 'given_name') || ' ' || public.hl7_text(j, 'patient_visit', 'pv_admitting_doctor', 'family_name'))),
-    'admitted', public.hl7_date(public.hl7_text(j, 'patient_visit', 'pv_admit_date_time', 'time')))
+    'admitted', public.hl7_date(public.hl7_text(j, 'patient_visit', 'pv_admit_date_time', 'time')),
+    'name_ar', (select case when a ~ '[\u0600-\u06FF]' then a else '' end from (select btrim(public.hl7_text(j, 'patient_identification', 'pid_patient_alias', 'given_name') || ' ' || public.hl7_text(j, 'patient_identification', 'pid_patient_alias', 'family_name')) as a) x),
+    'allergies', public.patient_allergies(j))
 $$;
 
 /** Tells the screens of a bed to ask again. The message carries no data. */
@@ -117,8 +152,8 @@ begin
     update public.bed_patients set place = null, last_place = p, info = '{}', changed_at = now() where site = p_site and mrn = o.mrn;
   end if;
   -- An empty field in a later message of the same stay means "not said", not "none".
-  select coalesce(jsonb_object_agg(k, v), '{}'::jsonb) into new_info from jsonb_each_text(e) x(k, v)
-    where k in ('name', 'sex', 'dob', 'doctor', 'admitted') and v <> '';
+  select coalesce(jsonb_object_agg(k, v), '{}'::jsonb) into new_info from jsonb_each(e) x(k, v)
+    where k in ('name', 'name_ar', 'sex', 'dob', 'doctor', 'admitted', 'allergies') and v not in ('""', '[]', 'null');
   if r.place is not null and ev <> 'A01' then new_info := r.info || new_info; end if;
   insert into public.bed_patients as b (site, mrn, place, info, msg) values (p_site, m, p, new_info, p_msg)
   on conflict (site, mrn) do update set place = excluded.place, gone = false, info = excluded.info, msg = excluded.msg, changed_at = now(),
@@ -214,32 +249,69 @@ begin
 end $$;
 
 -- ── The TVs ──────────────────────────────────────────────────────────────────
+/** Is this the TV's own secret? The first one a registered TV shows is taken; after that only staff change it. */
+create or replace function public.screen_known(p_site text, p_serial text, p_hash text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare k public.screen_keys;
+begin
+  select * into k from public.screen_keys where serial = p_serial and hash = p_hash;
+  if k.allowed_at is null and k.stopped_at is null then
+    perform pg_advisory_xact_lock(hashtext('screen:' || p_serial)); -- two asking at the same moment: one of them is first
+    if not exists (select 1 from public.screen_keys where serial = p_serial and (allowed_at is not null or stopped_at is not null)) then
+      delete from public.screen_keys where serial = p_serial;
+      insert into public.screen_keys (serial, hash, code, site, allowed_at) values (p_serial, p_hash, '', p_site, now());
+      return true;
+    end if;
+  end if;
+  if k.allowed_at is null then return false; end if;
+  -- Moved to another hospital by CareInn (the device list): the same TV, with that bed's patient.
+  if k.site <> p_site then update public.screen_keys set site = p_site where serial = p_serial and hash = p_hash; end if;
+  return true;
+end $$;
+
 /** The patient of this TV's own bed. state: none = no patient was ever sent for this bed (the TV shows its sample),
- *  wait = staff must allow this TV first (code), empty = no patient now, patient = with the details that are known. */
+ *  wait = this is not the secret the TV had: staff must allow it, empty = no patient now, patient = with the details
+ *  that are known, and whether they were welcomed and agreed to the terms before. */
 create or replace function public.screen_patient(p_key text, p_serial text, p_secret text) returns jsonb
 language plpgsql security definer set search_path = public, extensions as $$
-declare d record; m text; h text; k public.screen_keys; i jsonb; c text;
+declare d record; m text; h text; b public.bed_patients; known boolean;
 begin
   select * into d from public.service_device(p_key, p_serial, null, null);
   if length(coalesce(p_secret, '')) not between 32 and 128 then raise exception 'This screen has no secret' using errcode = '22023'; end if;
+  h := encode(digest(p_secret, 'sha256'), 'hex');
+  known := public.screen_known(d.site, p_serial, h);
   if exists (select 1 from public.patient_reader where site = d.site and ready) then m := public.bed_mrn(d.site, d.place); end if;
   if m is null then return jsonb_build_object('state', 'none', 'site', d.site); end if;
-  h := encode(digest(p_secret, 'sha256'), 'hex');
-  select * into k from public.screen_keys where serial = p_serial and hash = h;
-  if k.allowed_at is null or k.site <> d.site then -- never allowed, or allowed at another hospital
-    c := lpad((('x' || substr(h, 1, 7))::bit(28)::int % 10000)::text, 4, '0');
-    insert into public.screen_keys (serial, hash, code, site) values (p_serial, h, c, d.site)
-    on conflict (serial, hash) do update set site = excluded.site, asked_at = now(), allowed_at = null, allowed_by = null;
-    delete from public.screen_keys x where x.serial = p_serial and x.allowed_at is null and x.hash not in
-      (select y.hash from public.screen_keys y where y.serial = p_serial and y.allowed_at is null order by y.asked_at desc limit 5);
-    return jsonb_build_object('state', 'wait', 'site', d.site, 'code', c);
+  if not known then
+    insert into public.screen_keys (serial, hash, code, site) values (p_serial, h, lpad((('x' || substr(h, 1, 7))::bit(28)::int % 10000)::text, 4, '0'), d.site)
+    on conflict (serial, hash) do update set site = excluded.site, code = excluded.code, asked_at = now();
+    delete from public.screen_keys x where x.serial = p_serial and x.allowed_at is null and x.stopped_at is null and x.hash not in
+      (select y.hash from public.screen_keys y where y.serial = p_serial and y.allowed_at is null and y.stopped_at is null order by y.asked_at desc limit 5);
+    return jsonb_build_object('state', 'wait', 'site', d.site);
   end if;
   if m = '' then return jsonb_build_object('state', 'empty', 'site', d.site); end if;
-  select info into i from public.bed_patients where site = d.site and mrn = m;
-  return jsonb_build_object('state', 'patient', 'site', d.site, 'mrn', m) || coalesce(i, '{}'::jsonb);
+  select * into b from public.bed_patients where site = d.site and mrn = m;
+  return jsonb_build_object('state', 'patient', 'site', d.site, 'mrn', m,
+    'agreed', exists (select 1 from public.patient_agreements where site = d.site and mrn = m)) || coalesce(b.info, '{}'::jsonb);
 end $$;
 
-/** Staff allow the TV that shows this code. Any other screen that used the serial before is shut out. */
+/** The patient in this TV's bed agreed to the terms. false: they are not in the bed (any more). */
+create or replace function public.screen_agree(p_key text, p_serial text, p_secret text, p_mrn text, p_lang text, p_terms text) returns boolean
+language plpgsql security definer set search_path = public, extensions as $$
+declare d record; b public.bed_patients;
+begin
+  select * into d from public.service_device(p_key, p_serial, null, null);
+  if not exists (select 1 from public.screen_keys where serial = p_serial and hash = encode(digest(coalesce(p_secret, ''), 'sha256'), 'hex') and allowed_at is not null) then
+    raise exception 'This TV is not allowed' using errcode = '42501';
+  end if;
+  select * into b from public.bed_patients where site = d.site and place = d.place and mrn = p_mrn;
+  if not found then return false; end if;
+  insert into public.patient_agreements (site, mrn, serial, lang, terms)
+    values (b.site, b.mrn, p_serial, case when p_lang in ('en', 'ar', 'ur') then p_lang else 'en' end, left(coalesce(p_terms, ''), 500)) on conflict do nothing;
+  return true;
+end $$;
+
+/** Staff allow a TV that was reset, replaced or stopped. Any other screen that used the serial before is shut out. */
 create or replace function public.screen_allow(p_serial text, p_code text) returns void
 language plpgsql security definer set search_path = public as $$
 declare k public.screen_keys; n int; p jsonb;
@@ -247,26 +319,27 @@ begin
   select count(*) into n from public.screen_keys where serial = p_serial and code = p_code and allowed_at is null
     and asked_at > now() - interval '10 minutes' and (public.dashboard_role() = 'super-admin' or site = public.dashboard_org());
   if n = 0 then raise exception 'This TV is not asking any more. Check that it is on.' using errcode = 'P0002'; end if;
-  if n > 1 then raise exception 'Two screens show this code. Restart the TV and try again.' using errcode = '23505'; end if;
-  update public.screen_keys set allowed_at = now(), allowed_by = auth.jwt() ->> 'email'
+  if n > 1 then raise exception 'Two screens are asking as this TV. Restart the TV and try again.' using errcode = '23505'; end if;
+  update public.screen_keys set allowed_at = now(), allowed_by = auth.jwt() ->> 'email', stopped_at = null
     where serial = p_serial and code = p_code and allowed_at is null and asked_at > now() - interval '10 minutes' returning * into k;
   delete from public.screen_keys where serial = p_serial and hash <> k.hash;
   p := public.device_place(p_serial);
   perform public.patient_signal(k.site, public.service_place(p ->> 'room', p ->> 'bed'));
 end $$;
 
-/** Staff take it back: the TV gets no patient from now on, and asks again with its code. */
+/** Staff take it back: the TV gets no patient from now on, until staff allow it again. */
 create or replace function public.screen_stop(p_serial text) returns void
 language plpgsql security definer set search_path = public as $$
 declare k record; p jsonb := public.device_place(p_serial);
 begin
-  delete from public.screen_keys where serial = p_serial and (public.dashboard_role() = 'super-admin' or site = public.dashboard_org()) returning site into k;
+  update public.screen_keys set allowed_at = null, allowed_by = null, stopped_at = now()
+    where serial = p_serial and allowed_at is not null and (public.dashboard_role() = 'super-admin' or site = public.dashboard_org()) returning site into k;
   if not found then raise exception 'This TV is not allowed' using errcode = 'P0002'; end if;
   perform public.patient_signal(k.site, public.service_place(p ->> 'room', p ->> 'bed'));
 end $$;
 
-revoke all on function public.hl7_text(jsonb, text[]), public.hl7_date(text), public.patient_fields(jsonb), public.patient_signal(text, text),
-  public.patient_message(text, bigint, jsonb), public.bed_mrn(text, text), public.patient_feed_key(text), public.patients_read() from public, anon, authenticated;
-revoke all on function public.screen_patient(text, text, text), public.screen_allow(text, text), public.screen_stop(text) from public, anon, authenticated;
-grant execute on function public.screen_patient(text, text, text) to anon, authenticated;
+revoke all on function public.hl7_text(jsonb, text[]), public.hl7_date(text), public.patient_allergies(jsonb), public.patient_fields(jsonb), public.patient_signal(text, text),
+  public.patient_message(text, bigint, jsonb), public.bed_mrn(text, text), public.patient_feed_key(text), public.patients_read(), public.screen_known(text, text, text) from public, anon, authenticated;
+revoke all on function public.screen_patient(text, text, text), public.screen_agree(text, text, text, text, text, text), public.screen_allow(text, text), public.screen_stop(text) from public, anon, authenticated;
+grant execute on function public.screen_patient(text, text, text), public.screen_agree(text, text, text, text, text, text) to anon, authenticated;
 grant execute on function public.screen_allow(text, text), public.screen_stop(text) to authenticated;

@@ -45,7 +45,7 @@ const careinn = (id: string, en: string, ar: string, code: string, from: string)
 export const CAREME: CareMeCategory[] = [
   { id: 'about', en: 'About me', ar: 'عني', details: [
     his('name', 'Name', 'الاسم', 'patientName'),
-    hl7('mrn', 'File number (MRN)', 'رقم الملف', 'mrn', 'PID-2 / PID-3', 'pid_mrn'),
+    hl7('mrn', 'Patient ID (MRN)', 'رقم الملف', 'mrn', 'PID-2 / PID-3', 'pid_mrn'),
     his('age', 'Age', 'العمر', 'age'),
     hl7('dob', 'Date of birth', 'تاريخ الميلاد', 'dateOfBirth', 'PID-7', 'pid_date_time_of_birth.time'),
     his('gender', 'Gender', 'الجنس', 'gender'),
@@ -67,6 +67,7 @@ export const CAREME: CareMeCategory[] = [
   { id: 'plan', en: 'My care plan', ar: 'خطة رعايتي', details: [
     his('admitted', 'Admission date', 'تاريخ الدخول', 'admitDate'),
     nurse('steps', 'Steps', 'الخطوات', 'carePlan'),
+    careinn('sample', 'A sample to look at, until a plan is set', 'مثال إلى أن تُحدَّد الخطة', 'carePlanSample', 'Fixed on CareTV'),
   ] },
   { id: 'preferences', en: 'Person-centered care', ar: 'الرعاية المتمحورة حول المريض', details: [
     patient('goal', "Today's goal", 'هدف اليوم', 'careGoal'),
@@ -75,12 +76,12 @@ export const CAREME: CareMeCategory[] = [
     patient('questions', 'Questions for the team', 'أسئلة للفريق', 'questions'),
   ] },
   { id: 'vitals', en: 'Vital signs', ar: 'العلامات الحيوية', details: [
-    nurse('bp', 'Blood pressure', 'ضغط الدم', 'bloodPressure', BED),
-    nurse('hr', 'Heart rate', 'نبض القلب', 'heartRate', BED),
-    nurse('temp', 'Temperature', 'الحرارة', 'temperature', BED),
-    nurse('spo2', 'Oxygen saturation', 'تشبع الأكسجين', 'oxygen', BED),
-    nurse('resp', 'Respiration', 'التنفس', 'respiration', BED),
-    nurse('pain', 'Pain', 'الألم', 'painScore', BED),
+    nurse('bp', 'Blood pressure', 'ضغط الدم', 'bloodPressure'),
+    nurse('hr', 'Heart rate', 'نبض القلب', 'heartRate'),
+    nurse('temp', 'Temperature', 'الحرارة', 'temperature'),
+    nurse('spo2', 'Oxygen saturation', 'تشبع الأكسجين', 'oxygen'),
+    nurse('resp', 'Respiration', 'التنفس', 'respiration'),
+    nurse('pain', 'Pain', 'الألم', 'painScore'),
   ] },
   { id: 'tests', en: 'Tests and procedures', ar: 'الفحوصات والإجراءات', details: [
     nurse('labs', 'Lab results', 'نتائج المختبر', 'labResults', BED),
@@ -90,6 +91,7 @@ export const CAREME: CareMeCategory[] = [
   { id: 'discharge', en: 'Discharge plan', ar: 'خطة الخروج', details: [
     his('date', 'Expected discharge date', 'تاريخ الخروج المتوقع', 'dischargeDate'),
     nurse('steps', 'Steps', 'الخطوات', 'dischargePlan'),
+    careinn('sample', 'A sample to look at, until a plan is set', 'مثال إلى أن تُحدَّد الخطة', 'dischargePlanSample', 'Fixed on CareTV'),
     careinn('homeCare', 'Home care note', 'ملاحظة الرعاية المنزلية', 'homeCare', 'Fixed text on CareTV'),
   ] },
   { id: 'room', en: 'My room', ar: 'غرفتي', details: [

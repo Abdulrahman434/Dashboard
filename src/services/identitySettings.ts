@@ -128,6 +128,8 @@ export interface ScreenIdentity {
   primary?: string; accent?: string;
   logo?: string; logo_dark?: string; background?: string;
   font_en?: ScreenFont; font_ar?: ScreenFont;
+  /** Terms & Conditions the patient agrees to when welcomed (CareTV): a page or a PDF, as a public link. */
+  terms?: { kind: 'link' | 'pdf'; url: string; name?: string };
 }
 export interface ScreenFont { name: string; files?: FontFile[] }
 
@@ -140,6 +142,7 @@ export function screenIdentity(platform: Platform = 'careinn15'): ScreenIdentity
   const { primaryColor, secondaryColor } = changedFromBase(readIdentitySettings(), defaultIdentityFor());
   const colours = { ...forPlatform({ primaryColor, secondaryColor }, platform, siteId()), ...over };
   const link = (v?: string | null) => (v && /^https?:/.test(v) ? v : undefined);
+  const terms = termsFor(all);
   const font = (name?: string): ScreenFont | undefined => {
     if (!name) return undefined;
     const files = all.customFonts.find(f => f.name === name && f.source === 'file')?.files?.filter(f => link(f.url));
@@ -150,6 +153,7 @@ export function screenIdentity(platform: Platform = 'careinn15'): ScreenIdentity
     primary: colours.primaryColor || undefined, accent: colours.secondaryColor || undefined,
     logo: link(own.logo), logo_dark: link(own.logoDark), background: link(own.hospitalImage),
     font_en: font(own.englishFont), font_ar: font(own.arabicFont),
+    terms: terms && link(terms.url) ? terms : undefined,
   };
 }
 

@@ -12,6 +12,7 @@
  * where this log starts (supabase/sql/patients.sql). This log is for the dashboard's own pages.
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { servicePlace as locKey } from '../services/careSuiteService';
 
 export const OSENSE_DEFAULT_URL = 'https://control.careinn.com/api/hl7/httpreceiver/';
 const CONFIG = 'careinn-osense';
@@ -78,7 +79,8 @@ export function parse(id: number, j: any): HL7Event {
     id,
     event: str(j?.event_type?.et_event_type_code) || str(j?.message_header?.mh_message_type?.trigger_event),
     at: hl7Time(j?.message_header?.mh_date_time_message?.time) || hl7Time(j?.event_type?.et_recorded_date_time?.time),
-    mrn: str(pid.pid_patient_identifier_list?.id_number) || str(pid.pid_patient_id?.id_number),
+    // The MRN O-sense chose for the hospital; without it PID-2, then PID-3, as O-sense does (the same in patients.sql).
+    mrn: str(pid.pid_mrn) || str(pid.pid_patient_id?.id_number) || str(pid.pid_patient_identifier_list?.id_number),
     name: [str(name.given_name), str(name.family_name)].filter(Boolean).join(' '),
     sex: str(pid.pid_administrative_sex),
     dob: hl7Day(pid.pid_date_time_of_birth?.time),
@@ -168,8 +170,7 @@ export function useOsensePolling() {
   }, [cfg]);
 }
 
-const locKey = (room: string, bed: string) => `${room.trim().toLowerCase()}|${bed.trim().toLowerCase()}`;
-/** Who is in each room and bed now, from the log. */
+/** Who is in each room and bed now, from the log ("01" and "1" are the same bed, as on the server). */
 export function currentPatients(events: HL7Event[]): Map<string, HL7Event> {
   const byLoc = new Map<string, HL7Event>();
   const whereIs = new Map<string, string>(); // MRN → location
