@@ -6,6 +6,7 @@ import { userService, USER_EVENT, User } from '../../services/userService';
 import type { CSRequest } from '../../services/careSuiteService';
 import { cx, Btn, Badge, Card, rowCls, CareSuitePage, Metric, PriorityPill, TypeBadge, StatusPill, ElapsedBadge, ListHeader } from './careSuiteAtoms';
 import { DataPill, SampleSwitch } from './LiveData';
+import { RatingBadge } from '../food/foodAtoms';
 
 type PriorityFilter = 'All' | 'High' | 'Medium' | 'Low';
 type KPIFilter = 'All' | 'Open' | 'HighOpen' | 'Escalated' | 'CompletedToday';
@@ -257,6 +258,7 @@ export default function CareSuiteDashboardPage({ scope, onNavigate, restrictToRo
                         <span className="text-[#9099ab] flex-shrink-0" title={`From ${sourceLabel(r.source)}`}>{r.source === 'tv' ? <Tv size={14} /> : <Tablet size={14} />}</span>
                         <span className="font-medium text-[#19233a] truncate" title={requestTitle(r)}>{requestTitle(r)}</span>
                         {r.comment && <span className="text-[#9099ab] flex-shrink-0" title={r.comment}><MessageSquare size={14} /></span>}
+                        {r.rating && <span className="flex-shrink-0"><RatingBadge rating={r.rating} /></span>}
                         {!r.mrn && <span className="flex-shrink-0"><Badge tone="mute">{requestPatient(r)}</Badge></span>}
                       </div>
 
@@ -455,6 +457,12 @@ function RequestModal({ requestId, onClose, users, sample, requests }: { request
               <div>
                 <div className="text-sm text-[#5d6678] mb-1">Comment</div>
                 <div className="text-sm text-[#19233a] bg-[#fbf1de] p-3 rounded-lg border border-[#f5e3c3]">{request.comment}</div>
+              </div>
+            )}
+            {request.rating && (
+              <div>
+                <div className="text-sm text-[#5d6678] mb-1">Patient's answer</div>
+                <RatingBadge rating={request.rating} />
               </div>
             )}
             <div>

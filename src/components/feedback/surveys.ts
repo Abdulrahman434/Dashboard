@@ -6,7 +6,7 @@ export interface Question {
   id: string;
   questionEn: string;
   questionAr: string;
-  answerType: 'satisfaction' | 'quality' | 'agreement' | 'frequency' | 'emoji' | 'custom';
+  answerType: 'satisfaction' | 'quality' | 'agreement' | 'rating' | 'frequency' | 'emoji' | 'custom';
   customOptions?: {
     option1En: string;
     option1Ar: string;
@@ -42,6 +42,8 @@ export interface Survey {
   createdAt: string;
 }
 
+export const STAY_SURVEY_ID = 'stay';
+
 // Pre-built answer scale templates
 export const ANSWER_SCALE_TEMPLATES = {
   satisfaction: {
@@ -63,6 +65,13 @@ export const ANSWER_SCALE_TEMPLATES = {
     options: {
       en: ['Strongly Disagree', 'Disagree', 'Neutral', 'Agree', 'Strongly Agree'],
       ar: ['أعارض بشدة', 'أعارض', 'محايد', 'أوافق', 'أوافق بشدة']
+    }
+  },
+  rating: {
+    label: 'Rating Scale',
+    options: {
+      en: ['Poor', 'Fair', 'Good', 'Very good', 'Excellent'],
+      ar: ['ضعيف', 'مقبول', 'جيد', 'جيد جداً', 'ممتاز']
     }
   },
   frequency: {
@@ -88,7 +97,26 @@ export const ANSWER_SCALE_TEMPLATES = {
   }
 };
 
+/** Three short questions answered with faces: the first thing the Feedback button asks. */
+export const staySurvey = (): Survey => ({
+  id: STAY_SURVEY_ID,
+  nameEn: 'How Was Your Day?',
+  nameAr: 'كيف كان يومك؟',
+  status: 'Active',
+  showWelcome: false,
+  welcomeTitleEn: '', welcomeTitleAr: '', welcomeMessageEn: '', welcomeMessageAr: '',
+  questions: [
+    { id: '1', questionEn: 'How clean is your room today?', questionAr: 'كيف تقيّم نظافة غرفتك اليوم؟', answerType: 'rating' },
+    { id: '2', questionEn: 'How well did our team explain your care?', questionAr: 'كيف تقيّم شرح الفريق لخطة علاجك؟', answerType: 'rating' },
+    { id: '3', questionEn: 'How was your food today?', questionAr: 'كيف تقيّم وجباتك اليوم؟', answerType: 'rating' },
+  ],
+  thankYouTitleEn: 'Thank You', thankYouTitleAr: 'شكراً لك',
+  thankYouMessageEn: 'Your answers go to the patient experience team.', thankYouMessageAr: 'تصل إجاباتك إلى فريق تجربة المريض.',
+  createdAt: '2026-12-24T00:00:00.000Z',
+});
+
 export const getInitialSurveys = (): Survey[] => [
+  staySurvey(),
   {
     id: '1',
     nameEn: 'Patient Experience Survey',

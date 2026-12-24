@@ -37,6 +37,7 @@ import CareSignPage from './CareSignPage';
 import FeedbackManagerPage from './FeedbackManagerPage';
 import FeedbackReportPage from './FeedbackReportPage';
 import SurveyResponsesPage from './SurveyResponsesPage';
+import ThanksComplaintsPage from './ThanksComplaintsPage';
 import ProfileCategoriesPage from './ProfileCategoriesPage';
 import ProfilePage from './ProfilePage';
 import HospitalProfilePage from './HospitalProfilePage';
@@ -300,6 +301,8 @@ export default function Dashboard({ onLogout }: DashboardProps) {
         return <FeedbackReportPage />;
       case 'survey-responses':
         return <SurveyResponsesPage />;
+      case 'thanks-complaints':
+        return <ThanksComplaintsPage />;
       
       // Hospital Profile
       case 'hospital-profile':

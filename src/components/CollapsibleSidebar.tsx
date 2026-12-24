@@ -91,7 +91,7 @@ import {
   GitBranch,
   Package
 } from 'lucide-react';
-import { Fingerprint, Heart, Sparkles, UsersRound } from 'lucide-react';
+import { Fingerprint, Heart, MessageSquareHeart, Sparkles, UsersRound } from 'lucide-react';
 import imgCareInnLogo from "figma:asset/1527704e7ade377192f897bbb5d87c3293623da3.png";
 import { useSiteLook } from "../theme/DashboardLook";
 import { useNurseStations } from '../hooks/useNurseStations';
@@ -233,6 +233,7 @@ const navigationItems: MenuItem[] = [
     subItems: [
       { id: 'feedback-manager-sub', label: 'Survey Manager', icon: ListChecks },
       { id: 'survey-responses', label: 'Survey Responses', icon: ClipboardList },
+      { id: 'thanks-complaints', label: 'Thanks & Complaints', icon: MessageSquareHeart },
       { id: 'feedback-report', label: 'Survey Report', icon: PieChart }
     ]
   },

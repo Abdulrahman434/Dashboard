@@ -1,167 +1,35 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { ClipboardList, Search, Filter, Eye, Download, Calendar, Star, MessageSquare, ChevronDown, X, ArrowUpDown, ArrowUp, ArrowDown, User, BedDouble, FileText, Clock } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import TablePagination from './TablePagination';
+import { answeredSurveys, sentFrom, SENT_FROM, useFeedback, type FeedbackEntry } from '../services/patientFeedback';
 import { downloadCsv, localDateStamp, localDateTime, slugForFile } from '../utils/exportFiles';
 
-interface Question {
-  id: string;
-  questionEn: string;
-  questionAr: string;
-  answerType: 'satisfaction' | 'quality' | 'agreement' | 'frequency' | 'emoji' | 'custom';
-  customOptions?: {
-    option1En: string;
-    option1Ar: string;
-    option2En: string;
-    option2Ar: string;
-    option3En: string;
-    option3Ar: string;
-    option4En: string;
-    option4Ar: string;
-    option5En: string;
-    option5Ar: string;
-  };
-}
-
-interface Survey {
-  id: string;
-  nameEn: string;
-  nameAr: string;
-  status: 'Active' | 'Inactive';
-  welcomeTitleEn: string;
-  welcomeTitleAr: string;
-  welcomeMessageEn: string;
-  welcomeMessageAr: string;
-  welcomeImage?: string;
-  questions: Question[];
-  thankYouTitleEn: string;
-  thankYouTitleAr: string;
-  thankYouMessageEn: string;
-  thankYouMessageAr: string;
-  thankYouImage?: string;
-  createdAt: string;
-}
-
+/** One patient's answers to one survey. */
 interface SurveyResponse {
   id: string;
   surveyId: string;
   surveyName: string;
-  answers: { questionId: string; answer: number; questionText: string }[];
+  answers: { questionText: string; answer: number; text: string }[];
+  rating: number;
   comment?: string;
   completedAt: string;
   roomNumber?: string;
-  patientType?: string;
-  patientId?: string; // Changed from patientName to patientId (MRN format)
+  sentFrom: string;
+  patientId?: string; // MRN
 }
-
-// Generate mock response data
-const generateMockResponses = (surveys: Survey[]): SurveyResponse[] => {
-  const responses: SurveyResponse[] = [];
-  const now = new Date();
-  
-  surveys.forEach((survey) => {
-    // Generate 80-120 responses per survey
-    const responseCount = Math.floor(Math.random() * 40) + 80;
-    
-    for (let i = 0; i < responseCount; i++) {
-      const daysAgo = Math.floor(Math.random() * 30);
-      const completedDate = new Date(now);
-      completedDate.setDate(completedDate.getDate() - daysAgo);
-      
-      // Generate MRN (Medical Record Number) - Format: MRN followed by 7 digits
-      const mrnNumber = Math.floor(1000000 + Math.random() * 9000000);
-      const patientId = `MRN${mrnNumber}`;
-      
-      // Generate optional comment (35% chance)
-      const mockComments = [
-        'The staff was very caring and professional. Thank you for the excellent service!',
-        'Room was clean but a bit noisy at night. Overall good experience.',
-        'Food quality could be improved, but medical care was outstanding.',
-        'Very satisfied with everything. The nurses were especially helpful.',
-        'Wait times were a bit long, but staff was apologetic and kind.',
-        'Excellent facility and caring staff. Would recommend to others.',
-        'The doctor explained everything clearly. Very reassuring experience.',
-        'Physical therapy team was amazing. They helped me recover quickly.',
-        'Parking was difficult to find, but everything else was great.',
-        'Registration process was smooth. Staff at reception were friendly.',
-        '',
-        '',
-        '',
-        '',
-        ''
-      ];
-      const comment = mockComments[Math.floor(Math.random() * mockComments.length)];
-      
-      responses.push({
-        id: `${survey.id}-response-${i}`,
-        surveyId: survey.id,
-        surveyName: survey.nameEn,
-        patientId: patientId,
-        answers: survey.questions.map((q) => ({
-          questionId: q.id,
-          questionText: q.questionEn,
-          answer: Math.floor(Math.random() * 5) + 1 // 1-5 rating
-        })),
-        comment: comment || undefined,
-        completedAt: completedDate.toISOString(),
-        roomNumber: `${Math.floor(Math.random() * 500) + 100}`,
-        patientType: ['Kids', 'Adults', 'VIP'][Math.floor(Math.random() * 3)]
-      });
-    }
-  });
-  
-  return responses;
-};
-
-const ANSWER_SCALE_TEMPLATES = {
-  satisfaction: {
-    label: 'Satisfaction Scale',
-    options: {
-      en: ['Extremely Dissatisfied', 'Dissatisfied', 'Neutral', 'Satisfied', 'Extremely Satisfied'],
-      ar: ['غير راضٍ تماماً', 'غير راضٍ', 'محايد', 'راضٍ', 'راضٍ تماماً']
-    }
-  },
-  quality: {
-    label: 'Quality Scale',
-    options: {
-      en: ['Very Poor', 'Poor', 'Average', 'Good', 'Excellent'],
-      ar: ['سيء جداً', 'سيء', 'متوسط', 'جيد', 'ممتاز']
-    }
-  },
-  agreement: {
-    label: 'Agreement Scale',
-    options: {
-      en: ['Strongly Disagree', 'Disagree', 'Neutral', 'Agree', 'Strongly Agree'],
-      ar: ['أعارض بشدة', 'أعارض', 'محايد', 'أوافق', 'أوافق بشدة']
-    }
-  },
-  frequency: {
-    label: 'Frequency Scale',
-    options: {
-      en: ['Never', 'Rarely', 'Sometimes', 'Often', 'Always'],
-      ar: ['أبداً', 'نادراً', 'أحياناً', 'غالباً', 'دائماً']
-    }
-  },
-  emoji: {
-    label: 'Emoji Scale',
-    options: {
-      en: ['😞', '🙁', '😐', '🙂', '😊'],
-      ar: ['😞', '🙁', '😐', '🙂', '😊']
-    }
-  },
-  custom: {
-    label: 'Custom Scale',
-    options: {
-      en: ['', '', '', '', ''],
-      ar: ['', '', '', '', '']
-    }
-  }
-};
+const toResponse = (r: FeedbackEntry): SurveyResponse => ({
+  id: String(r.no), surveyId: r.optionId, surveyName: r.nameEn, rating: r.score, comment: r.note || undefined,
+  completedAt: new Date(r.createdAt).toISOString(), roomNumber: r.room, sentFrom: sentFrom(r), patientId: r.mrn || undefined,
+  answers: r.answers.map((a) => ({ questionText: a.questionEn, answer: a.score, text: a.textEn })),
+});
 
 export default function SurveyResponsesPage() {
-  const [surveys, setSurveys] = useState<Survey[]>([]);
-  const [responses, setResponses] = useState<SurveyResponse[]>([]);
+  const { rows, status, error } = useFeedback();
+  const surveys = useMemo(() => answeredSurveys(rows), [rows]);
+  const responses = useMemo(() => rows.filter((r) => r.kind === 'survey').map(toResponse), [rows]);
   const [filteredResponses, setFilteredResponses] = useState<SurveyResponse[]>([]);
+  const [selectedSource, setSelectedSource] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSurvey, setSelectedSurvey] = useState<string>('all');
   const [selectedRating, setSelectedRating] = useState<string>('all');
@@ -191,35 +59,6 @@ export default function SurveyResponsesPage() {
     };
   }, [showExportMenu]);
 
-  // Load surveys and generate responses
-  useEffect(() => {
-    const saved = localStorage.getItem('feedback-surveys');
-    let loadedSurveys: Survey[] = [];
-    
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        loadedSurveys = parsed;
-      } catch (e) {
-        console.error('Failed to load surveys:', e);
-        loadedSurveys = [];
-      }
-    }
-    
-    // Set surveys (even if empty array)
-    setSurveys(loadedSurveys);
-    
-    // Generate mock responses only if there are surveys
-    if (loadedSurveys.length > 0) {
-      const mockResponses = generateMockResponses(loadedSurveys);
-      setResponses(mockResponses);
-      setFilteredResponses(mockResponses);
-    } else {
-      setResponses([]);
-      setFilteredResponses([]);
-    }
-  }, []);
-
   // Filter responses
   useEffect(() => {
     let filtered = responses;
@@ -233,10 +72,12 @@ export default function SurveyResponsesPage() {
     if (selectedRating !== 'all') {
       const ratingThreshold = parseInt(selectedRating);
       filtered = filtered.filter(r => {
-        const avgRating = r.answers.reduce((sum, a) => sum + a.answer, 0) / r.answers.length;
-        return Math.round(avgRating) === ratingThreshold;
+        return Math.round(r.rating) === ratingThreshold;
       });
     }
+
+    // Filter by where it was sent from
+    if (selectedSource !== 'all') filtered = filtered.filter(r => r.sentFrom === selectedSource);
 
     // Filter by search query
     if (searchQuery.trim()) {
@@ -248,19 +89,16 @@ export default function SurveyResponsesPage() {
     }
 
     setFilteredResponses(filtered);
-    setCurrentPage(1);
-  }, [selectedSurvey, selectedRating, searchQuery, responses]);
+  }, [selectedSurvey, selectedRating, selectedSource, searchQuery, responses]);
+  useEffect(() => setCurrentPage(1), [selectedSurvey, selectedRating, selectedSource, searchQuery]);
 
   // Calculate average rating for a response
-  const getAverageRating = (response: SurveyResponse) => {
-    const avg = response.answers.reduce((sum, a) => sum + a.answer, 0) / response.answers.length;
-    return avg.toFixed(1);
-  };
+  const getAverageRating = (response: SurveyResponse) => response.rating.toFixed(1);
 
   // Get rating stars
   const getRatingStars = (rating: number) => {
     const stars = [];
-    const fullStars = Math.floor(rating);
+    const fullStars = Math.round(rating);
     for (let i = 0; i < 5; i++) {
       stars.push(
         <Star
@@ -292,15 +130,12 @@ export default function SurveyResponsesPage() {
         return multiplier * a.surveyName.localeCompare(b.surveyName);
       case 'date':
         return multiplier * (new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime());
-      case 'rating': {
-        const ratingA = a.answers.reduce((sum, ans) => sum + ans.answer, 0) / a.answers.length;
-        const ratingB = b.answers.reduce((sum, ans) => sum + ans.answer, 0) / b.answers.length;
-        return multiplier * (ratingA - ratingB);
-      }
+      case 'rating':
+        return multiplier * (a.rating - b.rating);
       case 'room':
-        return multiplier * (parseInt(a.roomNumber || '0') - parseInt(b.roomNumber || '0'));
+        return multiplier * (a.roomNumber || '').localeCompare(b.roomNumber || '', undefined, { numeric: true });
       case 'type':
-        return multiplier * ((a.patientType || '').localeCompare(b.patientType || ''));
+        return multiplier * a.sentFrom.localeCompare(b.sentFrom);
       case 'comment':
         return multiplier * ((a.comment || '').localeCompare(b.comment || ''));
       default:
@@ -327,28 +162,11 @@ export default function SurveyResponsesPage() {
     });
   };
 
-  // Get survey for response
-  const getSurveyForResponse = (response: SurveyResponse) => {
-    return surveys.find(s => s.id === response.surveyId);
-  };
-
-  // Get answer text
-  const getAnswerText = (answer: { questionId: string; answer: number; questionText: string }, survey: Survey | undefined) => {
-    if (!survey) return `Rating: ${answer.answer}`;
-    
-    const question = survey.questions.find(q => q.id === answer.questionId);
-    if (!question) return `Rating: ${answer.answer}`;
-    
-    const answerType = question.answerType;
-    const options = ANSWER_SCALE_TEMPLATES[answerType].options.en;
-    
-    return options[answer.answer - 1] || `Rating: ${answer.answer}`;
-  };
-
   // Human-readable description of the active filters
   const activeFilterParts: string[] = [];
-  if (selectedSurvey !== 'all') activeFilterParts.push(`Survey: ${surveys.find(s => s.id === selectedSurvey)?.nameEn ?? selectedSurvey}`);
+  if (selectedSurvey !== 'all') activeFilterParts.push(`Survey: ${surveys.find(s => s.id === selectedSurvey)?.name ?? selectedSurvey}`);
   if (selectedRating !== 'all') activeFilterParts.push(`Rating: ${selectedRating} star${selectedRating === '1' ? '' : 's'}`);
+  if (selectedSource !== 'all') activeFilterParts.push(`Sent from: ${selectedSource}`);
   if (searchQuery.trim()) activeFilterParts.push(`Search: "${searchQuery.trim()}"`);
   const hasActiveFilters = activeFilterParts.length > 0;
   const filterSummary = activeFilterParts.join(' · ');
@@ -388,28 +206,27 @@ export default function SurveyResponsesPage() {
     }));
 
     const header = [
-      'Response ID', 'Patient MRN', 'Room', 'Patient Type', 'Survey',
+      'Response No', 'Patient MRN', 'Room', 'Sent from', 'Survey',
       'Submitted (local, YYYY-MM-DD HH:mm)', 'Submitted (readable)', 'Average Rating',
       ...questionCols, 'Comment'
     ];
     const data = rows.map(r => {
-      const survey = getSurveyForResponse(r);
       const d = new Date(r.completedAt);
       const cols = questionCols.map(q => {
         const parts = r.answers
           .filter(a => a.questionText === q)
-          .map(a => `${getAnswerText(a, survey)} (${a.answer})`);
+          .map(a => `${a.text} (${Math.round(a.answer * 10) / 10})`);
         return parts.join('; ');
       });
       return [
-        r.id, r.patientId || '', r.roomNumber || '', r.patientType || '', r.surveyName,
+        r.id, r.patientId || '', r.roomNumber || '', r.sentFrom, r.surveyName,
         localDateTime(d), formatLongDateTime(r.completedAt), getAverageRating(r),
         ...cols, r.comment || ''
       ];
     });
 
     const surveyName = scope === 'filtered' && selectedSurvey !== 'all'
-      ? surveys.find(s => s.id === selectedSurvey)?.nameEn : undefined;
+      ? surveys.find(s => s.id === selectedSurvey)?.name : undefined;
     const name = `survey-responses${surveyName ? '_' + slugForFile(surveyName) : ''}${scope === 'filtered' && hasActiveFilters && !surveyName ? '_filtered' : ''}_${localDateStamp()}.csv`;
     downloadCsv(name, [header, ...data]);
     setShowExportMenu(false);
@@ -432,7 +249,7 @@ export default function SurveyResponsesPage() {
               Survey Responses
             </h1>
             <p className="text-[14px] text-[#6B7280] font-['Poppins',sans-serif]">
-              View and analyze individual patient survey submissions
+              {error ?? (status === 'connecting' ? 'Loading…' : `${responses.length} ${responses.length === 1 ? 'response' : 'responses'} in the last 6 months`)}
             </p>
           </div>
         </div>
@@ -464,7 +281,7 @@ export default function SurveyResponsesPage() {
                 className="flex items-center gap-2 px-4 py-2 border border-gray-200 rounded-lg text-[14px] font-medium font-['Poppins',sans-serif] text-[#0f1729] hover:border-[#4EBEE3] transition-colors"
               >
                 <Filter size={16} strokeWidth={2} />
-                <span>{selectedSurvey === 'all' ? 'All Surveys' : surveys.find(s => s.id === selectedSurvey)?.nameEn}</span>
+                <span>{selectedSurvey === 'all' ? 'All Surveys' : surveys.find(s => s.id === selectedSurvey)?.name}</span>
                 <ChevronDown size={16} strokeWidth={2} />
               </button>
 
@@ -497,7 +314,7 @@ export default function SurveyResponsesPage() {
                             : 'text-[#0f1729] hover:bg-gray-100'
                         }`}
                       >
-                        {survey.nameEn}
+                        {survey.name}
                       </button>
                     ))}
                   </div>
@@ -557,6 +374,17 @@ export default function SurveyResponsesPage() {
                 </div>
               )}
             </div>
+
+            {/* Where it was sent from */}
+            <select
+              value={selectedSource}
+              onChange={(e) => setSelectedSource(e.target.value)}
+              aria-label="Sent from"
+              className="px-4 py-2 border border-gray-200 rounded-lg text-[14px] font-medium font-['Poppins',sans-serif] text-[#0f1729] hover:border-[#4EBEE3] transition-colors bg-white cursor-pointer"
+            >
+              <option value="all">All Screens</option>
+              {Object.values(SENT_FROM).map((v) => <option key={v} value={v}>{v}</option>)}
+            </select>
 
             {/* Results Count */}
             <div className="text-[14px] text-[#0f1729]/60 font-['Poppins',sans-serif]">
@@ -703,7 +531,7 @@ export default function SurveyResponsesPage() {
                   }}
                 >
                   <div className="flex items-center gap-1 text-[13px] font-medium text-[#0f1729]/60 font-['Poppins',sans-serif]">
-                    <span>Type</span>
+                    <span>Sent from</span>
                     <ArrowUpDown size={14} className={sortColumn === 'type' ? 'text-[#4ebee3]' : 'text-gray-400'} />
                   </div>
                 </th>
@@ -731,7 +559,7 @@ export default function SurveyResponsesPage() {
                     <div className="flex flex-col items-center gap-2">
                       <ClipboardList size={40} className="text-gray-300" strokeWidth={1.5} />
                       <p className="text-[14px] text-[#0f1729]/60 font-['Poppins',sans-serif]">
-                        No responses found
+                        {status === 'connecting' ? 'Loading…' : hasActiveFilters ? 'No responses match your filters' : 'No answers yet. They show here as soon as a patient sends one.'}
                       </p>
                     </div>
                   </td>
@@ -773,7 +601,7 @@ export default function SurveyResponsesPage() {
                       </td>
                       <td className="px-6 py-4">
                         <div className="inline-flex items-center px-2 py-1 rounded-md bg-gray-100 text-[12px] font-medium text-[#0f1729] font-['Poppins',sans-serif]">
-                          {response.patientType}
+                          {response.sentFrom}
                         </div>
                       </td>
                       <td className="px-6 py-4">
@@ -881,9 +709,9 @@ export default function SurveyResponsesPage() {
                       </p>
                     </div>
                     <div>
-                      <p className="text-[12px] text-[#0f1729]/60 font-['Poppins',sans-serif] mb-1">Patient Type</p>
+                      <p className="text-[12px] text-[#0f1729]/60 font-['Poppins',sans-serif] mb-1">Sent from</p>
                       <p className="text-[14px] font-medium text-[#0f1729] font-['Poppins',sans-serif]">
-                        {selectedResponse.patientType || '-'}
+                        {selectedResponse.sentFrom}
                       </p>
                     </div>
                     <div>
@@ -907,7 +735,6 @@ export default function SurveyResponsesPage() {
                   </h4>
                   <div className="space-y-3">
                     {selectedResponse.answers.map((answer, index) => {
-                      const survey = getSurveyForResponse(selectedResponse);
                       return (
                         <div key={index} className="border border-gray-200 rounded-lg p-4">
                           <p dir="auto" className="text-[13px] text-[#0f1729]/80 font-['Poppins',sans-serif] mb-2 break-words">
@@ -918,7 +745,7 @@ export default function SurveyResponsesPage() {
                               {getRatingStars(answer.answer)}
                             </div>
                             <span dir="auto" className="text-[14px] font-medium text-[#0f1729] font-['Poppins',sans-serif]">
-                              {getAnswerText(answer, survey)}
+                              {answer.text}
                             </span>
                           </div>
                         </div>

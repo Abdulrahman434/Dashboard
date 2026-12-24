@@ -221,6 +221,9 @@ export interface CSRequestItem {
   priority: Priority;
 }
 
+/** What the patient answered on the screen after a delivery. */
+export interface DeliveryRating { received: boolean; score: number | null; at: string; source?: ScreenPlatform }
+
 export interface CSRequest {
   id: string;
   /** One request may ask for several things of one category. */
@@ -239,6 +242,7 @@ export interface CSRequest {
   assignedTeamId: string | null;
   assignedUserId: string | null;
   history: CSHistoryEvent[];
+  rating?: DeliveryRating | null;
 }
 
 /** Where requests live: serviceRequests.ts connects the server's here. */

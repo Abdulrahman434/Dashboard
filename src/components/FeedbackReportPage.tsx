@@ -1,7 +1,10 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { toast } from 'sonner@2.0.3';
+import { answeredSurveys, SENT_FROM, sentFrom, useFeedback, type FeedbackEntry } from '../services/patientFeedback';
+import { loadOptions } from './feedback/feedbackOptions';
+import { answerOptions, loadSurveys } from './feedback/surveys';
 import { downloadCsv, localDateStamp, localDateTime, slugForFile } from '../utils/exportFiles';
-import { BarChart3, TrendingUp, Users, Clock, Download, Calendar, Star, ChevronDown, PieChart as PieChartIcon, FileText, Table2, Loader2 } from 'lucide-react';
+import { BarChart3, BedDouble, Smile, Users, Download, Star, ChevronDown, PieChart as PieChartIcon, FileText, Table2, Loader2 } from 'lucide-react';
 import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 
 // Custom Tooltip Component
@@ -21,118 +24,37 @@ const CustomTooltip = ({ active, payload, label }: any) => {
   return null;
 };
 
-interface Question {
-  id: string;
-  questionEn: string;
-  questionAr: string;
-  answerType: 'satisfaction' | 'quality' | 'agreement' | 'frequency' | 'emoji' | 'custom';
-  customOptions?: {
-    option1En: string;
-    option1Ar: string;
-    option2En: string;
-    option2Ar: string;
-    option3En: string;
-    option3Ar: string;
-    option4En: string;
-    option4Ar: string;
-    option5En: string;
-    option5Ar: string;
-  };
-}
-
-interface Survey {
-  id: string;
-  nameEn: string;
-  nameAr: string;
-  status: 'Active' | 'Inactive';
-  welcomeTitleEn: string;
-  welcomeTitleAr: string;
-  welcomeMessageEn: string;
-  welcomeMessageAr: string;
-  welcomeImage?: string;
-  questions: Question[];
-  thankYouTitleEn: string;
-  thankYouTitleAr: string;
-  thankYouMessageEn: string;
-  thankYouMessageAr: string;
-  thankYouImage?: string;
-  createdAt: string;
-}
-
 interface SurveyResponse {
-  id: string;
   surveyId: string;
-  surveyName: string;
-  answers: { questionId: string; answer: number; questionText: string }[];
-  comment?: string;
-  completedAt: string;
-  roomNumber?: string;
-  patientType?: string;
+  answers: { question: string; n: number; of: number; score: number; text: string }[];
+  rating: number;
+  completedAt: number;
+  place: string;
+  sentFrom: string;
 }
+const toResponse = (r: FeedbackEntry): SurveyResponse => ({
+  surveyId: r.optionId, rating: r.score, completedAt: r.createdAt, place: r.place, sentFrom: sentFrom(r),
+  answers: r.answers.map((a) => ({ question: a.questionEn, n: a.n, of: a.of, score: a.score, text: a.textEn })),
+});
+const DAY = 86400000;
+const mean = (l: number[]) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0);
+const localDay = (t: number) => localDateStamp(new Date(t));
 
-// Generate mock response data
-const generateMockResponses = (surveys: Survey[]): SurveyResponse[] => {
-  const responses: SurveyResponse[] = [];
-  const now = new Date();
-  
-  // Weighted rating generator to achieve 4.2 average
-  // Distribution: 54% 5-star, 28% 4-star, 11% 3-star, 4% 2-star, 3% 1-star
-  const getWeightedRating = (): number => {
-    const rand = Math.random() * 100;
-    if (rand < 54) return 5;
-    if (rand < 82) return 4;
-    if (rand < 93) return 3;
-    if (rand < 97) return 2;
-    return 1;
-  };
-  
-  surveys.forEach((survey) => {
-    // Generate 50-150 responses per survey
-    const responseCount = Math.floor(Math.random() * 100) + 50;
-    
-    for (let i = 0; i < responseCount; i++) {
-      const daysAgo = Math.floor(Math.random() * 30);
-      const completedDate = new Date(now);
-      completedDate.setDate(completedDate.getDate() - daysAgo);
-      
-      // Generate optional comment (30% chance)
-      const mockComments = [
-        'The staff was very caring and professional. Thank you for the excellent service!',
-        'Room was clean but a bit noisy at night. Overall good experience.',
-        'Food quality could be improved, but medical care was outstanding.',
-        'Very satisfied with everything. The nurses were especially helpful.',
-        'Wait times were a bit long, but staff was apologetic and kind.',
-        'Excellent facility and caring staff. Would recommend to others.',
-        'The doctor explained everything clearly. Very reassuring experience.',
-        '',
-        '',
-        ''
-      ];
-      const comment = mockComments[Math.floor(Math.random() * mockComments.length)];
-      
-      responses.push({
-        id: `${survey.id}-response-${i}`,
-        surveyId: survey.id,
-        surveyName: survey.nameEn,
-        answers: survey.questions.map((q) => ({
-          questionId: q.id,
-          questionText: q.questionEn,
-          answer: getWeightedRating() // Use weighted rating instead of random
-        })),
-        comment: comment || undefined,
-        completedAt: completedDate.toISOString(),
-        roomNumber: `${Math.floor(Math.random() * 500) + 100}`,
-        patientType: ['Kids', 'Adults', 'VIP'][Math.floor(Math.random() * 3)]
-      });
-    }
-  });
-  
-  return responses;
+/** The change since the period before, only when there was one to compare with. */
+const Change = ({ now, before, unit = '' }: { now: number; before: number | null; unit?: string }) => {
+  if (before === null) return null;
+  const d = Math.round((now - before) * 10) / 10;
+  const tone = d > 0 ? 'text-green-600 bg-green-50' : d < 0 ? 'text-red-600 bg-red-50' : 'text-gray-500 bg-gray-100';
+  return <div className={`text-[12px] font-medium px-2 py-1 rounded font-['Poppins',sans-serif] ${tone}`} title="Compared with the period before">{d > 0 ? '+' : ''}{d}{unit}</div>;
 };
 
 export default function FeedbackReportPage() {
-  const [surveys, setSurveys] = useState<Survey[]>([]);
-  const [responses, setResponses] = useState<SurveyResponse[]>([]);
+  const { rows, status, error } = useFeedback();
+  const responses = useMemo(() => rows.filter((r) => r.kind === 'survey').map(toResponse), [rows]);
+  const surveys = useMemo(() => {
+    const options = loadOptions() ?? [];
+    return answeredSurveys(rows).map((x) => ({ id: x.id, nameEn: x.name, status: options.length === 0 || options.some((o) => o.id === x.id && o.status === 'Active') ? 'Active' : 'Inactive' }));
+  }, [rows]);
   const [selectedSurveyId, setSelectedSurveyId] = useState<string>('all');
   const [dateRange, setDateRange] = useState<'7' | '30' | '90'>('30');
   const [showSurveyDropdown, setShowSurveyDropdown] = useState(false);
@@ -156,170 +78,61 @@ export default function FeedbackReportPage() {
     };
   }, [showExportMenu]);
 
-  // Load surveys and generate mock responses
-  useEffect(() => {
-    const saved = localStorage.getItem('feedback-surveys');
-    let loadedSurveys: Survey[] = [];
-    
-    if (saved) {
-      try {
-        const parsedSurveys = JSON.parse(saved);
-        loadedSurveys = parsedSurveys;
-      } catch (e) {
-        console.error('Error loading surveys:', e);
-        loadedSurveys = [];
-      }
-    }
-    
-    // Set surveys (even if empty array)
-    setSurveys(loadedSurveys);
-    
-    // Generate mock responses only if there are surveys
-    if (loadedSurveys.length > 0) {
-      const mockResponses = generateMockResponses(loadedSurveys);
-      setResponses(mockResponses);
-    } else {
-      setResponses([]);
-    }
-  }, []);
-
-  // Filter responses based on selected survey and date
-  const filteredResponses = responses.filter((response) => {
-    // Survey filter
-    if (selectedSurveyId !== 'all' && response.surveyId !== selectedSurveyId) {
-      return false;
-    }
-    
-    // Date filter
-    const responseDate = new Date(response.completedAt);
-    const now = new Date();
-    const daysAgo = (now.getTime() - responseDate.getTime()) / (1000 * 60 * 60 * 24);
-    
-    if (dateRange === '7' && daysAgo > 7) return false;
-    if (dateRange === '30' && daysAgo > 30) return false;
-    if (dateRange === '90' && daysAgo > 90) return false;
-    
-    return true;
-  });
+  // The chosen survey in the chosen days, and in the same number of days before them
+  const days = parseInt(dateRange);
+  const inPeriod = (from: number, to: number) => responses.filter((r) =>
+    (selectedSurveyId === 'all' || r.surveyId === selectedSurveyId) && r.completedAt > Date.now() - from * DAY && r.completedAt <= Date.now() - to * DAY);
+  const filteredResponses = inPeriod(days, 0);
+  const earlier = inPeriod(days * 2, days);
 
   // Calculate metrics
   const totalResponses = filteredResponses.length;
-  const averageScore = filteredResponses.length > 0
-    ? filteredResponses.reduce((sum, r) => {
-        const avg = r.answers.reduce((s, a) => s + a.answer, 0) / r.answers.length;
-        return sum + avg;
-      }, 0) / filteredResponses.length
-    : 0;
-  
-  const completionRate = 85; // Mock data
-  const avgCompletionTime = 2.5; // Mock data in minutes
+  const averageScore = mean(filteredResponses.map((r) => r.rating));
+  const satisfiedOf = (l: SurveyResponse[]) => (l.length ? (l.filter((r) => r.rating >= 4).length / l.length) * 100 : 0);
+  const bedsOf = (l: SurveyResponse[]) => new Set(l.map((r) => r.place)).size;
+  const before = <T,>(v: T) => (earlier.length ? v : null);
 
   // Get selected survey
   const selectedSurvey = selectedSurveyId === 'all' 
     ? null 
     : surveys.find(s => s.id === selectedSurveyId);
 
-  // Helper function to get answer labels based on question type
-  const getAnswerLabel = (question: Question, rating: number): string => {
-    switch (question.answerType) {
-      case 'satisfaction':
-        const satisfactionLabels = ['Very Dissatisfied', 'Dissatisfied', 'Neutral', 'Satisfied', 'Very Satisfied'];
-        return satisfactionLabels[rating - 1] || `${rating}`;
-      case 'quality':
-        const qualityLabels = ['Very Poor', 'Poor', 'Fair', 'Good', 'Excellent'];
-        return qualityLabels[rating - 1] || `${rating}`;
-      case 'agreement':
-        const agreementLabels = ['Strongly Disagree', 'Disagree', 'Neutral', 'Agree', 'Strongly Agree'];
-        return agreementLabels[rating - 1] || `${rating}`;
-      case 'frequency':
-        const frequencyLabels = ['Never', 'Rarely', 'Sometimes', 'Often', 'Always'];
-        return frequencyLabels[rating - 1] || `${rating}`;
-      case 'emoji':
-        const emojiLabels = ['😞 Very Unhappy', '😕 Unhappy', '😐 Neutral', '🙂 Happy', '😄 Very Happy'];
-        return emojiLabels[rating - 1] || `${rating}`;
-      case 'custom':
-        if (question.customOptions) {
-          const customLabels = [
-            question.customOptions.option1En,
-            question.customOptions.option2En,
-            question.customOptions.option3En,
-            question.customOptions.option4En,
-            question.customOptions.option5En
-          ];
-          return customLabels[rating - 1] || `${rating}`;
-        }
-        return `${rating}`;
-      default:
-        return `${rating}`;
-    }
-  };
-
-  // Calculate question-level analytics
-  const questionAnalytics = selectedSurvey
-    ? selectedSurvey.questions.map((question) => {
-        const relevantResponses = filteredResponses.filter(r => r.surveyId === selectedSurvey.id);
-        const answers = relevantResponses.flatMap(r => 
-          r.answers.filter(a => a.questionId === question.id).map(a => a.answer)
-        );
-        
-        const average = answers.length > 0
-          ? answers.reduce((sum, a) => sum + a, 0) / answers.length
-          : 0;
-        
-        // Distribution of answers with proper labels
-        const distribution = [1, 2, 3, 4, 5].map(rating => ({
-          rating,
-          label: getAnswerLabel(question, rating),
-          count: answers.filter(a => a === rating).length
-        }));
-        
-        return {
-          question,
-          average,
-          totalAnswers: answers.length,
-          distribution
-        };
-      })
-    : [];
-
-  // Response trend data (last 30 days)
-  const trendData = Array.from({ length: 30 }, (_, i) => {
-    const date = new Date();
-    date.setDate(date.getDate() - (29 - i));
-    const dateStr = date.toISOString().split('T')[0];
-    
-    const dayResponses = filteredResponses.filter(r => {
-      const responseDate = new Date(r.completedAt).toISOString().split('T')[0];
-      return responseDate === dateStr;
+  // The questions of the chosen survey as patients answered them, with every answer they could give
+  const questionAnalytics = useMemo(() => {
+    if (!selectedSurvey) return [];
+    const known = loadSurveys().flatMap((x) => x.questions);
+    const map = new Map<string, SurveyResponse['answers']>();
+    filteredResponses.forEach((r) => r.answers.forEach((a) => map.set(a.question, [...(map.get(a.question) ?? []), a])));
+    return [...map].map(([question, answers]) => {
+      const q = known.find((k) => k.questionEn.trim() === question);
+      const words = q ? answerOptions(q).en.filter((w) => w.trim()) : [];
+      const of = Math.max(...answers.map((a) => a.of));
+      return {
+        question, average: mean(answers.map((a) => a.score)), totalAnswers: answers.length,
+        distribution: Array.from({ length: of }, (_, i) => ({
+          rating: i + 1, label: answers.find((a) => a.n === i + 1 && a.of === of)?.text || (words.length === of ? words[i] : `${i + 1}`),
+          count: answers.filter((a) => a.n === i + 1 && a.of === of).length,
+        })),
+      };
     });
-    
-    return {
-      date: `${date.getMonth() + 1}/${date.getDate()}`,
-      responses: dayResponses.length,
-      avgScore: dayResponses.length > 0
-        ? dayResponses.reduce((sum, r) => {
-            const avg = r.answers.reduce((s, a) => s + a.answer, 0) / r.answers.length;
-            return sum + avg;
-          }, 0) / dayResponses.length
-        : 0
-    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [responses, selectedSurveyId, dateRange]);
+
+  // Response trend over the chosen days
+  const trendData = Array.from({ length: days }, (_, i) => {
+    const t = Date.now() - (days - 1 - i) * DAY, day = filteredResponses.filter((r) => localDay(r.completedAt) === localDay(t));
+    return { date: `${new Date(t).getMonth() + 1}/${new Date(t).getDate()}`, responses: day.length, avgScore: day.length ? Math.round(mean(day.map((r) => r.rating)) * 10) / 10 : null };
   });
 
-  // Patient type distribution
-  const patientTypeData = ['Kids', 'Adults', 'VIP'].map(type => ({
-    name: type,
-    value: filteredResponses.filter(r => r.patientType === type).length
-  }));
+  // Where the answers were given
+  const sourceData = Object.values(SENT_FROM).map(name => ({ name, value: filteredResponses.filter(r => r.sentFrom === name).length })).filter(d => d.value > 0);
 
   const COLORS = ['#4EBEE3', '#16274D', '#9CA3AF'];
 
   // Score distribution for all responses
   const scoreDistribution = [1, 2, 3, 4, 5].map(score => ({
     score: `${score} Star${score > 1 ? 's' : ''}`,
-    count: filteredResponses.filter(r => {
-      const avg = r.answers.reduce((s, a) => s + a.answer, 0) / r.answers.length;
-      return Math.round(avg) === score;
-    }).length
+    count: filteredResponses.filter(r => Math.round(r.rating) === score).length
   }));
 
   // ---- Export ----
@@ -343,14 +156,14 @@ export default function FeedbackReportPage() {
       ['Summary', 'All questions', 'Average score (1-5)', null, null, Math.round(averageScore * 100) / 100],
     ];
     scoreDistribution.forEach(d => rows.push(['Overall score distribution', 'Average score per response (rounded)', d.score, d.count, pct(d.count, totalResponses), null]));
-    patientTypeData.forEach(d => rows.push(['Responses by patient type', 'Patient type', d.name, d.value, pct(d.value, totalResponses), null]));
+    sourceData.forEach(d => rows.push(['Responses by screen', 'Sent from', d.name, d.value, pct(d.value, totalResponses), null]));
     questionAnalytics.forEach(qa => {
       qa.distribution.forEach(d => rows.push([
-        'Question analytics', qa.question.questionEn, d.label, d.count, pct(d.count, qa.totalAnswers), null
+        'Question analytics', qa.question, d.label, d.count, pct(d.count, qa.totalAnswers), null
       ]));
-      rows.push(['Question analytics', qa.question.questionEn, 'Total answers / average', qa.totalAnswers, null, Math.round(qa.average * 100) / 100]);
+      rows.push(['Question analytics', qa.question, 'Total answers / average', qa.totalAnswers, null, Math.round(qa.average * 100) / 100]);
     });
-    trendData.forEach(d => rows.push(['Response trend (last 30 days, ignores range)', d.date, 'Responses / average score', d.responses, null, Math.round(d.avgScore * 100) / 100]));
+    trendData.forEach(d => rows.push(['Response trend', d.date, 'Responses / average score', d.responses, null, d.avgScore]));
 
     downloadCsv(`${exportBaseName()}.csv`, rows);
     setShowExportMenu(false);
@@ -439,7 +252,7 @@ export default function FeedbackReportPage() {
                 Survey Report
               </h1>
               <p className="text-[14px] text-[#6B7280] font-['Poppins',sans-serif]">
-                Detailed analytics and insights from patient feedback surveys
+                {error ?? (status === 'connecting' ? 'Loading…' : 'What patients answered on their screens')}
               </p>
             </div>
           </div>
@@ -571,7 +384,7 @@ export default function FeedbackReportPage() {
         </div>
 
         {/* Exported area (PDF) */}
-        <div ref={reportRef} className="bg-[#f8f9fb]">
+        <div ref={reportRef} className={surveys.length === 0 ? 'hidden' : 'bg-[#f8f9fb]'}>
         {/* Report header: only rendered in the PDF */}
         <div data-export-only style={{ display: 'none' }} className="mb-6 pb-4 border-b-2 border-[#4EBEE3]">
           <h1 className="text-[26px] font-semibold text-[#16274D] font-['Poppins',sans-serif]">Survey Report</h1>
@@ -587,9 +400,7 @@ export default function FeedbackReportPage() {
               <div className="w-10 h-10 bg-[#4EBEE3]/10 rounded-lg flex items-center justify-center">
                 <Users size={20} className="text-[#4EBEE3]" strokeWidth={2} />
               </div>
-              <div className="text-[12px] text-green-600 font-medium bg-green-50 px-2 py-1 rounded font-['Poppins',sans-serif]">
-                +12%
-              </div>
+              <Change now={totalResponses} before={before(earlier.length)} />
             </div>
             <div className="text-[32px] font-['Poppins',sans-serif] text-[#0f1729] mb-1">
               {totalResponses}
@@ -604,12 +415,10 @@ export default function FeedbackReportPage() {
               <div className="w-10 h-10 bg-[#4EBEE3]/10 rounded-lg flex items-center justify-center">
                 <Star size={20} className="text-[#4EBEE3]" strokeWidth={2} />
               </div>
-              <div className="text-[12px] text-green-600 font-medium bg-green-50 px-2 py-1 rounded font-['Poppins',sans-serif]">
-                +0.3
-              </div>
+              <Change now={averageScore} before={before(mean(earlier.map((r) => r.rating)))} />
             </div>
             <div className="text-[32px] font-['Poppins',sans-serif] text-[#0f1729] mb-1">
-              {averageScore.toFixed(1)}
+              {totalResponses ? averageScore.toFixed(1) : '-'}
             </div>
             <div className="text-[14px] text-[#0f1729]/60 font-['Poppins',sans-serif]">
               Average Score
@@ -619,34 +428,30 @@ export default function FeedbackReportPage() {
           <div className="bg-white rounded-xl border border-[#4EBEE3]/30 shadow-sm p-6">
             <div className="flex items-center justify-between mb-4">
               <div className="w-10 h-10 bg-[#4EBEE3]/10 rounded-lg flex items-center justify-center">
-                <TrendingUp size={20} className="text-[#4EBEE3]" strokeWidth={2} />
+                <Smile size={20} className="text-[#4EBEE3]" strokeWidth={2} />
               </div>
-              <div className="text-[12px] text-green-600 font-medium bg-green-50 px-2 py-1 rounded font-['Poppins',sans-serif]">
-                +5%
-              </div>
+              <Change now={satisfiedOf(filteredResponses)} before={before(satisfiedOf(earlier))} unit="%" />
             </div>
             <div className="text-[32px] font-['Poppins',sans-serif] text-[#0f1729] mb-1">
-              {completionRate}%
+              {totalResponses ? `${Math.round(satisfiedOf(filteredResponses))}%` : '-'}
             </div>
             <div className="text-[14px] text-[#0f1729]/60 font-['Poppins',sans-serif]">
-              Completion Rate
+              Satisfied (4 or 5 of 5)
             </div>
           </div>
 
           <div className="bg-white rounded-xl border border-[#4EBEE3]/30 shadow-sm p-6">
             <div className="flex items-center justify-between mb-4">
               <div className="w-10 h-10 bg-[#4EBEE3]/10 rounded-lg flex items-center justify-center">
-                <Clock size={20} className="text-[#4EBEE3]" strokeWidth={2} />
+                <BedDouble size={20} className="text-[#4EBEE3]" strokeWidth={2} />
               </div>
-              <div className="text-[12px] text-green-600 font-medium bg-green-50 px-2 py-1 rounded font-['Poppins',sans-serif]">
-                -0.2m
-              </div>
+              <Change now={bedsOf(filteredResponses)} before={before(bedsOf(earlier))} />
             </div>
             <div className="text-[32px] font-['Poppins',sans-serif] text-[#0f1729] mb-1">
-              {avgCompletionTime}m
+              {bedsOf(filteredResponses)}
             </div>
             <div className="text-[14px] text-[#0f1729]/60 font-['Poppins',sans-serif]">
-              Avg. Time
+              Beds That Answered
             </div>
           </div>
         </div>
@@ -656,7 +461,7 @@ export default function FeedbackReportPage() {
           {/* Response Trend */}
           <div className="bg-white rounded-xl border border-[#4EBEE3]/30 shadow-sm p-6">
             <h3 className="text-[17px] font-semibold text-[#16274D] font-['Poppins',sans-serif] mb-6">
-              Response Trend (Last 30 Days)
+              Response Trend (Last {days} Days)
             </h3>
             <div className="h-[300px] min-h-[300px]">
               <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={300}>
@@ -694,6 +499,7 @@ export default function FeedbackReportPage() {
                   strokeWidth={3}
                   dot={{ fill: '#16274D', r: 4 }}
                   name="Avg Score"
+                  connectNulls
                   isAnimationActive={true}
                   animationBegin={200}
                   animationDuration={1500}
@@ -704,16 +510,16 @@ export default function FeedbackReportPage() {
             </div>
           </div>
 
-          {/* Patient Type Distribution */}
+          {/* Where the answers were given */}
           <div className="bg-white rounded-xl border border-[#4EBEE3]/30 shadow-sm p-6">
             <h3 className="text-[17px] font-semibold text-[#16274D] font-['Poppins',sans-serif] mb-6">
-              Responses by Patient Type
+              Responses by Screen
             </h3>
             <div className="h-[300px] min-h-[300px]">
               <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={300}>
               <PieChart>
                 <Pie
-                  data={patientTypeData}
+                  data={sourceData}
                   cx="50%"
                   cy="50%"
                   labelLine={false}
@@ -726,7 +532,7 @@ export default function FeedbackReportPage() {
                   animationDuration={1000}
                   animationEasing="ease-out"
                 >
-                  {patientTypeData.map((entry, index) => (
+                  {sourceData.map((entry, index) => (
                     <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                   ))}
                 </Pie>
@@ -792,7 +598,7 @@ export default function FeedbackReportPage() {
             
             <div className="space-y-6">
               {questionAnalytics.map((qa, index) => (
-                <div key={qa.question.id} className="border-b border-gray-200 pb-6 last:border-b-0 last:pb-0">
+                <div key={qa.question} className="border-b border-gray-200 pb-6 last:border-b-0 last:pb-0">
                   <div className="flex items-start justify-between mb-4">
                     <div className="flex-1">
                       <div className="flex items-center gap-3 mb-2">
@@ -800,7 +606,7 @@ export default function FeedbackReportPage() {
                           {index + 1}
                         </span>
                         <h4 className="text-[16px] font-medium text-[#0f1729] font-['Poppins',sans-serif]">
-                          {qa.question.questionEn}
+                          {qa.question}
                         </h4>
                       </div>
                       <p className="text-[13px] text-gray-500 font-['Poppins',sans-serif] ml-11">
@@ -859,10 +665,10 @@ export default function FeedbackReportPage() {
               <BarChart3 size={32} className="text-gray-400" strokeWidth={2} />
             </div>
             <h3 className="text-[17px] font-semibold text-[#16274D] font-['Poppins',sans-serif] mb-2">
-              No Survey Data Available
+              {status === 'connecting' ? 'Loading…' : 'No answers yet'}
             </h3>
             <p className="text-[14px] text-gray-500 font-['Poppins',sans-serif]">
-              Create surveys in the Feedback Manager to start collecting responses.
+              The report fills as soon as a patient answers a survey on a screen.
             </p>
           </div>
         )}

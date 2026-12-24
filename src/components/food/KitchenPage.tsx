@@ -8,7 +8,7 @@ import { servicePlace } from '../../services/careSuiteService';
 import { DataPill, SampleSwitch } from '../caresuite/LiveData';
 import { buildSheets, type Sheet } from './mealTicket';
 import { MealSheet, MealTicketPrintStyles } from './MealTicketSheet';
-import { cx, Btn, Badge, Card, FoodPage } from './foodAtoms';
+import { cx, Btn, Badge, Card, FoodPage, RatingBadge } from './foodAtoms';
 import PillTabs from '../PillTabs';
 import TableSortIcon from '../TableSortIcon';
 import { MultiSelectDropdown, SingleSelectDropdown } from '../UnifiedDropdown';
@@ -1371,6 +1371,7 @@ export default function KitchenPage({
                 Pending
               </button>
             )}
+            {o.status === 'Delivered' && o.rating && <div className="mt-1"><RatingBadge rating={o.rating} /></div>}
           </td>
           <td className="px-3 py-3 text-[12px]">
             {o.dietChanged ? (
@@ -2925,6 +2926,7 @@ export default function KitchenPage({
                             >
                               {statusMeta.label}
                             </span>
+                            {o.status === 'Delivered' && <RatingBadge rating={o.rating} />}
                           </div>
                           <div className="font-bold text-white text-[15px] truncate mt-1">
                             {displayName}

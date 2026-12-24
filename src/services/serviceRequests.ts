@@ -5,7 +5,7 @@
  */
 import { toast } from 'sonner@2.0.3';
 import { backendOn, currentSiteId, getAccess, supabase } from '../backend/sync';
-import { CARESUITE_EVENT, connectRequests, placeLabel, type CSRequest, type Priority, type RequestType, type ScreenPlatform } from './careSuiteService';
+import { CARESUITE_EVENT, connectRequests, placeLabel, type CSRequest, type DeliveryRating, type Priority, type RequestType, type ScreenPlatform } from './careSuiteService';
 
 const TABLE = 'service_requests';
 const KEEP = 1000;
@@ -25,14 +25,14 @@ interface Row {
   id: string; place: string; room: string; bed: string; mrn: string; source: ScreenPlatform; serial: string; note: string;
   items: { id: string; name_en: string; name_ar: string; category_id: string; type: RequestType; priority: Priority }[];
   priority: Priority; status: string; status_at: string; created_at: string; team_id: string | null; user_id: string | null;
-  history: { status: string; at: string; by?: string }[];
+  history: { status: string; at: string; by?: string }[]; rating: DeliveryRating | null;
 }
 export function fromRow(r: Row): CSRequest {
   const items = (r.items ?? []).map((i) => ({ id: i.id, nameEn: i.name_en, nameAr: i.name_ar, categoryId: i.category_id, type: i.type, priority: i.priority }));
   return {
     id: r.id, items, room: placeLabel(r.room, r.bed), place: r.place, mrn: r.mrn, source: r.source, serial: r.serial, comment: r.note || undefined,
     status: r.status, type: items[0]?.type ?? 'Service', priority: r.priority, createdAt: Date.parse(r.created_at), lastStatusChangeAt: Date.parse(r.status_at),
-    assignedTeamId: r.team_id, assignedUserId: r.user_id, history: (r.history ?? []).map((h) => ({ status: h.status, timestamp: Date.parse(h.at), by: h.by })),
+    assignedTeamId: r.team_id, assignedUserId: r.user_id, rating: r.rating, history: (r.history ?? []).map((h) => ({ status: h.status, timestamp: Date.parse(h.at), by: h.by })),
   };
 }
 const put = (r: CSRequest) => {

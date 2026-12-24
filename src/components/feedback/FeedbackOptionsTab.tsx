@@ -6,7 +6,9 @@ import {
 import { toast } from 'sonner@2.0.3';
 import InlineEditCell from '../InlineEditCell';
 import TableSortIcon from '../TableSortIcon';
-import { MultiSelectDropdown } from '../UnifiedDropdown';
+import { MultiSelectDropdown, SingleSelectDropdown } from '../UnifiedDropdown';
+import { loadRules } from '../../services/feedbackDefaults';
+import { setRules } from '../../services/feedbackScreens';
 import OptionIcon, { useBrandColors } from './OptionIcon';
 import PatientScreenPreview from './PatientScreenPreview';
 import InfoTip from './InfoTip';
@@ -49,6 +51,9 @@ const TYPE_PILL: Record<OptionType, string> = {
 const AUTO_RULE =
   'The screens adapt automatically. No active options: they have no survey. One: CareTV opens it directly. Two or more: they show as tiles in the order you set. CareInn15 always shows them as tiles, next to Concern and Appreciation.';
 
+/** How soon the same bed may answer the same survey again. */
+const AGAIN: [string, string][] = [['1', 'Every hour'], ['2', 'Every 2 hours'], ['3', 'Every 3 hours'], ['6', 'Every 6 hours'], ['12', 'Every 12 hours'], ['24', 'Once a day'], ['168', 'Once a week']];
+
 export default function FeedbackOptionsTab({
   options, setOptions, surveys, onPreviewSurvey, onRenameSurvey, onEditSurvey,
   onCreateSurvey, reopenWithSurveyId, onReopenHandled,
@@ -64,6 +69,7 @@ export default function FeedbackOptionsTab({
   const [showOrder, setShowOrder] = useState(false);
   const [imagePreview, setImagePreview] = useState<FeedbackOption | null>(null);
   const { primary } = useBrandColors();
+  const [every, setEvery] = useState(() => String(loadRules().every_hours));
 
   // back from "Create Survey": reopen the drawer with the new survey picked
   useEffect(() => {
@@ -283,6 +289,16 @@ export default function FeedbackOptionsTab({
           />
         </div>
         <div className="flex-1" />
+        <div className="flex items-center gap-2 text-[13px] text-[#16274D] font-['Poppins',sans-serif]">
+          Each survey can be answered
+          <InfoTip text="Counted for each bed and each survey. Until then the screen tells the patient when they can answer again. Thank-you cards and complaints have no limit." />
+          <SingleSelectDropdown
+            options={(AGAIN.some(([v]) => v === every) ? AGAIN : [...AGAIN, [every, `Every ${every} hours`]]).map(([value, label]) => ({ value, label }))}
+            value={every}
+            onChange={(v) => { setEvery(v); setRules({ every_hours: Number(v) }); toast.success('Saved. The screens follow it.'); }}
+            className="min-w-[160px]"
+          />
+        </div>
         <MultiSelectDropdown
           options={Object.values(OPTION_TYPE_LABELS)}
           selectedValues={filterTypes}

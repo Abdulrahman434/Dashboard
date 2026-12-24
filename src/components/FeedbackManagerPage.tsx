@@ -8,12 +8,13 @@ import { LangSwitch, PatientSurveyFlow, ScaledScreen, TerminalFrame } from './fe
 import FeedbackOptionsTab from './feedback/FeedbackOptionsTab';
 import { FeedbackOption, loadOptions, saveOptions, surveyShowsWelcome } from './feedback/feedbackOptions';
 import { ANSWER_SCALE_TEMPLATES, getInitialSurveys, toPatientSurvey, type Question, type Survey } from './feedback/surveys';
-import { firstOption } from '../services/feedbackDefaults';
+import { addStayOnce, firstOptions } from '../services/feedbackDefaults';
 import { useFeedbackToScreens } from '../services/feedbackScreens';
 
 export default function FeedbackManagerPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [surveys, setSurveys] = useState<Survey[]>(() => {
+    addStayOnce();
     const saved = localStorage.getItem('feedback-surveys');
     const dataVersion = localStorage.getItem('feedback-surveys-version');
     const currentVersion = '2025-update-illustrations';
@@ -41,8 +42,8 @@ export default function FeedbackManagerPage() {
 
   const [activeTab, setActiveTab] = useState<'options' | 'surveys'>('options');
 
-  // Feedback options (what the Feedback button shows). A hospital starts with the Patient Experience Survey, as its screens do.
-  const [options, setOptions] = useState<FeedbackOption[]>(() => loadOptions() ?? (surveys.some((sv) => sv.id === '1') ? [firstOption()] : []));
+  // Feedback options (what the Feedback button shows). A hospital starts with the ones its screens start with.
+  const [options, setOptions] = useState<FeedbackOption[]>(() => loadOptions() ?? firstOptions().filter((o) => surveys.some((sv) => sv.id === o.surveyId)));
   // A survey is "in use" while an active feedback option points at it. Its
   // stored status follows that (Feedback Report reads it), never set by hand.
   const surveysInUse = new Set(

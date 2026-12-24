@@ -1,4 +1,5 @@
-import { ArrowLeft, Check } from 'lucide-react';
+import { ArrowLeft, Check, PackageX, Star } from 'lucide-react';
+import type { DeliveryRating } from '../../services/careSuiteService';
 import { SingleSelectDropdown } from '../UnifiedDropdown';
 import { DAYS, canEditFood, useFoodSave } from './foodStore';
 
@@ -53,6 +54,16 @@ export function Toggle({ on, onClick, disabled }: any) {
       <span className={cx('absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all', on ? 'left-4' : 'left-0.5')} />
     </button>
   );
+}
+
+// ---- what the patient answered after a delivery ------------------------------
+
+export function RatingBadge({ rating }: { rating?: DeliveryRating | null }) {
+  if (!rating) return null;
+  const at = new Date(rating.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
+  return rating.received
+    ? <span title={`The patient rated it ${rating.score} of 5, ${at}`} className="inline-flex items-center gap-1 text-[12px] font-semibold px-2 py-[2px] rounded-full bg-[#fbf1de] text-[#b9770b] whitespace-nowrap"><Star size={12} className="fill-current" />{rating.score}/5</span>
+    : <span title={`The patient said it did not arrive, ${at}`} className="inline-flex items-center gap-1 text-[12px] font-semibold px-2 py-[2px] rounded-full bg-[#fcebe9] text-[#c0392b] whitespace-nowrap"><PackageX size={12} />Not received</span>;
 }
 
 // ---- chips -----------------------------------------------------------------

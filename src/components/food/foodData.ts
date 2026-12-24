@@ -1,3 +1,4 @@
+import type { DeliveryRating } from '../../services/careSuiteService';
 /**
  * foodData — the food list and its rules, without React or a server (so `npm test` can run it).
  *
@@ -489,6 +490,7 @@ export interface MealRow {
   source: 'bedside' | 'tv' | 'dashboard'; by_phone: boolean; eater: 'patient' | 'companion'; diet: string; meal: string;
   service_date: string; status: 'Submitted' | 'Printed' | 'Delivered' | 'Cancelled'; created_at: string;
   lines: { id: string; name_en: string; name_ar: string; section: string; section_en: string; section_ar: string }[];
+  rating: DeliveryRating | null;
 }
 export const mealByName = (food: any, en: string): string => food.mealMeta[en]?.id ?? '';
 const nameOf = (list: any[], id: string) => list.find((x) => x.id === id)?.en;
@@ -499,7 +501,7 @@ export function orderFromRow(food: any, r: MealRow): any {
   return {
     id: r.id, orderNo: r.no, name: r.name, eater: r.eater === 'companion' ? 'Guest' : 'Patient', room: r.room, bed: r.bed, _place: r.place, _mrn: r.mrn,
     diet: nameOf(food.diets, r.diet) ?? r.diet, meal: food.meals.find((en: string) => mealByName(food, en) === r.meal) ?? r.meal,
-    date: r.service_date, time: `${two(at.getHours())}:${two(at.getMinutes())}`, status: r.status, source: r.source, byPhone: r.by_phone,
+    date: r.service_date, time: `${two(at.getHours())}:${two(at.getMinutes())}`, status: r.status, source: r.source, byPhone: r.by_phone, rating: r.rating,
     lines: r.lines.map((l) => [nameOf(food.sections, l.section) ?? l.section_en, nameOf(food.dishes, l.id) ?? l.name_en]),
   };
 }

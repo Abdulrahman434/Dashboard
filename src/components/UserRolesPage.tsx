@@ -160,6 +160,14 @@ const DASHBOARD_PERMISSION_MODULES: PermissionModule[] = [
     ]
   },
   {
+    id: 'thanks-complaints',
+    name: 'Thanks & Complaints',
+    permissions: [
+      { id: 'thanks-complaints-view', label: 'View' },
+      { id: 'thanks-complaints-edit', label: 'Edit' }
+    ]
+  },
+  {
     id: 'hospital-profile',
     name: 'Hospital Profile',
     permissions: [

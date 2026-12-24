@@ -73,6 +73,8 @@ create table if not exists public.meal_orders (
   history jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now()
 );
+-- What the patient said once it was delivered (delivery_rate, feedback.sql): { received, score 1-5, at, source }.
+alter table public.meal_orders add column if not exists rating jsonb;
 create index if not exists meal_orders_site_date on public.meal_orders (site, service_date);
 create unique index if not exists meal_orders_open on public.meal_orders (site, place, service_date, meal, eater) where status = 'Submitted';
 alter table public.meal_orders enable row level security;
@@ -105,6 +107,7 @@ begin
   elsif new.status is distinct from old.status then
     new.status_at := now();
     new.history := old.history || jsonb_strip_nulls(jsonb_build_object('status', new.status, 'at', now(), 'by', who));
+    new.rating := null; -- brought again: the patient is asked again
   elsif new.lines is distinct from old.lines then
     new.history := old.history || jsonb_strip_nulls(jsonb_build_object('status', 'Changed', 'at', now(), 'by', who));
   end if;
@@ -156,7 +159,8 @@ language plpgsql security definer set search_path = public as $$
 declare b public.service_beds := public.service_bed(p_site, p_place, p_mrn); rows jsonb;
 begin
   select coalesce(jsonb_agg(jsonb_build_object('id', q.id, 'no', q.no, 'date', q.service_date, 'meal', q.meal, 'eater', q.eater,
-      'diet', q.diet, 'items', q.lines, 'status', q.status, 'by_phone', q.by_phone, 'created_at', q.created_at, 'status_at', q.status_at)
+      'diet', q.diet, 'items', q.lines, 'status', q.status, 'by_phone', q.by_phone, 'created_at', q.created_at, 'status_at', q.status_at,
+      'rated', q.rating is not null)
       order by q.service_date, q.created_at), '[]'::jsonb) into rows
   from public.meal_orders q
   where q.site = p_site and q.place = p_place and q.status <> 'Cancelled'

@@ -1,236 +1,49 @@
-import { useState, useEffect } from 'react';
-import { Plus, Search, Trash2, Bell, ChevronLeft, ChevronRight, Calendar as CalendarIcon, List, Clock, Users, X, Edit3, Repeat, Send, RefreshCw } from 'lucide-react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Plus, Search, Trash2, Bell, ChevronLeft, ChevronRight, Calendar as CalendarIcon, List, Clock, Users, X, Edit3, Repeat, Send, RefreshCw, Tv } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
-import { SingleSelectDropdown } from './UnifiedDropdown';
+import { MultiSelectDropdown, SingleSelectDropdown } from './UnifiedDropdown';
+import { useAdminDb } from '../admin/store/adminStore';
+import { currentSiteId } from '../backend/sync';
+import { placeLabel } from '../services/careSuiteService';
+import { getTabletFields } from '../usage/overrides';
+import { DAY_NAMES, READY_MESSAGES, deleteNotice, dueOn, hospitalNow, isSent, saveNotice, useNotices, type Notice, type NoticeDraft } from '../services/screenNotifications';
 
-interface Notification {
-  id: string;
-  titleEn: string;
-  titleAr: string;
-  bodyEn: string;
-  bodyAr: string;
-  audience: string[];
-  recipientType?: 'patient-groups' | 'hospital-wards';
-  selectedGroups?: string[];
-  selectedWards?: string[];
-  status: 'Sent' | 'Scheduled';
-  timestamp: string;
-  scheduleDate?: string;
-  scheduleTime?: string;
-  scheduleType?: 'custom' | 'admission' | 'discharge';
-  sendOption?: 'now' | 'schedule' | 'recurring';
-  recurringFrequency?: 'daily' | 'weekly' | 'monthly' | 'yearly';
-  recurringDays?: string[];
-  recurringDayOfMonth?: number;
-  recurringEndDate?: string;
-  targeted?: number;
-  delivered?: number;
-  acknowledged?: number;
-}
+/** Monitoring → Notifications: messages to the hospital's screens, now, at a time, or repeating. */
 
-const getInitialNotifications = (): Notification[] => [
-  {
-    id: '1',
-    titleEn: 'Ramadan Mubarak',
-    titleAr: 'رمضان مبارك',
-    bodyEn: '🌙 We wish you a blessed Ramadan. May this month bring you comfort and peace during your stay.',
-    bodyAr: '🌙 نتمنى لكم رمضان مباركاً. نسأل الله أن يحمل لكم هذا الشهر الراحة والطمأنينة خلال إامتكم.',
-    audience: ['Adults', 'Kids', 'VIP'],
-    recipientType: 'patient-groups',
-    selectedGroups: ['Adults', 'Kids', 'VIP'],
-    status: 'Scheduled',
-    timestamp: '2025-03-01 09:00',
-    scheduleDate: '2025-03-01',
-    scheduleTime: '09:00',
-    scheduleType: 'custom',
-    sendOption: 'schedule',
-    targeted: 150,
-    delivered: 0,
-    acknowledged: 0
-  },
-  {
-    id: '2',
-    titleEn: 'Eid Al-Fitr Greetings',
-    titleAr: 'تهاني عيد الفطر',
-    bodyEn: '🌙 Warm wishes of Happy Eid. May your day be filled with comfort and happiness.',
-    bodyAr: '🌙 أطيب الأمنيات لكم بعيد فطر سعيد. نتمنى لكم يوماً مليئاً بالراحة والفرح.',
-    audience: ['Adults', 'Kids', 'VIP'],
-    recipientType: 'patient-groups',
-    selectedGroups: ['Adults', 'Kids', 'VIP'],
-    status: 'Scheduled',
-    timestamp: '2025-03-31 08:00',
-    scheduleDate: '2025-03-31',
-    scheduleTime: '08:00',
-    scheduleType: 'custom',
-    sendOption: 'schedule',
-    targeted: 150,
-    delivered: 0,
-    acknowledged: 0
-  },
-  {
-    id: '3',
-    titleEn: 'Happy Saudi National Day',
-    titleAr: 'اليوم الوطني السعودي',
-    bodyEn: '🇸🇦 Celebrating the spirit of unity and progress. Wishing everyone a wonderful National Day.',
-    bodyAr: '🇸🇦 نحتفل بروح الوحدة والتقدم. نتمنى للجميع يومًا وطنيًا سعيدًا.',
-    audience: ['Adults', 'Kids', 'VIP'],
-    recipientType: 'patient-groups',
-    selectedGroups: ['Adults', 'Kids', 'VIP'],
-    status: 'Scheduled',
-    timestamp: '2025-09-23 10:00',
-    scheduleDate: '2025-09-23',
-    scheduleTime: '10:00',
-    scheduleType: 'custom',
-    sendOption: 'schedule',
-    targeted: 150,
-    delivered: 0,
-    acknowledged: 0
-  },
-  {
-    id: '4',
-    titleEn: 'Good Night, Little Hero',
-    titleAr: 'تصبح على خير أيها البطل الصغير',
-    bodyEn: '⭐ Rest well… tomorrow is a new day full of magic and adventures.',
-    bodyAr: '⭐ نم قرير العين… غدًا يوم جديد مليء بالسحر والمغامرات.',
-    audience: ['Kids'],
-    recipientType: 'patient-groups',
-    selectedGroups: ['Kids'],
-    status: 'Scheduled',
-    timestamp: '2025-12-15 20:00',
-    scheduleDate: '2025-12-15',
-    scheduleTime: '20:00',
-    scheduleType: 'custom',
-    sendOption: 'schedule',
-    recurringFrequency: 'daily',
-    targeted: 45,
-    delivered: 0,
-    acknowledged: 0
-  },
-  {
-    id: '5',
-    titleEn: 'New Game Added',
-    titleAr: 'لعبة جديدة متاحة',
-    bodyEn: '🎮 Candy Crush has been added to your entertainment system. Enjoy playing!',
-    bodyAr: '🎮 تمت إضافة لعبة Candy Crush إلى نظام الترفيه. استمتع باللعب!',
-    audience: ['Adults', 'Kids', 'VIP'],
-    recipientType: 'patient-groups',
-    selectedGroups: ['Adults', 'Kids', 'VIP'],
-    status: 'Sent',
-    timestamp: '2025-12-10 12:00',
-    scheduleDate: '2025-12-10',
-    scheduleTime: '12:00',
-    scheduleType: 'custom',
-    sendOption: 'now',
-    targeted: 230,
-    delivered: 228,
-    acknowledged: 195
-  },
-  {
-    id: '6',
-    titleEn: 'Ramadan Visit Hours Update',
-    titleAr: 'تحديث ساعات الزيارة في رمضان',
-    bodyEn: '🌙 During Ramadan, visiting hours are adjusted to 4:00 PM - 9:00 PM. Thank you for your understanding.',
-    bodyAr: '🌙 خلال شهر رمضان، تم تعديل ساعات الزيارة لتكون من 4:00 م - 9:00 م. شكراً لتفهمكم.',
-    audience: ['Adults', 'VIP'],
-    recipientType: 'patient-groups',
-    selectedGroups: ['Adults', 'VIP'],
-    status: 'Sent',
-    timestamp: '2025-12-09 14:00',
-    scheduleDate: '2025-12-09',
-    scheduleTime: '14:00',
-    scheduleType: 'custom',
-    sendOption: 'now',
-    targeted: 120,
-    delivered: 118,
-    acknowledged: 103
-  },
-  {
-    id: '7',
-    titleEn: 'Morning Greeting',
-    titleAr: 'تحية الصباح',
-    bodyEn: '☀️ Good morning! We wish you a comfortable and pleasant day.',
-    bodyAr: '☀️ صباح الخير! نتمنى لك يوماً مريحاً وممتعاً.',
-    audience: ['Adults', 'Kids', 'VIP'],
-    recipientType: 'patient-groups',
-    selectedGroups: ['Adults', 'Kids', 'VIP'],
-    status: 'Scheduled',
-    timestamp: '2025-12-20 08:00',
-    scheduleDate: '2025-12-20',
-    scheduleTime: '08:00',
-    scheduleType: 'custom',
-    sendOption: 'schedule',
-    recurringFrequency: 'daily',
-    targeted: 200,
-    delivered: 0,
-    acknowledged: 0
-  },
-  {
-    id: '8',
-    titleEn: 'Post-Surgery Care Instructions',
-    titleAr: 'تعليمات الرعاية بعد الجراحة',
-    bodyEn: 'Please follow the post-operative care guidelines provided by your surgeon. Contact us if you experience any unusual symptoms.',
-    bodyAr: 'يرجى اتباع إرشادات الرعاية بعد العملية المقدمة من الجراح. اتصل بنا إذا واجهت أي أعراض غير عادية.',
-    audience: ['Adults'],
-    recipientType: 'patient-groups',
-    selectedGroups: ['Adults'],
-    status: 'Scheduled',
-    timestamp: '2025-12-14 10:00',
-    scheduleDate: '2025-12-14',
-    scheduleTime: '10:00',
-    scheduleType: 'custom',
-    sendOption: 'schedule',
-    targeted: 28,
-    delivered: 0,
-    acknowledged: 0
-  }
-];
+type Status = 'Sent' | 'Scheduled';
+const statusOf = (n: NoticeDraft): Status => (isSent(n) ? 'Sent' : 'Scheduled');
+const dayOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const isPast = (d: Date | null) => !!d && dayOf(d) < hospitalNow().date;
+const shownText = (n: Notice) => (n.repeat ? (n.shown ? `Shown ${n.shown} ${n.shown === 1 ? 'time' : 'times'}` : 'Not shown yet') : n.shown ? `Shown on ${n.shown} ${n.shown === 1 ? 'screen' : 'screens'}` : 'Not shown on any screen yet');
+
+/** "101, 102-1": a room, or one bed of a room. */
+const readRooms = (text: string) => text.split(/[,،\n]/).map((x) => x.trim()).filter(Boolean).map((x) => { const m = /^(.*\S)\s*-\s*(\d{1,2})$/.exec(x); return m ? { room: m[1], bed: m[2] } : { room: x, bed: '' }; });
+
+type To = 'all' | 'groups' | 'rooms';
+interface Form extends NoticeDraft { to: To; roomsText: string; now: boolean }
+const emptyForm = (date = ''): Form => ({
+  titleEn: '', titleAr: '', bodyEn: '', bodyAr: '', showAs: 'card', groups: [], rooms: [], date, time: date ? '09:00' : '', repeat: null, days: [], day: null, until: null,
+  to: 'all', roomsText: '', now: false,
+});
 
 export default function NotificationsPageCalendar() {
-  const [notifications, setNotifications] = useState<Notification[]>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('careinn_notifications_calendar');
-      if (saved) {
-        try {
-          return JSON.parse(saved);
-        } catch {
-          return getInitialNotifications();
-        }
-      }
-    }
-    return getInitialNotifications();
-  });
-
+  const { rows: notifications, status, error } = useNotices();
+  const site = currentSiteId();
+  const { groups: allGroups } = useAdminDb();
+  const groups = useMemo(() => allGroups.filter((g) => g.orgId === site && g.active !== false), [allGroups, site]);
+  const audience = (n: NoticeDraft) => [
+    ...n.groups.map((id) => groups.find((g) => g.id === id)?.name ?? 'Deleted group'),
+    ...n.rooms.map((r) => (r.bed ? placeLabel(r.room, r.bed) : `Room ${r.room}`)),
+  ].join(', ') || 'All rooms';
+  const [saving, setSaving] = useState(false);
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('calendar');
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<'All' | 'Sent' | 'Scheduled'>('All');
   const [showAddEditModal, setShowAddEditModal] = useState(false);
-  const [editingNotification, setEditingNotification] = useState<Notification | null>(null);
-  const [showDatePopup, setShowDatePopup] = useState(false);
-  const [popupDate, setPopupDate] = useState<Date | null>(null);
-  const [formData, setFormData] = useState({
-    titleEn: '',
-    titleAr: '',
-    bodyEn: '',
-    bodyAr: '',
-    selectedGroups: [] as string[],
-    scheduleDate: '',
-    scheduleTime: '',
-    status: 'Scheduled' as 'Send Now' | 'Scheduled',
-    isRecurring: false,
-    recurringType: 'daily' as 'daily' | 'weekly' | 'monthly' | 'yearly',
-    recurringDays: [] as string[], // For weekly: ['Mon', 'Wed', 'Fri']
-    recurringDayOfMonth: 1, // For monthly: 1-31
-    recurringEndDate: '', // Optional end date for recurring
-  });
-
-  // Save to localStorage
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('careinn_notifications_calendar', JSON.stringify(notifications));
-    }
-  }, [notifications]);
+  const [editingNotification, setEditingNotification] = useState<Notice | null>(null);
+  const [formData, setFormData] = useState<Form>(emptyForm);
 
   // Filter notifications
   const filteredNotifications = notifications.filter(n => {
@@ -240,15 +53,10 @@ export default function NotificationsPageCalendar() {
       n.titleAr.includes(searchQuery) ||
       n.bodyAr.includes(searchQuery);
     
-    const matchesStatus = filterStatus === 'All' || n.status === filterStatus;
+    const matchesStatus = filterStatus === 'All' || statusOf(n) === filterStatus;
     
     return matchesSearch && matchesStatus;
   });
-
-  // For calendar view, only show scheduled notifications (not "Send Now" ones)
-  const calendarNotifications = notifications.filter(n => 
-    n.status === 'Scheduled' && n.scheduleDate && n.scheduleTime
-  );
 
   // Calendar helpers
   const getDaysInMonth = (date: Date) => {
@@ -262,76 +70,7 @@ export default function NotificationsPageCalendar() {
     return { daysInMonth, startingDayOfWeek, year, month };
   };
 
-  // Check if a recurring notification occurs on a given date
-  const notificationOccursOnDate = (notification: Notification, date: Date): boolean => {
-    if (!notification.scheduleDate || !notification.recurringFrequency) {
-      return false;
-    }
-
-    const startDate = new Date(notification.scheduleDate);
-    startDate.setHours(0, 0, 0, 0);
-    const checkDate = new Date(date);
-    checkDate.setHours(0, 0, 0, 0);
-
-    // Check if date is before start date
-    if (checkDate < startDate) {
-      return false;
-    }
-
-    // Check if date is after end date (if specified)
-    if (notification.recurringEndDate) {
-      const endDate = new Date(notification.recurringEndDate);
-      endDate.setHours(0, 0, 0, 0);
-      if (checkDate > endDate) {
-        return false;
-      }
-    }
-
-    // Check based on frequency type
-    switch (notification.recurringFrequency) {
-      case 'daily':
-        return true;
-
-      case 'weekly':
-        if (!notification.recurringDays || notification.recurringDays.length === 0) {
-          return false;
-        }
-        const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-        const dayName = dayNames[checkDate.getDay()];
-        return notification.recurringDays.includes(dayName);
-
-      case 'monthly':
-        if (!notification.recurringDayOfMonth) {
-          return false;
-        }
-        return checkDate.getDate() === notification.recurringDayOfMonth;
-
-      case 'yearly':
-        return checkDate.getMonth() === startDate.getMonth() && 
-               checkDate.getDate() === startDate.getDate();
-
-      default:
-        return false;
-    }
-  };
-
-  const getNotificationsForDate = (date: Date) => {
-    const dateStr = date.toISOString().split('T')[0];
-    
-    return filteredNotifications.filter(n => {
-      // Direct match
-      if (n.scheduleDate === dateStr) {
-        return true;
-      }
-      
-      // Recurring match
-      if (n.recurringFrequency && notificationOccursOnDate(n, date)) {
-        return true;
-      }
-      
-      return false;
-    });
-  };
+  const getNotificationsForDate = (date: Date) => filteredNotifications.filter((n) => dueOn(n, dayOf(date)));
 
   const { daysInMonth, startingDayOfWeek, year, month } = getDaysInMonth(currentDate);
 
@@ -367,228 +106,58 @@ export default function NotificationsPageCalendar() {
   };
 
   // Calculate metrics
-  const totalScheduled = notifications.filter(n => n.status === 'Scheduled').length;
-  const totalSent = notifications.filter(n => n.status === 'Sent').length;
-  const upcomingThisMonth = notifications.filter(n => {
-    if (n.status !== 'Scheduled' || !n.scheduleDate) return false;
-    const notifDate = new Date(n.scheduleDate);
-    return notifDate.getMonth() === month && notifDate.getFullYear() === year;
-  }).length;
-  const sentThisMonth = notifications.filter(n => {
-    if (n.status !== 'Sent' || !n.scheduleDate) return false;
-    const notifDate = new Date(n.scheduleDate);
-    return notifDate.getMonth() === month && notifDate.getFullYear() === year;
-  }).length;
+  const totalScheduled = notifications.filter((n) => statusOf(n) === 'Scheduled').length;
+  const totalSent = notifications.length - totalScheduled;
+  const inMonth = (n: Notice) => Array.from({ length: daysInMonth }, (_, i) => dayOf(new Date(year, month, i + 1))).filter((d) => dueOn(n, d));
+  const now = hospitalNow();
+  const passed = (n: Notice, d: string) => d < now.date || (d === now.date && n.time <= now.time);
+  const upcomingThisMonth = notifications.reduce((sum, n) => sum + inMonth(n).filter((d) => !passed(n, d)).length, 0);
+  const sentThisMonth = notifications.reduce((sum, n) => sum + inMonth(n).filter((d) => passed(n, d)).length, 0);
 
   // Modal handlers
-  const openAddModal = () => {
-    setEditingNotification(null);
-    setFormData({
-      titleEn: '',
-      titleAr: '',
-      bodyEn: '',
-      bodyAr: '',
-      selectedGroups: [],
-      scheduleDate: '',
-      scheduleTime: '',
-      status: 'Scheduled',
-      isRecurring: false,
-      recurringType: 'daily',
-      recurringDays: [],
-      recurringDayOfMonth: 1,
-      recurringEndDate: '',
-    });
-    setShowAddEditModal(true);
-  };
+  const openForm = (form: Form, editing: Notice | null = null) => { setEditingNotification(editing); setFormData(form); setShowAddEditModal(true); };
+  const openAddModal = () => openForm(emptyForm());
+  const openAddModalForDate = (date: Date) => openForm(emptyForm(dayOf(date)));
+  const openEditModal = (n: Notice) => openForm({
+    ...n, to: n.groups.length ? 'groups' : n.rooms.length ? 'rooms' : 'all', roomsText: n.rooms.map((r) => (r.bed ? `${r.room}-${r.bed}` : r.room)).join(', '), now: false,
+  }, n);
 
-  const openAddModalForDate = (date: Date) => {
-    const dateStr = date.toISOString().split('T')[0];
-    setEditingNotification(null);
-    setFormData({
-      titleEn: '',
-      titleAr: '',
-      bodyEn: '',
-      bodyAr: '',
-      selectedGroups: [],
-      scheduleDate: dateStr,
-      scheduleTime: '09:00',
-      status: 'Scheduled',
-      isRecurring: false,
-      recurringType: 'daily',
-      recurringDays: [],
-      recurringDayOfMonth: 1,
-      recurringEndDate: '',
-    });
-    setShowAddEditModal(true);
-  };
-
-  const openEditModal = (notification: Notification) => {
-    setEditingNotification(notification);
-    setFormData({
-      titleEn: notification.titleEn,
-      titleAr: notification.titleAr,
-      bodyEn: notification.bodyEn,
-      bodyAr: notification.bodyAr,
-      selectedGroups: notification.selectedGroups || [],
-      scheduleDate: notification.scheduleDate || '',
-      scheduleTime: notification.scheduleTime || '',
-      status: notification.status,
-      isRecurring: !!notification.recurringFrequency,
-      recurringType: notification.recurringFrequency || 'daily',
-      recurringDays: notification.recurringDays || [],
-      recurringDayOfMonth: notification.recurringDayOfMonth || 1,
-      recurringEndDate: notification.recurringEndDate || '',
-    });
-    setShowAddEditModal(true);
-  };
-
-  const handleSaveNotification = () => {
-    // Validation
-    if (!formData.titleEn.trim() || !formData.titleAr.trim()) {
-      toast.error('Please provide both English and Arabic titles');
-      return;
+  const handleSaveNotification = async () => {
+    const f = formData;
+    if (!f.titleEn.trim() || !f.titleAr.trim()) return void toast.error('Please provide both English and Arabic titles');
+    if (!!f.bodyEn.trim() !== !!f.bodyAr.trim()) return void toast.error('Please provide the message in both English and Arabic');
+    const rooms = f.to === 'rooms' ? readRooms(f.roomsText) : [];
+    if (f.to === 'groups' && !f.groups.length) return void toast.error('Please select at least one group');
+    if (f.to === 'rooms' && !rooms.length) return void toast.error('Please write at least one room');
+    if (!f.now) {
+      if (!f.date || !f.time) return void toast.error('Please provide schedule date and time');
+      if (!f.repeat && isSent(f)) return void toast.error('This time has passed. Choose a later one, or Send Now');
+      if (f.repeat === 'weekly' && !f.days.length) return void toast.error('Please select at least one day for weekly recurrence');
     }
-    if (!formData.bodyEn.trim() || !formData.bodyAr.trim()) {
-      toast.error('Please provide both English and Arabic messages');
-      return;
-    }
-    if (formData.selectedGroups.length === 0) {
-      toast.error('Please select at least one audience group');
-      return;
-    }
-    
-    // Only validate date/time if not "Send Now"
-    if (formData.status === 'Scheduled') {
-      if (!formData.scheduleDate || !formData.scheduleTime) {
-        toast.error('Please provide schedule date and time');
-        return;
-      }
-      
-      // Validate recurring settings
-      if (formData.isRecurring) {
-        if (formData.recurringType === 'weekly' && formData.recurringDays.length === 0) {
-          toast.error('Please select at least one day for weekly recurrence');
-          return;
-        }
-      }
-    }
-
-    if (editingNotification) {
-      // Update existing
-      setNotifications(notifications.map(n => 
-        n.id === editingNotification.id
-          ? {
-              ...n,
-              titleEn: formData.titleEn,
-              titleAr: formData.titleAr,
-              bodyEn: formData.bodyEn,
-              bodyAr: formData.bodyAr,
-              audience: formData.selectedGroups,
-              selectedGroups: formData.selectedGroups,
-              scheduleDate: formData.scheduleDate,
-              scheduleTime: formData.scheduleTime,
-              timestamp: `${formData.scheduleDate} ${formData.scheduleTime}`,
-              status: formData.status,
-              recurringFrequency: formData.isRecurring ? formData.recurringType : undefined,
-              recurringDays: formData.isRecurring && formData.recurringType === 'weekly' ? formData.recurringDays : undefined,
-              recurringDayOfMonth: formData.isRecurring && formData.recurringType === 'monthly' ? formData.recurringDayOfMonth : undefined,
-              recurringEndDate: formData.isRecurring ? formData.recurringEndDate : undefined,
-            }
-          : n
-      ));
-      toast.success('Notification updated successfully');
-    } else {
-      // Add new
-      const newNotification: Notification = {
-        id: Date.now().toString(),
-        titleEn: formData.titleEn,
-        titleAr: formData.titleAr,
-        bodyEn: formData.bodyEn,
-        bodyAr: formData.bodyAr,
-        audience: formData.selectedGroups,
-        selectedGroups: formData.selectedGroups,
-        recipientType: 'patient-groups',
-        status: formData.status,
-        timestamp: `${formData.scheduleDate} ${formData.scheduleTime}`,
-        scheduleDate: formData.scheduleDate,
-        scheduleTime: formData.scheduleTime,
-        scheduleType: 'custom',
-        sendOption: formData.status === 'Scheduled' ? 'schedule' : 'now',
-        recurringFrequency: formData.isRecurring ? formData.recurringType : undefined,
-        recurringDays: formData.isRecurring && formData.recurringType === 'weekly' ? formData.recurringDays : undefined,
-        recurringDayOfMonth: formData.isRecurring && formData.recurringType === 'monthly' ? formData.recurringDayOfMonth : undefined,
-        recurringEndDate: formData.isRecurring ? formData.recurringEndDate : undefined,
-        targeted: formData.selectedGroups.length * 50, // Mock data
-        delivered: formData.status === 'Sent' ? formData.selectedGroups.length * 48 : 0,
-        acknowledged: formData.status === 'Sent' ? formData.selectedGroups.length * 40 : 0,
-      };
-      setNotifications([...notifications, newNotification]);
-      toast.success(formData.isRecurring ? 'Recurring notification created successfully' : 'Notification created successfully');
-    }
-
+    setSaving(true);
+    const saved = await saveNotice({ ...f, ...(f.now ? { ...hospitalNow(), repeat: null } : {}), groups: f.to === 'groups' ? f.groups : [], rooms }, editingNotification?.id);
+    setSaving(false);
+    if (!saved) return;
+    toast.success(f.now ? 'Sent to the screens' : editingNotification ? 'Notification updated' : f.repeat ? 'Repeating notification scheduled' : 'Notification scheduled');
     setShowAddEditModal(false);
     setEditingNotification(null);
   };
 
-  const handleDeleteNotification = (id: string) => {
-    setNotifications(notifications.filter(n => n.id !== id));
-    toast.success('Notification deleted');
+  const handleDeleteNotification = async (n: Notice) => {
+    if (await deleteNotice(n.id)) toast.success('Notification deleted', { action: { label: 'Undo', onClick: () => void saveNotice(n) } });
   };
-
-  const handleSendAgain = (notification: Notification) => {
-    const newNotification: Notification = {
-      ...notification,
-      id: Date.now().toString(),
-      status: 'Sent',
-      timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
-      scheduleDate: new Date().toISOString().split('T')[0],
-      scheduleTime: new Date().toTimeString().slice(0, 5),
-    };
-    setNotifications([...notifications, newNotification]);
-    toast.success('Notification sent again successfully');
+  /** One that repeats keeps its times, so a copy goes out now. */
+  const sendNow = async (n: Notice, copy: boolean) => {
+    if (await saveNotice({ ...n, ...hospitalNow(), repeat: null }, copy || n.repeat ? undefined : n.id)) toast.success('Sent to the screens');
   };
-
-  const handleSendNow = (notification: Notification) => {
-    setNotifications(notifications.map(n => 
-      n.id === notification.id 
-        ? {
-            ...n,
-            status: 'Sent' as const,
-            timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
-            scheduleDate: new Date().toISOString().split('T')[0],
-            scheduleTime: new Date().toTimeString().slice(0, 5),
-            delivered: n.targeted,
-            acknowledged: Math.floor(n.targeted * 0.8),
-          }
-        : n
-    ));
-    toast.success('Notification sent successfully');
-  };
-
-  const toggleGroup = (group: string) => {
-    setFormData(prev => ({
-      ...prev,
-      selectedGroups: prev.selectedGroups.includes(group)
-        ? prev.selectedGroups.filter(g => g !== group)
-        : [...prev.selectedGroups, group]
-    }));
-  };
-
-  const patientGroups = ['Adults', 'Kids', 'VIP'];
 
   // Handle date click - Google Calendar style
   const handleDateClick = (date: Date) => {
-    // Check if date is in the past
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const clickedDate = new Date(date);
-    clickedDate.setHours(0, 0, 0, 0);
-    
     const dayNotifications = getNotificationsForDate(date);
     
     if (dayNotifications.length === 0) {
       // Empty date - check if it's past
-      if (clickedDate < today) {
+      if (isPast(date)) {
         toast.error('Cannot add notifications to past dates');
         return;
       }
@@ -600,21 +169,41 @@ export default function NotificationsPageCalendar() {
     }
   };
 
-  // Get today's date string for min date validation
-  const getTodayDateString = () => {
-    const today = new Date();
-    return today.toISOString().split('T')[0];
+  const card = (n: Notice, compact = false) => {
+    const sent = statusOf(n) === 'Sent';
+    const act = (label: string, icon: ReactNode, onClick: () => void, tone: string) => (
+      <button key={label} onClick={onClick} title={label} className={`flex items-center gap-1.5 rounded-lg transition-colors font-['Poppins',sans-serif] font-medium ${compact ? 'px-2 py-1 text-[11px]' : 'px-3 py-2 text-[13px]'} ${tone}`}>{icon}{label}</button>
+    );
+    const s = compact ? 12 : 16;
+    return (
+      <div key={n.id} className={`rounded-lg border-2 transition-all ${compact ? 'p-3' : 'p-4'} ${sent ? 'bg-green-50 border-green-200' : 'bg-[#4EBEE3]/5 border-[#4EBEE3]/30 hover:border-[#4EBEE3]'}`}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex-1 min-w-0 font-['Poppins',sans-serif]">
+            <h4 className={`font-semibold text-[#16274D] ${compact ? 'text-[13px]' : 'text-[15px]'}`}>{n.titleEn}</h4>
+            <h4 className={`font-semibold text-[#16274D]/80 mb-1 ${compact ? 'text-[12px]' : 'text-[14px]'}`} dir="rtl">{n.titleAr}</h4>
+            {n.bodyEn && <p className={`text-gray-600 ${compact ? 'text-[12px] line-clamp-2' : 'text-[13px]'}`}>{n.bodyEn}</p>}
+            {n.bodyAr && <p className={`text-gray-500 ${compact ? 'text-[11px] line-clamp-2' : 'text-[12px]'}`} dir="rtl">{n.bodyAr}</p>}
+          </div>
+          <span className={`px-2 py-1 rounded-full font-['Poppins',sans-serif] font-medium shrink-0 ${compact ? 'text-[10px]' : 'text-[11px]'} ${sent ? 'bg-green-200 text-green-800' : 'bg-[#4EBEE3]/20 text-[#1d7da3]'}`}>{sent ? 'Sent' : 'Scheduled'}</span>
+        </div>
+        <div className={`flex items-center flex-wrap gap-x-4 gap-y-1 mt-2 text-gray-600 font-['Poppins',sans-serif] ${compact ? 'text-[11px]' : 'text-[12px]'}`}>
+          {!compact && <span className="flex items-center gap-1"><CalendarIcon size={14} />{n.date}</span>}
+          <span className="flex items-center gap-1"><Clock size={14} />{n.time}</span>
+          {n.repeat && <span className="flex items-center gap-1 text-purple-600"><Repeat size={14} /><span className="capitalize">{n.repeat}</span></span>}
+          <span className="flex items-center gap-1"><Users size={14} />{audience(n)}</span>
+          {(sent || n.shown > 0) && <span className={`flex items-center gap-1 ${n.shown ? 'text-green-700' : 'text-[#b9770b]'}`}><Tv size={14} />{shownText(n)}</span>}
+        </div>
+        <div className="flex items-center gap-1 mt-2">
+          {act(sent ? 'Send Again' : 'Send Now', sent ? <RefreshCw size={s} /> : <Send size={s} />, () => void sendNow(n, sent), sent ? 'text-[#4EBEE3] hover:bg-[#4EBEE3]/10' : 'text-green-600 hover:bg-green-50')}
+          {!sent && act('Edit', <Edit3 size={s} />, () => openEditModal(n), 'text-gray-600 hover:bg-gray-100')}
+          {act('Delete', <Trash2 size={s} />, () => void handleDeleteNotification(n), 'text-red-600 hover:bg-red-50')}
+        </div>
+      </div>
+    );
   };
-
-  // Toggle recurring day
-  const toggleRecurringDay = (day: string) => {
-    setFormData(prev => ({
-      ...prev,
-      recurringDays: prev.recurringDays.includes(day)
-        ? prev.recurringDays.filter(d => d !== day)
-        : [...prev.recurringDays, day]
-    }));
-  };
+  const pill = (on: boolean) => `flex-1 px-4 py-2 rounded-lg text-[13px] font-medium font-['Poppins',sans-serif] transition-all ${on ? 'bg-[#4EBEE3] text-white shadow-sm' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`;
+  const set = (patch: Partial<Form>) => setFormData((f) => ({ ...f, ...patch }));
+  const knownRooms = [...new Set(Object.values(getTabletFields()).filter((t) => t.roomNo).map((t) => (t.bedNo ? `${t.roomNo}-${t.bedNo}` : t.roomNo!)))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
 
   return (
     <div className="h-full overflow-auto p-8">
@@ -630,7 +219,7 @@ export default function NotificationsPageCalendar() {
                 Notifications
               </h2>
               <p className="text-[14px] text-[#6B7280] font-['Poppins',sans-serif]">
-                Visualize and manage scheduled notifications
+                {error ?? (status === 'connecting' ? 'Loading…' : 'Messages to the screens in patient rooms')}
               </p>
             </div>
           </div>
@@ -737,41 +326,8 @@ export default function NotificationsPageCalendar() {
         </div>
 
         <button
-          onClick={() => {
-            // Check if selected date is in the past
-            if (selectedDate) {
-              const today = new Date();
-              today.setHours(0, 0, 0, 0);
-              const selected = new Date(selectedDate);
-              selected.setHours(0, 0, 0, 0);
-              
-              if (selected < today) {
-                toast.error('Cannot add notifications to past dates');
-                return;
-              }
-            }
-            openAddModal();
-          }}
-          disabled={(() => {
-            if (!selectedDate) return false;
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-            const selected = new Date(selectedDate);
-            selected.setHours(0, 0, 0, 0);
-            return selected < today;
-          })()}
-          className={`flex items-center gap-2 px-5 py-3 rounded-lg transition-colors font-['Poppins',sans-serif] text-[14px] font-medium ${
-            (() => {
-              if (!selectedDate) return 'bg-[#4EBEE3] hover:bg-[#3DA5CA] text-white shadow-sm';
-              const today = new Date();
-              today.setHours(0, 0, 0, 0);
-              const selected = new Date(selectedDate);
-              selected.setHours(0, 0, 0, 0);
-              return selected < today
-                ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                : 'bg-[#4EBEE3] hover:bg-[#3DA5CA] text-white shadow-sm';
-            })()
-          }`}
+          onClick={openAddModal}
+          className="flex items-center gap-2 px-5 py-3 rounded-lg transition-colors font-['Poppins',sans-serif] text-[14px] font-medium bg-[#4EBEE3] hover:bg-[#3DA5CA] text-white shadow-sm"
         >
           <Plus size={18} strokeWidth={2} />
           Add Notification
@@ -837,8 +393,8 @@ export default function NotificationsPageCalendar() {
                     const day = index + 1;
                     const date = new Date(year, month, day);
                     const dayNotifications = getNotificationsForDate(date);
-                    const scheduledCount = dayNotifications.filter(n => n.status === 'Scheduled').length;
-                    const sentCount = dayNotifications.filter(n => n.status === 'Sent').length;
+                    const scheduledCount = dayNotifications.filter(n => !passed(n, dayOf(date))).length;
+                    const sentCount = dayNotifications.length - scheduledCount;
 
                     return (
                       <button
@@ -935,36 +491,9 @@ export default function NotificationsPageCalendar() {
                   <>
                     {/* Add button for selected date */}
                     <button
-                      onClick={() => {
-                        const today = new Date();
-                        today.setHours(0, 0, 0, 0);
-                        const selected = new Date(selectedDate);
-                        selected.setHours(0, 0, 0, 0);
-                        
-                        if (selected < today) {
-                          toast.error('Cannot add notifications to past dates');
-                          return;
-                        }
-                        openAddModalForDate(selectedDate);
-                      }}
-                      disabled={(() => {
-                        const today = new Date();
-                        today.setHours(0, 0, 0, 0);
-                        const selected = new Date(selectedDate);
-                        selected.setHours(0, 0, 0, 0);
-                        return selected < today;
-                      })()}
-                      className={`w-full mb-3 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg transition-colors font-['Poppins',sans-serif] text-[13px] font-medium ${
-                        (() => {
-                          const today = new Date();
-                          today.setHours(0, 0, 0, 0);
-                          const selected = new Date(selectedDate);
-                          selected.setHours(0, 0, 0, 0);
-                          return selected < today;
-                        })()
-                          ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                          : 'bg-[#4EBEE3] hover:bg-[#3DA5CA] text-white shadow-sm'
-                      }`}
+                      onClick={() => openAddModalForDate(selectedDate)}
+                      disabled={isPast(selectedDate)}
+                      className="w-full mb-3 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg transition-colors font-['Poppins',sans-serif] text-[13px] font-medium bg-[#4EBEE3] hover:bg-[#3DA5CA] text-white shadow-sm disabled:bg-gray-100 disabled:text-gray-400 disabled:shadow-none disabled:cursor-not-allowed"
                     >
                       <Plus size={16} strokeWidth={2} />
                       Add Notification to this Date
@@ -979,155 +508,7 @@ export default function NotificationsPageCalendar() {
                       </div>
                     ) : (
                       <div className="space-y-3">
-                        {getNotificationsForDate(selectedDate).map((notification) => (
-                          <div
-                            key={notification.id}
-                            className={`p-3 rounded-lg border-2 transition-all ${
-                              notification.status === 'Scheduled'
-                                ? 'bg-[#4EBEE3]/5 border-[#4EBEE3]/30 hover:border-[#4EBEE3]'
-                                : 'bg-green-50 border-green-200'
-                            }`}
-                          >
-                            <div className="flex items-start justify-between mb-2">
-                              <div className="flex-1">
-                                <h4 className="text-[13px] font-semibold text-[#16274D] font-['Poppins',sans-serif] mb-1">
-                                  {notification.titleEn}
-                                </h4>
-                                <h4 className="text-[12px] font-semibold text-[#16274D] font-['Poppins',sans-serif] mb-1" dir="rtl">
-                                  {notification.titleAr}
-                                </h4>
-                                <p className="text-[12px] text-gray-600 font-['Poppins',sans-serif] line-clamp-2 mb-1">
-                                  {notification.bodyEn}
-                                </p>
-                                <p className="text-[11px] text-gray-500 font-['Poppins',sans-serif] line-clamp-1" dir="rtl">
-                                  {notification.bodyAr}
-                                </p>
-                              </div>
-                              <span className={`text-[10px] px-2 py-1 rounded-full font-['Poppins',sans-serif] font-medium ${
-                                notification.status === 'Scheduled'
-                                  ? 'bg-[#4EBEE3]/20 text-[#4EBEE3]'
-                                  : 'bg-green-200 text-green-800'
-                              }`}>
-                                {notification.status}
-                              </span>
-                            </div>
-
-                            {/* Time & Audience */}
-                            <div className="flex items-center gap-3 text-[11px] text-gray-600 font-['Poppins',sans-serif] mb-2">
-                              <div className="flex items-center gap-1">
-                                <Clock size={12} />
-                                {notification.scheduleTime}
-                              </div>
-                              {notification.recurringFrequency && (
-                                <div className="flex items-center gap-1 text-purple-600">
-                                  <Repeat size={12} />
-                                  <span className="capitalize">{notification.recurringFrequency}</span>
-                                </div>
-                              )}
-                              <div className="flex items-center gap-1">
-                                <Users size={12} />
-                                {notification.audience.join(', ')}
-                              </div>
-                            </div>
-
-                            {/* Metrics for sent notifications */}
-                            {notification.status === 'Sent' && (
-                              <div className="flex items-center gap-3 text-[11px] font-['Poppins',sans-serif] pt-2 border-t border-gray-200">
-                                <div>
-                                  <span className="text-gray-500">Targeted:</span>{' '}
-                                  <span className="font-semibold text-[#16274D]">{notification.targeted}</span>
-                                </div>
-                                <div>
-                                  <span className="text-gray-500">Delivered:</span>{' '}
-                                  <span className="font-semibold text-green-600">{notification.delivered}</span>
-                                </div>
-                                <div>
-                                  <span className="text-gray-500">Ack:</span>{' '}
-                                  <span className="font-semibold text-[#4EBEE3]">{notification.acknowledged}</span>
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Actions */}
-                            <div className="flex items-center gap-2 mt-2">
-                              {notification.status === 'Sent' ? (
-                                <button
-                                  onClick={() => handleSendAgain(notification)}
-                                  className="flex items-center gap-1 px-2 py-1 text-[11px] rounded transition-colors font-['Poppins',sans-serif] text-[#4EBEE3] hover:bg-[#4EBEE3]/10"
-                                >
-                                  <RefreshCw size={12} />
-                                  Send Again
-                                </button>
-                              ) : (
-                                <>
-                                  <button
-                                    onClick={() => handleSendNow(notification)}
-                                    className="flex items-center gap-1 px-2 py-1 text-[11px] rounded transition-colors font-['Poppins',sans-serif] text-green-600 hover:bg-green-50"
-                                  >
-                                    <Send size={12} />
-                                    Send Now
-                                  </button>
-                                  {(() => {
-                                    const today = new Date();
-                                    today.setHours(0, 0, 0, 0);
-                                    const selected = selectedDate ? new Date(selectedDate) : null;
-                                    if (selected) selected.setHours(0, 0, 0, 0);
-                                    const isPast = selected && selected < today;
-                                    
-                                    return (
-                                      <button
-                                        onClick={() => {
-                                          if (isPast) {
-                                            toast.error('Cannot edit past notifications');
-                                            return;
-                                          }
-                                          openEditModal(notification);
-                                        }}
-                                        disabled={isPast}
-                                        className={`flex items-center gap-1 px-2 py-1 text-[11px] rounded transition-colors font-['Poppins',sans-serif] ${
-                                          isPast
-                                            ? 'text-gray-300 cursor-not-allowed bg-gray-50'
-                                            : 'text-gray-600 hover:bg-gray-100'
-                                        }`}
-                                      >
-                                        <Edit3 size={12} />
-                                        Edit
-                                      </button>
-                                    );
-                                  })()}
-                                  {(() => {
-                                    const today = new Date();
-                                    today.setHours(0, 0, 0, 0);
-                                    const selected = selectedDate ? new Date(selectedDate) : null;
-                                    if (selected) selected.setHours(0, 0, 0, 0);
-                                    const isPast = selected && selected < today;
-                                    
-                                    return (
-                                      <button
-                                        onClick={() => {
-                                          if (isPast) {
-                                            toast.error('Cannot delete past notifications');
-                                            return;
-                                          }
-                                          handleDeleteNotification(notification.id);
-                                        }}
-                                        disabled={isPast}
-                                        className={`flex items-center gap-1 px-2 py-1 text-[11px] rounded transition-colors font-['Poppins',sans-serif] ${
-                                          isPast
-                                            ? 'text-gray-300 cursor-not-allowed bg-gray-50'
-                                            : 'text-red-600 hover:bg-red-50'
-                                        }`}
-                                      >
-                                        <Trash2 size={12} />
-                                        Delete
-                                      </button>
-                                    );
-                                  })()}
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        ))}
+                        {getNotificationsForDate(selectedDate).map((n) => card(n, true))}
                       </div>
                     )}
                   </>
@@ -1155,120 +536,11 @@ export default function NotificationsPageCalendar() {
                 <div className="text-center py-12">
                   <Bell size={48} className="text-gray-300 mx-auto mb-3" />
                   <p className="text-[14px] text-gray-500 font-['Poppins',sans-serif]">
-                    No notifications found
+                    {status === 'connecting' ? 'Loading…' : notifications.length ? 'No notifications match your filters' : 'No notifications yet'}
                   </p>
                 </div>
               ) : (
-                filteredNotifications.map((notification) => (
-                  <div
-                    key={notification.id}
-                    className={`p-4 rounded-lg border-2 transition-all ${
-                      notification.status === 'Scheduled'
-                        ? 'bg-[#4EBEE3]/5 border-[#4EBEE3]/30 hover:border-[#4EBEE3] hover:shadow-md'
-                        : 'bg-green-50 border-green-200 hover:shadow-md'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-3 mb-2">
-                          <div className="flex-1">
-                            <h4 className="text-[15px] font-semibold text-[#16274D] font-['Poppins',sans-serif] mb-1">
-                              {notification.titleEn}
-                            </h4>
-                            <h4 className="text-[14px] font-semibold text-[#16274D]/80 font-['Poppins',sans-serif]" dir="rtl">
-                              {notification.titleAr}
-                            </h4>
-                          </div>
-                          <span className={`text-[11px] px-2 py-1 rounded-full font-['Poppins',sans-serif] font-medium shrink-0 ${
-                            notification.status === 'Scheduled'
-                              ? 'bg-[#4EBEE3]/20 text-[#4EBEE3]'
-                              : 'bg-green-200 text-green-800'
-                          }`}>
-                            {notification.status}
-                          </span>
-                        </div>
-                        <p className="text-[13px] text-gray-600 font-['Poppins',sans-serif] mb-1">
-                          {notification.bodyEn}
-                        </p>
-                        <p className="text-[12px] text-gray-500 font-['Poppins',sans-serif] mb-3" dir="rtl">
-                          {notification.bodyAr}
-                        </p>
-
-                        <div className="flex items-center gap-4 text-[12px] text-gray-600 font-['Poppins',sans-serif]">
-                          <div className="flex items-center gap-1">
-                            <CalendarIcon size={14} />
-                            {notification.scheduleDate}
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <Clock size={14} />
-                            {notification.scheduleTime}
-                          </div>
-                          {notification.recurringFrequency && (
-                            <div className="flex items-center gap-1 text-purple-600">
-                              <Repeat size={14} />
-                              <span className="capitalize">{notification.recurringFrequency}</span>
-                            </div>
-                          )}
-                          <div className="flex items-center gap-1">
-                            <Users size={14} />
-                            {notification.audience.join(', ')}
-                          </div>
-                        </div>
-
-                        {notification.status === 'Sent' && (
-                          <div className="flex items-center gap-4 text-[12px] font-['Poppins',sans-serif] mt-2 pt-2 border-t border-gray-200">
-                            <div>
-                              <span className="text-gray-500">Targeted:</span>{' '}
-                              <span className="font-semibold text-[#16274D]">{notification.targeted}</span>
-                            </div>
-                            <div>
-                              <span className="text-gray-500">Delivered:</span>{' '}
-                              <span className="font-semibold text-green-600">{notification.delivered}</span>
-                            </div>
-                            <div>
-                              <span className="text-gray-500">Acknowledged:</span>{' '}
-                              <span className="font-semibold text-[#4EBEE3]">{notification.acknowledged}</span>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2 ml-4">
-                        {notification.status === 'Sent' ? (
-                          <button
-                            onClick={() => handleSendAgain(notification)}
-                            className="flex items-center gap-2 px-3 py-2 text-[#4EBEE3] hover:bg-[#4EBEE3]/10 rounded-lg transition-colors font-['Poppins',sans-serif] text-[14px] font-medium"
-                          >
-                            <RefreshCw size={16} />
-                            Send Again
-                          </button>
-                        ) : (
-                          <>
-                            <button
-                              onClick={() => handleSendNow(notification)}
-                              className="flex items-center gap-2 px-3 py-2 text-green-600 hover:bg-green-50 rounded-lg transition-colors font-['Poppins',sans-serif] text-[14px] font-medium"
-                            >
-                              <Send size={16} />
-                              Send Now
-                            </button>
-                            <button
-                              onClick={() => openEditModal(notification)}
-                              className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-                            >
-                              <Edit3 size={16} />
-                            </button>
-                            <button
-                              onClick={() => handleDeleteNotification(notification.id)}
-                              className="p-2 text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))
+                filteredNotifications.map((n) => card(n))
               )}
             </div>
           </div>
@@ -1293,6 +565,15 @@ export default function NotificationsPageCalendar() {
 
             <div className="p-6 overflow-y-auto max-h-[calc(90vh-140px)]">
               <div className="space-y-4">
+                {!editingNotification && (
+                  <SingleSelectDropdown
+                    options={READY_MESSAGES.map((m) => m.titleEn)}
+                    value={READY_MESSAGES.find((m) => m.titleEn === formData.titleEn)?.titleEn ?? ''}
+                    onChange={(v) => { const m = READY_MESSAGES.find((x) => x.titleEn === v); if (m) set(m); }}
+                    placeholder="Start from a ready message (optional)"
+                  />
+                )}
+
                 {/* English Title */}
                 <div>
                   <label className="block text-[13px] font-medium text-gray-700 mb-1.5 font-['Poppins',sans-serif]">
@@ -1356,20 +637,34 @@ export default function NotificationsPageCalendar() {
                   <label className="block text-[13px] font-medium text-gray-700 mb-2 font-['Poppins',sans-serif]">
                     Audience
                   </label>
-                  <div className="flex flex-wrap gap-2">
-                    {patientGroups.map((group) => (
-                      <button
-                        key={group}
-                        onClick={() => toggleGroup(group)}
-                        className={`px-4 py-2 rounded-lg text-[13px] font-medium font-['Poppins',sans-serif] transition-all ${
-                          formData.selectedGroups.includes(group)
-                            ? 'bg-[#4EBEE3] text-white shadow-sm'
-                            : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                        }`}
-                      >
-                        {group}
-                      </button>
+                  <div className="flex gap-2">
+                    {([['all', 'All rooms'], ['groups', 'Groups'], ['rooms', 'Rooms']] as const).map(([to, label]) => (
+                      <button key={to} type="button" onClick={() => set({ to })} className={pill(formData.to === to)}>{label}</button>
                     ))}
+                  </div>
+                  {formData.to === 'groups' && (
+                    <div className="mt-2">
+                      <MultiSelectDropdown options={groups.map((g) => ({ value: g.id, label: g.name }))} selectedValues={formData.groups} onChange={(v) => set({ groups: v })}
+                        placeholder={groups.length ? 'Choose groups' : 'No groups yet. Add them in Groupings'} disabled={!groups.length} showSelectAll={false} portal />
+                    </div>
+                  )}
+                  {formData.to === 'rooms' && (
+                    <div className="mt-2">
+                      <input list="notice-rooms" value={formData.roomsText} onChange={(e) => set({ roomsText: e.target.value })} placeholder="101, 102-1 (room 102, bed 1)"
+                        className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4EBEE3]/50 focus:border-[#4EBEE3] text-[14px] font-['Poppins',sans-serif]" />
+                      <datalist id="notice-rooms">{knownRooms.map((r) => <option key={r} value={r} />)}</datalist>
+                    </div>
+                  )}
+                </div>
+
+                {/* How it shows */}
+                <div>
+                  <label className="block text-[13px] font-medium text-gray-700 mb-2 font-['Poppins',sans-serif]">
+                    On the Screen
+                  </label>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => set({ showAs: 'card' })} className={pill(formData.showAs === 'card')}>Closes by itself</button>
+                    <button type="button" onClick={() => set({ showAs: 'popup' })} className={pill(formData.showAs === 'popup')}>Stays until OK is pressed</button>
                   </div>
                 </div>
 
@@ -1379,42 +674,13 @@ export default function NotificationsPageCalendar() {
                     When to Send
                   </label>
                   <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setFormData({ ...formData, status: 'Scheduled' })}
-                      className={`flex-1 px-4 py-2 rounded-lg text-[13px] font-medium font-['Poppins',sans-serif] transition-all ${
-                        formData.status === 'Scheduled'
-                          ? 'bg-[#4EBEE3] text-white shadow-sm'
-                          : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                      }`}
-                    >
-                      Schedule for Later
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setFormData({ ...formData, status: 'Send Now' })}
-                      className={`flex-1 px-4 py-2 rounded-lg text-[13px] font-medium font-['Poppins',sans-serif] transition-all ${
-                        formData.status === 'Send Now'
-                          ? 'bg-green-600 text-white shadow-sm'
-                          : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                      }`}
-                    >
-                      Send Now
-                    </button>
+                    <button type="button" onClick={() => set({ now: false })} className={pill(!formData.now)}>Schedule for Later</button>
+                    <button type="button" onClick={() => set({ now: true })} className={pill(formData.now)}>Send Now</button>
                   </div>
-                  
-                  {/* Send Now notification */}
-                  {formData.status === 'Send Now' && (
-                    <div className="mt-2 bg-green-50 border border-green-200 rounded-lg p-3">
-                      <p className="text-[12px] text-green-800 font-['Poppins',sans-serif]">
-                        ✓ This notification will be sent immediately to all selected patients
-                      </p>
-                    </div>
-                  )}
                 </div>
 
                 {/* Date and Time - Only show when Scheduled */}
-                {formData.status === 'Scheduled' && (
+                {!formData.now && (
                   <>
                     <div className="grid grid-cols-2 gap-4">
                     <div>
@@ -1423,9 +689,9 @@ export default function NotificationsPageCalendar() {
                       </label>
                       <input
                         type="date"
-                        value={formData.scheduleDate}
-                        onChange={(e) => setFormData({ ...formData, scheduleDate: e.target.value })}
-                        min={getTodayDateString()}
+                        value={formData.date}
+                        onChange={(e) => set({ date: e.target.value })}
+                        min={editingNotification?.repeat ? undefined : hospitalNow().date}
                         className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4EBEE3]/50 focus:border-[#4EBEE3] text-[14px] font-['Poppins',sans-serif]"
                       />
                     </div>
@@ -1435,8 +701,8 @@ export default function NotificationsPageCalendar() {
                       </label>
                       <input
                         type="time"
-                        value={formData.scheduleTime}
-                        onChange={(e) => setFormData({ ...formData, scheduleTime: e.target.value })}
+                        value={formData.time}
+                        onChange={(e) => set({ time: e.target.value })}
                         className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4EBEE3]/50 focus:border-[#4EBEE3] text-[14px] font-['Poppins',sans-serif]"
                       />
                     </div>
@@ -1447,8 +713,8 @@ export default function NotificationsPageCalendar() {
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input
                         type="checkbox"
-                        checked={formData.isRecurring}
-                        onChange={(e) => setFormData({ ...formData, isRecurring: e.target.checked })}
+                        checked={!!formData.repeat}
+                        onChange={(e) => set({ repeat: e.target.checked ? 'daily' : null })}
                         className="w-4 h-4 rounded border-2 border-gray-300 text-[#4EBEE3] focus:ring-2 focus:ring-[#4EBEE3]/20 cursor-pointer accent-[#4EBEE3]"
                       />
                       <span className="text-[13px] font-medium text-gray-700 font-['Poppins',sans-serif]">
@@ -1458,7 +724,7 @@ export default function NotificationsPageCalendar() {
                   </div>
 
                   {/* Recurring Settings */}
-                  {formData.isRecurring && (
+                  {formData.repeat && (
                     <div className="bg-[#F8FAFC] rounded-lg p-4 space-y-4 border border-gray-200">
                       {/* Frequency Selector */}
                       <div>
@@ -1470,9 +736,9 @@ export default function NotificationsPageCalendar() {
                             <button
                               key={type}
                               type="button"
-                              onClick={() => setFormData({ ...formData, recurringType: type })}
+                              onClick={() => set({ repeat: type, day: type === 'monthly' ? formData.day ?? (Number(formData.date.slice(8)) || 1) : null })}
                               className={`px-3 py-2 rounded-lg text-[12px] font-medium font-['Poppins',sans-serif] transition-all capitalize ${
-                                formData.recurringType === type
+                                formData.repeat === type
                                   ? 'bg-[#4EBEE3] text-white shadow-sm'
                                   : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-200'
                               }`}
@@ -1484,19 +750,19 @@ export default function NotificationsPageCalendar() {
                       </div>
 
                       {/* Weekly - Day Selection */}
-                      {formData.recurringType === 'weekly' && (
+                      {formData.repeat === 'weekly' && (
                         <div>
                           <label className="block text-[13px] font-medium text-gray-700 mb-2 font-['Poppins',sans-serif]">
                             Repeat On
                           </label>
                           <div className="flex flex-wrap gap-2">
-                            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
+                            {DAY_NAMES.map((day) => (
                               <button
                                 key={day}
                                 type="button"
-                                onClick={() => toggleRecurringDay(day)}
+                                onClick={() => set({ days: formData.days.includes(day) ? formData.days.filter((d) => d !== day) : [...formData.days, day] })}
                                 className={`w-10 h-10 rounded-lg text-[12px] font-medium font-['Poppins',sans-serif] transition-all ${
-                                  formData.recurringDays.includes(day)
+                                  formData.days.includes(day)
                                     ? 'bg-[#4EBEE3] text-white shadow-sm'
                                     : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-200'
                                 }`}
@@ -1505,23 +771,23 @@ export default function NotificationsPageCalendar() {
                               </button>
                             ))}
                           </div>
-                          {formData.recurringDays.length > 0 && (
+                          {formData.days.length > 0 && (
                             <p className="text-[11px] text-gray-600 mt-2 font-['Poppins',sans-serif]">
-                              Repeats every {formData.recurringDays.join(', ')}
+                              Repeats every {formData.days.join(', ')}
                             </p>
                           )}
                         </div>
                       )}
 
                       {/* Monthly - Day of Month */}
-                      {formData.recurringType === 'monthly' && (
+                      {formData.repeat === 'monthly' && (
                         <div>
                           <label className="block text-[13px] font-medium text-gray-700 mb-1.5 font-['Poppins',sans-serif]">
                             Day of Month
                           </label>
                           <select
-                            value={formData.recurringDayOfMonth}
-                            onChange={(e) => setFormData({ ...formData, recurringDayOfMonth: parseInt(e.target.value) })}
+                            value={formData.day ?? 1}
+                            onChange={(e) => set({ day: parseInt(e.target.value) })}
                             className="w-full px-3 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4EBEE3]/50 focus:border-[#4EBEE3] text-[14px] font-['Poppins',sans-serif] bg-white"
                           >
                             {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => (
@@ -1533,24 +799,6 @@ export default function NotificationsPageCalendar() {
                         </div>
                       )}
 
-                      {/* Yearly description */}
-                      {formData.recurringType === 'yearly' && (
-                        <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-                          <p className="text-[12px] text-blue-800 font-['Poppins',sans-serif]">
-                            Will repeat every year on {formData.scheduleDate ? new Date(formData.scheduleDate).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) : 'the selected date'}
-                          </p>
-                        </div>
-                      )}
-
-                      {/* Daily description */}
-                      {formData.recurringType === 'daily' && (
-                        <div className="bg-purple-50 border border-purple-200 rounded-lg p-3">
-                          <p className="text-[12px] text-purple-800 font-['Poppins',sans-serif]">
-                            Will repeat every day at {formData.scheduleTime || '09:00'}
-                          </p>
-                        </div>
-                      )}
-
                       {/* End Date */}
                       <div>
                         <label className="block text-[13px] font-medium text-gray-700 mb-1.5 font-['Poppins',sans-serif]">
@@ -1558,9 +806,9 @@ export default function NotificationsPageCalendar() {
                         </label>
                         <input
                           type="date"
-                          value={formData.recurringEndDate}
-                          onChange={(e) => setFormData({ ...formData, recurringEndDate: e.target.value })}
-                          min={formData.scheduleDate || getTodayDateString()}
+                          value={formData.until ?? ''}
+                          onChange={(e) => set({ until: e.target.value || null })}
+                          min={formData.date || hospitalNow().date}
                           className="w-full px-3 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4EBEE3]/50 focus:border-[#4EBEE3] text-[14px] font-['Poppins',sans-serif] bg-white"
                         />
                         <p className="text-[11px] text-gray-500 mt-1 font-['Poppins',sans-serif]">
@@ -1582,10 +830,11 @@ export default function NotificationsPageCalendar() {
                 Cancel
               </button>
               <button
-                onClick={handleSaveNotification}
+                onClick={() => void handleSaveNotification()}
+                disabled={saving}
                 className="px-4 py-2 text-[14px] font-medium bg-[#4EBEE3] hover:bg-[#3DA5CA] text-white rounded-lg transition-colors font-['Poppins',sans-serif] shadow-sm"
               >
-                {editingNotification ? 'Update Notification' : 'Create Notification'}
+                {saving ? 'Saving…' : formData.now ? 'Send Now' : editingNotification ? 'Update Notification' : 'Schedule Notification'}
               </button>
             </div>
           </div>

@@ -53,6 +53,8 @@ create table if not exists public.service_requests (
   user_id text,
   created_at timestamptz not null default now()
 );
+-- What the patient said once it was delivered (delivery_rate, feedback.sql): { received, score 1-5, at, source }.
+alter table public.service_requests add column if not exists rating jsonb;
 create index if not exists service_requests_site_time on public.service_requests (site, created_at desc);
 create index if not exists service_requests_site_mrn on public.service_requests (site, mrn, created_at desc);
 alter table public.service_requests enable row level security;
@@ -170,7 +172,7 @@ begin
       'step', coalesce((select w.n - 1 from jsonb_array_elements(steps) with ordinality w(s, n) where w.s ->> 'status' = r.status limit 1),
                        least(jsonb_array_length(r.history), greatest(jsonb_array_length(steps), 1)) - 1),
       'steps', greatest(jsonb_array_length(steps), 1),
-      'created_at', r.created_at, 'status_at', r.status_at) order by r.created_at desc), '[]'::jsonb) into rows
+      'created_at', r.created_at, 'status_at', r.status_at, 'rated', r.rating is not null) order by r.created_at desc), '[]'::jsonb) into rows
   from (select * from public.service_requests q
     where q.site = p_site and q.created_at > now() - interval '3 days'
       and ((b.mrn <> '' and q.mrn = b.mrn)
@@ -241,6 +243,7 @@ begin
   if new.status is distinct from old.status then
     new.status_at := now();
     new.history := old.history || jsonb_build_object('status', new.status, 'at', now(), 'by', auth.jwt() ->> 'email');
+    new.rating := null; -- brought again: the patient is asked again
   end if;
   return new;
 end $$;

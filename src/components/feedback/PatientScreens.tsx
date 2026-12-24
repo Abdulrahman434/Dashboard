@@ -23,7 +23,7 @@ export interface PatientQuestion {
   emoji?: boolean;
   options: { en: string[]; ar: string[] };
   /** The answer scale, as chosen in the survey form. */
-  scale?: 'satisfaction' | 'quality' | 'agreement' | 'frequency' | 'emoji' | 'custom';
+  scale?: 'satisfaction' | 'quality' | 'agreement' | 'rating' | 'frequency' | 'emoji' | 'custom';
 }
 
 export interface PatientSurvey {
