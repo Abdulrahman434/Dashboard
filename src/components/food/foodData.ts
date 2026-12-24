@@ -501,7 +501,7 @@ export function orderFromRow(food: any, r: MealRow): any {
   return {
     id: r.id, orderNo: r.no, name: r.name, eater: r.eater === 'companion' ? 'Guest' : 'Patient', room: r.room, bed: r.bed, _place: r.place, _mrn: r.mrn,
     diet: nameOf(food.diets, r.diet) ?? r.diet, meal: food.meals.find((en: string) => mealByName(food, en) === r.meal) ?? r.meal,
-    date: r.service_date, time: `${two(at.getHours())}:${two(at.getMinutes())}`, status: r.status, source: r.source, byPhone: r.by_phone, rating: r.rating,
+    date: r.service_date, time: `${two(at.getHours())}:${two(at.getMinutes())}`, status: r.status, source: r.source, byPhone: r.by_phone, rating: r.rating, placedAt: r.created_at,
     lines: r.lines.map((l) => [nameOf(food.sections, l.section) ?? l.section_en, nameOf(food.dishes, l.id) ?? l.name_en]),
   };
 }
@@ -512,6 +512,17 @@ export function linesForServer(food: any, lines: [string, string][], had: MealRo
     return had.find((l) => (dish ? l.id === dish.id : l.name_en === en))
       ?? { id: dish?.id ?? '', name_en: en, name_ar: dish?.ar ?? '', section: section?.id ?? '', section_en: sec, section_ar: section?.ar ?? '' };
   });
+}
+/** When the order reached the server, on the clock of whoever is looking; null for made-up orders, which have no real time. */
+export function orderPlaced(o: any): { day: string; time: string; ar: string; exact: string } | null {
+  const at = new Date(o.placedAt ?? NaN);
+  if (isNaN(at.getTime())) return null;
+  const say = (lang: string, how: Intl.DateTimeFormatOptions) => at.toLocaleString(lang, how).replace(/\u202f/g, ' ');
+  return {
+    day: say('en-US', { day: 'numeric', month: 'short' }), time: say('en-US', { hour: 'numeric', minute: '2-digit' }),
+    ar: say('ar-EG', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }),
+    exact: say('en-US', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }),
+  };
 }
 /** Where an order came from, in words. */
 export const orderSource = (o: any): string => (o.byPhone ? 'TV, ordered by phone' : o.source === 'tv' ? 'TV' : o.source === 'bedside' ? 'Bedside tablet' : o.source === 'dashboard' ? 'Entered by staff' : '');

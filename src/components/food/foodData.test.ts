@@ -1,7 +1,7 @@
 /** Unit tests for the food list — run with `npm test`. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DAYS, followRenames, initFood, linesForServer, orderFromRow, orderSource, screenMenu, tidyFood } from './foodData.ts';
+import { DAYS, followRenames, initFood, linesForServer, orderFromRow, orderPlaced, orderSource, screenMenu, tidyFood } from './foodData.ts';
 
 const edit = (food: any, fn: (d: any) => void) => { const next = structuredClone(food); fn(next); return tidyFood(followRenames(food, next)); };
 const dish = (food: any, en: string) => food.dishes.find((x: any) => x.en === en);
@@ -110,4 +110,13 @@ test('a dish deleted after it was ordered stays on the order, also when staff ch
   const o = orderFromRow(next, r);
   assert.deepEqual(o.lines[0], ['Mains', 'Chicken kabsa']);
   assert.deepEqual(linesForServer(next, [...o.lines, ['Soup', 'Lentil soup']], r.lines).map((l: any) => l.id), ['chicken-kabsa', 'water', 'lentil-soup']);
+});
+
+test('the Kitchen shows when an order reached the server; made-up orders have no time', () => {
+  const row: any = { id: '1', no: 7, name: 'A', eater: 'patient', room: '101', bed: '1', place: '', mrn: '', diet: '', meal: 'lunch', service_date: '2026-12-25', status: 'Submitted', source: 'tv', by_phone: false, rating: null, lines: [], created_at: new Date(2026, 11, 24, 12, 26, 5).toISOString() };
+  const placed = orderPlaced(orderFromRow(initFood(), row));
+  assert.deepEqual([placed?.day, placed?.time], ['Dec 24', '12:26 PM']);
+  assert.match(placed!.exact, /Dec 24, 2026.*12:26:05 PM/);
+  assert.match(placed!.ar, /٢٤ ديسمبر.*١٢:٢٦/);
+  assert.equal(orderPlaced({ date: '2026-12-25', time: '20:00' }), null);
 });

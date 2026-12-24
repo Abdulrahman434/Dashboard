@@ -11,7 +11,7 @@ import type { Platform } from '../moments/types';
 // the store first: it and publish.ts import each other, and the store must load first
 import { currentHospitalId, getMomentsDb, settingsFor, updateMoments, useMomentsDb } from '../moments/store';
 
-export type SectionId = 'live-tv' | 'patient-services' | 'meal-ordering' | 'about-hospital' | 'education' | 'careme' | 'feedback';
+export type SectionId = 'live-tv' | 'patient-services' | 'meal-ordering' | 'about-hospital' | 'education' | 'careme' | 'feedback' | 'casting';
 export type HiddenSections = Record<string, Platform[]>;
 
 /** Every device type, named as in Device Manager. */
@@ -30,6 +30,8 @@ export const SECTIONS: Record<SectionId, { label: string; on: Platform[] }> = {
   // a patient's own details: never on a sign in a corridor
   careme: { label: 'CareMe', on: ['bedside', 'tv'] },
   feedback: { label: 'Feedback', on: ['bedside', 'tv', 'signage'] },
+  // the TV box's own page: its name on phones and how to cast to it
+  casting: { label: 'Casting / Mirroring', on: ['tv'] },
 };
 
 /** The dashboard page (menu id) that owns each section: it carries the show/hide row at its top. */
@@ -41,6 +43,7 @@ export const PAGE_SECTION: Record<string, SectionId> = {
   'education-materials': 'education',
   careme: 'careme',
   'feedback-manager-sub': 'feedback',
+  'android-tv': 'casting',
 };
 
 /** Hidden itself, or because something above it is ("careme.team" hides "careme.team.doctor"). */

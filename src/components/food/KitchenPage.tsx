@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { ChefHat, Tablet, Printer, Check, CheckCheck, User, Clock, Utensils, CheckCircle2, Edit, BedDouble, Gem, Crown, ShieldAlert, AlertTriangle, LayoutGrid, Table as TableIcon, ChevronUp, ChevronDown, ChevronRight, PlusCircle, MoreVertical, Wheat, Egg, Croissant, Milk, Soup, Salad, Beef, CupSoda, CakeSlice, ClipboardList, Package, TrendingUp, Download, Plus, Search, X, MapPin, Link2, Layers } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
-import { useFood, updateFood, MEAL_SECTIONS, sectionRule, setKioskPrefill, dietColor, dietAr, mealAr, allergenAr, getLiveSet, mealServingTime, orderSource } from './foodStore';
+import { useFood, updateFood, MEAL_SECTIONS, sectionRule, setKioskPrefill, dietColor, dietAr, mealAr, allergenAr, getLiveSet, mealServingTime, orderPlaced, orderSource } from './foodStore';
 import { openMealDay } from '../../services/mealOrders';
 import { servicePlace } from '../../services/careSuiteService';
 import { DataPill, SampleSwitch } from '../caresuite/LiveData';
@@ -1242,6 +1242,7 @@ export default function KitchenPage({
     const val = (o: any, key: string) => {
       switch (key) {
         case 'order': return o.orderNo || 0;
+        case 'placed': return o.placedAt ? Date.parse(o.placedAt) : 0;
         case 'name': return String(o.name || '').toLowerCase();
         case 'room': return `${o.room}-${o.bed}`;
         case 'diet': return String(o.diet || '').toLowerCase();
@@ -1300,6 +1301,7 @@ export default function KitchenPage({
       const allg = allergiesFor(o);
       const items = (o.lines || []).map((l: any) => (Array.isArray(l) ? l[1] : l?.name)).filter(Boolean);
       const ds = deliveryState(o);
+      const placed = orderPlaced(o);
       const isSel = selectedOrderIds.includes(o.id);
       return (
         <tr key={o.id} className={cx("border-b border-gray-100 hover:bg-gray-50 transition-colors align-top", isSel && 'bg-[#f5fbfe]')}>
@@ -1310,6 +1312,12 @@ export default function KitchenPage({
             <div className="font-semibold text-[#0a84b1] text-[13px] truncate">#{o.orderNo || o.id.replace('ORD-', '')}</div>
             <div className="text-[11.5px] text-[#9099ab] truncate">{o.meal}</div>
             {orderSource(o) && <div className="text-[11.5px] text-[#9099ab]">{orderSource(o)}</div>}
+          </td>
+          <td className="px-3 py-3" title={placed?.exact}>
+            {placed ? (<>
+              <div className="font-semibold text-[#16274D] text-[13px] whitespace-nowrap">{placed.time}</div>
+              <div className="text-[11.5px] text-[#9099ab] whitespace-nowrap">{placed.day}</div>
+            </>) : (<span className="text-gray-400">—</span>)}
           </td>
           <td className="px-3 py-3">
             <div className="flex flex-wrap items-center gap-1 mb-0.5">
@@ -1462,13 +1470,14 @@ export default function KitchenPage({
               <colgroup>
                 <col style={{ width: '4%' }} />
                 <col style={{ width: '9%' }} />
-                <col style={{ width: '15%' }} />
-                <col style={{ width: '13%' }} />
                 <col style={{ width: '10%' }} />
-                <col style={{ width: '11%' }} />
-                <col style={{ width: '16%' }} />
+                <col style={{ width: '13%' }} />
+                <col style={{ width: '12%' }} />
                 <col style={{ width: '9%' }} />
-                <col style={{ width: '7%' }} />
+                <col style={{ width: '9%' }} />
+                <col style={{ width: '13%' }} />
+                <col style={{ width: '9%' }} />
+                <col style={{ width: '6%' }} />
                 <col style={{ width: '6%' }} />
               </colgroup>
               <thead className="bg-gray-50 border-b border-gray-200">
@@ -1482,6 +1491,7 @@ export default function KitchenPage({
                     />
                   </th>
                   <Th label="Order" k="order" />
+                  <Th label="Order time" k="placed" />
                   <Th label="Order For" k="name" />
                   <Th label="Location" k="room" />
                   <Th label="Diet" k="diet" />
@@ -1500,7 +1510,7 @@ export default function KitchenPage({
                       const heading = queueGroupBy === 'diet' ? `${key} diet` : queueGroupBy === 'floor' ? `Floor ${key}` : key;
                       return [
                         <tr key={'grp-' + key} className="bg-[#f8fafc] border-y border-gray-200 cursor-pointer hover:bg-[#f1f5f9]" onClick={() => toggleGroup(key)}>
-                          <td colSpan={10} className="px-3 py-2.5">
+                          <td colSpan={11} className="px-3 py-2.5">
                             <div className="flex items-center gap-2">
                               {collapsed ? <ChevronRight size={16} className="text-[#5d6678]" /> : <ChevronDown size={16} className="text-[#5d6678]" />}
                               <span className="text-[13.5px] font-bold text-[#16274D]">{heading}</span>
@@ -1515,7 +1525,7 @@ export default function KitchenPage({
                     })
                   : sorted.map(renderRow)}
                 {sorted.length === 0 && (
-                  <tr><td colSpan={10} className="px-4 py-10 text-center text-[#9099ab] text-[13px]">No tickets match this filter.</td></tr>
+                  <tr><td colSpan={11} className="px-4 py-10 text-center text-[#9099ab] text-[13px]">No tickets match this filter.</td></tr>
                 )}
               </tbody>
             </table>
@@ -2866,6 +2876,7 @@ export default function KitchenPage({
             const allergiesArText = hasAllergy ? allergyArr.map((a) => allergenAr(db, a) || a).join('، ') : db.live ? 'غير معروفة' : 'لا توجد حساسية معروفة';
             const roomWardEn = `Room ${o.room}${o.bed ? ` · Bed ${o.bed}` : ''}${onFloor(floor)}${bldg ? ` · Bldg ${bldg}` : ''}`;
             const roomWardAr = `غرفة ${o.room}${o.bed ? ` · سرير ${o.bed}` : ''}${floor ? ` · الدور ${floor}` : ''}${bldg ? ` · المبنى ${bldg}` : ''}`;
+            const placed = orderPlaced(o);
             const roleLabel = isCompanion ? 'Guest' : 'Patient';
             const roleLabelAr = isCompanion ? 'مرافق' : 'مريض';
             const expanded = expandedCards.includes(o.id);
@@ -2932,6 +2943,11 @@ export default function KitchenPage({
                             {displayName}
                           </div>
                           <div className="text-[11px] text-white/80 mt-0.5 truncate">{roomWardEn}</div>
+                          {placed && (
+                            <div className="flex items-center gap-1 text-[11px] font-semibold text-white mt-0.5" title={placed.exact}>
+                              <Clock size={11} className="shrink-0" /> Ordered {placed.day}, {placed.time}
+                            </div>
+                          )}
                         </div>
                         <div className="flex items-start gap-2 shrink-0">
                           <div className="text-right">
@@ -3007,6 +3023,7 @@ export default function KitchenPage({
                       {detailRow(Salad, 'Diet Type', 'نوع النظام الغذائي', o.diet, dietArabic, dietClr)}
                       {detailRow(BedDouble, 'Room / Ward', 'الغرفة / الجناح', roomWardEn, roomWardAr)}
                       {detailRow(AlertTriangle, 'Allergies', 'الحساسية', allergiesEn, allergiesArText, hasAllergy ? '#C0392B' : '#16274D')}
+                      {placed && detailRow(Clock, 'Order time', 'وقت الطلب', placed.exact, placed.ar)}
                       {orderSource(o) && detailRow(Tablet, 'Ordered from', 'مصدر الطلب', orderSource(o), ORDER_SOURCE_AR[orderSource(o)])}
                     </div>
 
