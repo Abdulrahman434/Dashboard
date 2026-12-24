@@ -14,12 +14,14 @@ export interface PatientAccess {
 }
 
 const ASKING_MS = 10 * 60_000;
+/** Hidden for now (2026-12-24): the TVs show no code (SHOW in their hospital/patient.js), so there is nothing to allow. */
+const SHOW_PATIENTS = false;
 
 /** Per TV (serial) of the site, asked again every 15 s while mounted. null: the server does not hand out patients. */
 export function usePatientAccess(site: string) {
   const [access, setAccess] = useState<Record<string, PatientAccess> | null>(null);
   const refresh = useCallback(async () => {
-    if (!backendOn) return;
+    if (!backendOn || !SHOW_PATIENTS) return;
     const { data, error } = await supabase().from('screen_keys').select('serial,code,asked_at,allowed_at,allowed_by').eq('site', site).order('asked_at', { ascending: true });
     if (error) return; // no connection keeps what was read; a server without it never gives a first answer
     const out: Record<string, PatientAccess> = {};
@@ -32,6 +34,7 @@ export function usePatientAccess(site: string) {
   }, [site]);
   useEffect(() => {
     setAccess(null);
+    if (!SHOW_PATIENTS) return;
     void refresh();
     const t = window.setInterval(() => void refresh(), 15_000);
     return () => clearInterval(t);
