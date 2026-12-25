@@ -8,6 +8,7 @@ import { getAccess } from '../backend/sync';
 import { getDb as getAdminDb } from '../admin/store/adminStore';
 import type { LiveDevice, UsageRow } from './tablets';
 import type { TabletFields } from './overrides';
+import { groupNameOf } from '../services/deviceGroups';
 
 /** Terminals per site. */
 const SAMPLE_SITES: Record<string, number> = { burjeel: 22, dallah: 26, slh: 16, caremed: 18, imc: 24 };
@@ -90,9 +91,7 @@ export function useSampleDevices(site: string | null) {
 
 /** A sample terminal's group, taken from the hospital's own list (Site Configuration → Groupings). */
 function groupName(site: string, wanted?: string): string {
-  const own = getAdminDb().groups.filter(g => g.orgId === site);
-  const standard = wanted === 'VIP' ? 'vip' : wanted === 'Kids' ? 'general' : 'inpatient';
-  return (own.find(g => g.name === wanted) ?? own.find(g => g.id === `${site}-g-${standard}`))?.name ?? '';
+  return groupNameOf(getAdminDb(), site, wanted);
 }
 export const sampleFields = (site: string): Record<string, TabletFields> =>
   Object.fromEntries(terminals(site).map(t => [t.serial, { ...t.fields, group: groupName(site, t.fields.group) }]));

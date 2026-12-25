@@ -19,7 +19,8 @@ import { usePatientAccess } from '../usage/screenKeys';
 import { patientAt, useCurrentPatients, useOsensePolling } from '../osense/feed';
 import { ConfirmDialog, DEVICE_TYPE_LABEL, fmtAgo } from '../admin/ui';
 import { useAdminDb } from '../admin/store/adminStore';
-import { layoutFor, TV_LAYOUTS, tvLayoutName, tvLayoutsOf } from '../services/tvLayouts';
+import { layoutName } from '../services/homeLayouts';
+import { DeviceInfoButton, GroupSelect, layoutState, TemplateSelect } from '../usage/deviceInfo';
 import InlineEditCell from './InlineEditCell';
 import TablePagination from './TablePagination';
 
@@ -42,15 +43,14 @@ export default function CareTVPage() {
   useOsensePolling();
   const patients = useCurrentPatients();
   const adminDb = useAdminDb();
-  const groups = adminDb.groups.filter(g => g.orgId === site), layouts = tvLayoutsOf(adminDb, site);
 
   const rows = all.map(d => {
-    const f = fields[d.serial] ?? {}, i = d.inventory, r = d.registry?.info, a = access?.[d.serial];
+    const f = fields[d.serial] ?? {}, i = d.inventory, r = d.registry?.info, a = access?.[d.serial], s = layoutState(adminDb, site, 'tv', f);
     const roomNo = f.roomNo ?? i?.room ?? '', bedNo = f.bedNo ?? i?.bed ?? '';
     return {
       device: d, serial: d.serial, online: d.online, registered: d.registered, lastSeen: d.lastSeen,
       type: DEVICE_TYPE_LABEL[d.type], model: [r?.manufacturer, r?.model].filter(Boolean).join(' ') || i?.model || '',
-      group: f.group ?? '', layout: f.layout ?? '', groupLayout: layoutFor(layouts, groups.find(g => g.name === f.group)?.id),
+      group: s.group?.name ?? '', layout: layoutName(s.now),
       roomNo, bedNo, mrn: patientAt(patients, roomNo, bedNo)?.mrn ?? '', building: f.building ?? i?.building ?? '', floor: f.floor ?? i?.floor ?? '',
       patient: a?.waiting ? 'Waiting' : a?.allowed ? 'Shown' : a?.stopped ? 'Stopped' : '', code: a?.waiting ?? null, asking: a?.asking ?? 0,
       allowedBy: a?.allowed?.by ?? '',
@@ -60,7 +60,7 @@ export default function CareTVPage() {
   const online = rows.filter(r => r.online).length;
   const shown = rows
     .filter(r => conn === 'all' || (conn === 'connected') === r.online)
-    .filter(r => `${r.serial} ${r.type} ${r.model} ${r.roomNo} ${r.bedNo} ${r.mrn} ${r.ip} ${r.group}`.toLowerCase().includes(q.trim().toLowerCase()))
+    .filter(r => `${r.serial} ${r.type} ${r.model} ${r.roomNo} ${r.bedNo} ${r.mrn} ${r.ip} ${r.group} ${r.layout}`.toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => String((a as any)[sort.key]).localeCompare(String((b as any)[sort.key]), undefined, { numeric: true }) * (sort.asc ? 1 : -1));
   const pages = Math.max(1, Math.ceil(shown.length / perPage));
   const at = Math.min(page, pages);
@@ -79,13 +79,8 @@ export default function CareTVPage() {
     } catch (e) { toast.error((e as Error).message); }
   };
 
-  // Group and layout: a list that looks like the text of the other cells until it is used.
-  const pick = (r: { serial: string }, key: 'group' | 'layout', label: string, value: string, options: [string, string][], title?: string) => (
-    <select value={value} onChange={e => save(r.serial, key, e.target.value)} aria-label={`${label} of ${r.serial}`} title={title}
-      className={`max-w-[190px] py-1.5 pl-2 pr-1 -ml-2 rounded-lg border border-transparent hover:border-gray-300 focus:border-[#4EBEE3] focus:outline-none bg-transparent cursor-pointer text-[13px] ${value ? 'text-[#16274D]' : 'text-[#637381]'} ${FONT}`}>
-      {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-    </select>
-  );
+  // Group and template: a list that looks like the text of the other cells until it is used.
+  const pickCls = `max-w-[190px] py-1.5 pl-2 pr-1 -ml-2 rounded-lg border border-transparent hover:border-gray-300 focus:border-[#4EBEE3] focus:outline-none bg-transparent cursor-pointer text-[13px] text-[#16274D] ${FONT}`;
 
   const th = `px-3 py-4 text-left text-[13px] font-semibold text-[#16274D] ${FONT} tracking-wide`;
   const td = `px-3 py-4 text-[13px] text-[#16274D] ${FONT}`;
@@ -134,7 +129,7 @@ export default function CareTVPage() {
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead><tr className="bg-gray-50 border-b-2 border-gray-200">
-                {head('serial', 'Device ID')}{head('type', 'Type')}{head('model', 'Model')}{PLACE.map(([k, l]) => head(k, l))}{head('mrn', 'Patient ID (MRN)')}{AREA.map(([k, l]) => head(k, l))}{head('group', 'Group')}{head('layout', 'Layout')}{access && head('patient', 'Patient details')}{head('app', 'App')}{head('ip', 'IP address')}<th className={th}>Status</th><th className={`${th} text-center`}>Actions</th>
+                {head('serial', 'Device ID')}{head('type', 'Type')}{head('model', 'Model')}{PLACE.map(([k, l]) => head(k, l))}{head('mrn', 'Patient ID (MRN)')}{AREA.map(([k, l]) => head(k, l))}{head('group', 'Group')}{head('layout', 'Template')}{access && head('patient', 'Patient details')}{head('app', 'App')}{head('ip', 'IP address')}<th className={th}>Status</th><th className={`${th} text-center`}>Actions</th>
               </tr></thead>
               <tbody>
                 {visible.map(r => (
@@ -145,10 +140,8 @@ export default function CareTVPage() {
                     {PLACE.map(([k]) => <td key={k} className={td}><InlineEditCell value={r[k]} placeholder="Not set" onSave={v => save(r.serial, k, v)} /></td>)}
                     <td className={td}><span title={r.mrn ? 'From O-sense: the patient in this room and bed' : 'No patient from O-sense in this room and bed'} className={r.mrn ? '' : 'text-[#9099ab]'}>{r.mrn || '—'}</span></td>
                     {AREA.map(([k]) => <td key={k} className={td}><InlineEditCell value={r[k]} placeholder="Not set" onSave={v => save(r.serial, k, v)} /></td>)}
-                    <td className={td}>{pick(r, 'group', 'Group', r.group, [['', 'No group'], ...[...new Set([...groups.filter(g => g.active).map(g => g.name), ...(r.group ? [r.group] : [])])].map((g): [string, string] => [g, g])],
-                      groups.length ? undefined : 'Add groups in Site Configuration → Groupings')}</td>
-                    <td className={td}>{pick(r, 'layout', 'Layout', r.layout, [['', `Default (${tvLayoutName(r.groupLayout)})`], ...TV_LAYOUTS.map((t): [string, string] => [t.id, tvLayoutName(t.id)])],
-                      r.layout ? 'Set for this TV only' : 'Follows its group, as set in Templates')}</td>
+                    <td className={td}><GroupSelect serial={r.serial} device="tv" className={pickCls} /></td>
+                    <td className={td}><TemplateSelect serial={r.serial} device="tv" className={pickCls} /></td>
                     {access && (
                       <td className={`${td} whitespace-nowrap`}>
                         {r.code ? (
@@ -174,7 +167,7 @@ export default function CareTVPage() {
                         </span>
                       )}
                     </td>
-                    <td className={`${td} text-center`}><ReloadButton device={r.device} name={screenName(r.serial, r.roomNo, r.bedNo)} /></td>
+                    <td className={`${td} text-center`}><div className="flex items-center justify-center gap-1"><DeviceInfoButton device={r.device} name={screenName(r.serial, r.roomNo, r.bedNo)} /><ReloadButton device={r.device} name={screenName(r.serial, r.roomNo, r.bedNo)} /></div></td>
                   </tr>
                 ))}
               </tbody>

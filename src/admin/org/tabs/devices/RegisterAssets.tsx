@@ -10,6 +10,7 @@ import type { AdminDb, Device, DeviceType } from '../../../store/types';
 import { DEVICE_TYPES, orgDevices, orgGroups, type OrgTabProps } from '../../shared';
 import { placeAll, placeInRegistry, retryHint } from '../../../lib/deviceLink';
 import DetectedDevices from './DetectedDevices';
+import { DEFAULT_GROUP } from '../../../../services/deviceGroups';
 
 interface LocForm { building: string; floor: string; room: string; bed: string; groupIds: string[] }
 interface NewForm { serial: string }
@@ -96,7 +97,7 @@ export default function RegisterAssets({ org, db }: OrgTabProps) {
     { key: 'loc', header: 'Location', render: d => [d.building, d.floor, d.room && `Room ${d.room}`, d.bed && `Bed ${d.bed}`].filter(Boolean).join(' · ') || <span className="text-[#6B7280]">Not set</span> },
     { key: 'groups', header: 'Groups', render: d => d.groupIds.length
       ? <div className="flex flex-wrap gap-1">{d.groupIds.map(g => <StatusBadge key={g} tone="navy">{groups.find(x => x.id === g)?.name ?? 'Unknown'}</StatusBadge>)}</div>
-      : <span className="text-[#6B7280]">None</span> },
+      : <StatusBadge tone="navy">{DEFAULT_GROUP.name}</StatusBadge> },
     { key: 'reg', header: 'Registered', sort: d => (d.registered ? 1 : 0), render: d => (
       <Toggle label={`Register ${d.serial}`} checked={d.registered} disabled={!can('device.manage')} onChange={v => setRegistered([d.id], v)} />
     ) },

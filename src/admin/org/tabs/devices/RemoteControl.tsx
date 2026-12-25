@@ -9,6 +9,9 @@ import { mutate } from '../../../store/adminStore';
 import type { Device } from '../../../store/types';
 import LiveControl from './LiveControl';
 import { deviceLinkConfigured, sendCommand, type CommandType } from '../../../lib/deviceLink';
+import { HardDrive, MemoryStick } from 'lucide-react';
+import type { DeviceState } from '../../../lib/deviceLink';
+import { spaceText } from '../../../../usage/deviceInfo';
 
 type Status = 'Sent' | 'Acknowledged' | 'Successful' | 'Failed' | 'Timeout';
 interface Entry { id: number; label: string; at: string; status: Status; detail?: string }
@@ -35,7 +38,7 @@ const outlineBase = 'h-[40px] bg-white border border-gray-200 text-[#16274D] hov
 const outline = `w-full ${outlineBase}`;
 
 export default function RemoteControl({ device: d, live, orgId, onClose }:
-  { device: Device; live?: { volume?: number; brightness?: number }; orgId: string; onClose: () => void }) {
+  { device: Device; live?: Partial<DeviceState>; orgId: string; onClose: () => void }) {
   // Online is the same answer the table gives. Control also needs the live channel, which a device can be missing.
   const online = d.online;
   const ready = online && !!live;
@@ -100,7 +103,9 @@ export default function RemoteControl({ device: d, live, orgId, onClose }:
             <Info icon={<Clock size={14} />} k="Last seen" v={fmtAgo(d.lastSeen)} />
             <Info icon={<Layers size={14} />} k="Mode" v={d.proxyRegistered ? 'Local' : 'Cloud'} />
             <Info icon={<Network size={14} />} k="IP address" v={d.ip || '—'} />
-            <Info icon={<AppWindow size={14} />} k="Android" v={d.androidVersion || '—'} />
+            <Info icon={<AppWindow size={14} />} k="Android" v={live?.android || d.androidVersion || '—'} />
+            <Info icon={<HardDrive size={14} />} k="Storage" v={spaceText(live?.storageFreeMb, live?.storageTotalMb) || '—'} />
+            <Info icon={<MemoryStick size={14} />} k="Memory" v={spaceText(live?.memoryFreeMb, live?.memoryTotalMb) || '—'} />
             <Info icon={<MapPin size={14} />} k="Location" v={[d.room && `Room ${d.room}`, d.bed && `Bed ${d.bed}`].filter(Boolean).join(' · ') || '—'} />
           </div>
         </Section>

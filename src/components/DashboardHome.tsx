@@ -23,6 +23,7 @@ import { duration, fetchUsage, useLiveDevices, type LiveDevice, type UsageRow } 
 import { useTabletFields } from '../usage/overrides';
 import { SampleTag } from '../usage/sample';
 import { secondsBySerial } from '../usage/siteUsage';
+import { groupNameOf } from '../services/deviceGroups';
 
 // Tooltip Component
 const MetricTooltip = ({ text, iconColor = '#637381' }: { text: string, iconColor?: string }) => {
@@ -58,6 +59,7 @@ export function useTerminals() {
   const { devices, now, ready } = useLiveDevices();
   const siteDevices = useSiteDevices(site);
   const fields = useTabletFields();
+  const adminDb = useAdminDb();
   const terminals = useMemo<Terminal[]>(() => {
     const registered = siteDevices.filter(d => d.registered && !isTvType(d.type));
     return [...new Set([...devices.map(d => d.serial), ...registered.map(r => r.serial)])].sort().map(serial => {
@@ -66,10 +68,10 @@ export function useTerminals() {
       return {
         serial, live, firstSeen: registered.find(r => r.serial === serial)?.registry?.first_seen, 
         online: isOnlineAt([live?.last_seen, ...(siteDevices.find(d => d.serial === serial)?.beats ?? [])], now),
-        activated: f?.isActive ?? true, room: f?.roomNo || live?.room || '', group: f?.group || '',
+        activated: f?.isActive ?? true, room: f?.roomNo || live?.room || '', group: groupNameOf(adminDb, site, f?.group),
       };
     });
-  }, [devices, siteDevices, fields, now]);
+  }, [devices, siteDevices, fields, now, adminDb, site]);
   const lastSync = devices.reduce<string | null>((m, d) => d.last_usage_upload && (!m || d.last_usage_upload > m) ? d.last_usage_upload : m, null);
   const online = terminals.filter(t => t.online);
   return {

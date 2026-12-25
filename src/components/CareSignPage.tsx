@@ -38,6 +38,9 @@ import {
   type CareSignEvent,
   type CareSignDevice,
 } from '../services/careSignService';
+import { useAdminDb } from '../admin/store/adminStore';
+import { groupNameOf } from '../services/deviceGroups';
+import { DeviceInfoButton } from '../usage/deviceInfo';
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
@@ -1036,19 +1039,20 @@ function DeviceTab({
   }, [devices]);
 
   // The signage screens CareInn put at this site (type Signage in admin); the sample door signs until there is one.
-  const siteDevices = useSiteDevices(currentSiteId());
+  const site = currentSiteId(), adminDb = useAdminDb();
+  const siteDevices = useSiteDevices(site);
   const fields = useTabletFields();
   const rows: DeviceRow[] = useMemo(() => {
     const real = siteDevices.filter((d) => d.type === 'signage').map((d): DeviceRow => {
       const f = fields[d.serial] ?? {}, i = d.inventory;
       return {
         id: d.serial, deviceId: d.serial, room: f.roomNo ?? i?.room ?? '', bed: f.bedNo ?? i?.bed ?? '', bldg: f.building ?? i?.building ?? '',
-        floor: f.floor ?? i?.floor ?? '', poc: f.poc ?? '', group: f.group ?? '', careSignTypeId: '', isConnected: d.online,
+        floor: f.floor ?? i?.floor ?? '', poc: f.poc ?? '', group: groupNameOf(adminDb, site, f.group), careSignTypeId: '', isConnected: d.online,
         patientId: 'No Patient', status: 'Available', device: d,
       };
     });
     return real.length ? real : devices;
-  }, [siteDevices, fields, devices]);
+  }, [siteDevices, fields, devices, adminDb, site]);
 
   // Stats
   const totalDevices = rows.length;
@@ -1409,6 +1413,7 @@ function DeviceTab({
                   <td className="px-3 py-3 text-right">
                     <div className="flex items-center justify-end gap-1">
                       <ReloadButton device={d.device} name={screenName(d.deviceId, d.room, d.bed)} />
+                      {d.device && <DeviceInfoButton device={d.device} name={screenName(d.deviceId, d.room, d.bed)} />}
                       {!d.device && <><button
                         onClick={() => {
                           setSelectedDevice(d);

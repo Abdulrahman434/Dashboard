@@ -18,6 +18,8 @@ import { isTvType, useSiteDevices } from '../usage/siteDevices';
 import { useTabletFields } from '../usage/overrides';
 import { patientAt, useCurrentPatients } from '../osense/feed';
 import { backendOn, currentSiteId } from '../backend/sync';
+import { getDb } from '../admin/store/adminStore';
+import { groupNameOf } from '../services/deviceGroups';
 
 /**
  * Subscribe to the CareSuite store so any consumer (sidebar, User Roles,
@@ -82,7 +84,7 @@ export function useServiceRooms(sample = false): DeviceRow[] {
       if (had) { had.isConnected ||= d.online; had.tag = 'CareInn15 + CareTV'; return; }
       rooms.set(place, {
         id: roomIdOf(place), deviceId: roomIdOf(place), place, roomNo, bedNo, label: placeLabel(roomNo, bedNo), mrn: patientAt(patients, roomNo, bedNo)?.mrn ?? '',
-        building: f.building || inv?.building || '', floor: f.floor || inv?.floor || '', poc: f.poc ?? '', group: f.group ?? '', server: '',
+        building: f.building || inv?.building || '', floor: f.floor || inv?.floor || '', poc: f.poc ?? '', group: groupNameOf(getDb(), site, f.group), server: '',
         isConnected: d.online, isActive: true, tag: isTvType(d.type) ? 'CareTV' : 'CareInn15',
       });
     });

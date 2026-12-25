@@ -25,6 +25,7 @@ import { useTabletFields } from '../../usage/overrides';
 import { apiTime, refreshIfStale } from '../../moments/apis';
 import { byGroup } from '../../admin/pages/MomentsCreatorPage';
 import type {CardLayout, CardType, Lang, Moment, MomentSettings, Platform, Priority, StaffMember, Tri } from '../../moments/types';
+import { groupNameOf, groupOf } from '../../services/deviceGroups';
 
 const thLeft = "py-3 px-4 text-left text-[12px] font-semibold text-[#16274D] font-['Poppins',sans-serif]";
 const thCenter = "py-3 px-4 text-center text-[12px] font-semibold text-[#16274D] font-['Poppins',sans-serif]";
@@ -1164,10 +1165,9 @@ function ScreenScheduleTab({ hospital, onOpen }: { hospital: string; onOpen: (t:
   const [screen, setScreen] = useState('');
   const [, tick] = useState(0);
   useEffect(() => { const id = setInterval(() => tick(n => n + 1), 60_000); return () => clearInterval(id); }, []);
-  const groups = getAdminDb().groups.filter(g => g.orgId === hospital);
   const screens = Object.entries(tablets).sort(([a, x], [b, y]) => (x.roomNo ?? '').localeCompare(y.roomNo ?? '', undefined, { numeric: true }) || a.localeCompare(b));
   const f = screen ? tablets[screen] : undefined;
-  const inGroups = f?.group ? groups.filter(g => g.name === f.group).map(g => g.id) : [];
+  const mine = groupOf(getAdminDb(), hospital, f?.group), inGroups = mine ? [mine.id] : [];
   const plan = useMemo(() => screenPlan(db, hospital, date, screen ? inGroups : 'web'), [db, hospital, date, screen, inGroups.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const now = new Date();
@@ -1198,7 +1198,7 @@ function ScreenScheduleTab({ hospital, onOpen }: { hospital: string; onOpen: (t:
         <div className="w-[320px]">
           <Select value={screen} onChange={setScreen} options={[
             { value: '', label: 'Web version (default): every moment' },
-            ...screens.map(([serial, x]) => ({ value: serial, label: `${x.roomNo ? `Room ${x.roomNo}${x.bedNo ? ` · Bed ${x.bedNo}` : ''}` : serial} · ${x.group || 'no group'}` })),
+            ...screens.map(([serial, x]) => ({ value: serial, label: `${x.roomNo ? `Room ${x.roomNo}${x.bedNo ? ` · Bed ${x.bedNo}` : ''}` : serial} · ${groupNameOf(getAdminDb(), hospital, x.group)}` })),
           ]} />
         </div>
         <button type="button" className={navBtn} onClick={() => setDate(addDays(date, -1))} aria-label="Previous day"><ChevronRight size={16} className="rotate-180" /></button>

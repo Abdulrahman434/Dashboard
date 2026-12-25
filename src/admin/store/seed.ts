@@ -2,6 +2,7 @@
  * DEMO DATA — used only until the admin backend exists.
  * Every value here is fictional. No real endpoints, keys, patients or devices.
  */
+import { DEFAULT_GROUP } from '../../services/deviceGroups';
 import { DEVICE_TEMPLATES } from '../../data/deviceTemplates';
 import type { AdminDb, Device, DeviceType, PatientSegment, SoftwareVersion } from './types';
 
@@ -130,16 +131,8 @@ export function buildSeed(): AdminDb {
   const devices: Device[] = [];
   void makeDevices;
   const groups = ORGS.flatMap(o => [
-    { id: `${o.id}-g-general`, orgId: o.id, code: 'GEN', name: 'General', description: 'General wards', active: true },
-    { id: `${o.id}-g-inpatient`, orgId: o.id, code: 'INP', name: 'Inpatient', description: 'Inpatient rooms', active: true },
-    { id: `${o.id}-g-vip`, orgId: o.id, code: 'VIP', name: 'VIP', description: 'VIP suites', active: true },
-    { id: `${o.id}-g-ns`, orgId: o.id, code: 'NS', name: 'Nurse Station', description: 'Nurse station terminals', active: true },
+    { id: `${o.id}-g-general`, orgId: o.id, ...DEFAULT_GROUP, active: true },
   ]);
-  devices.forEach((dv, i) => {
-    if (!dv.orgId) return;
-    const g = dv.type === 'nurse-station' ? 'ns' : i % 7 === 0 ? 'vip' : i % 2 ? 'inpatient' : 'general';
-    dv.groupIds = [`${dv.orgId}-g-${g}`];
-  });
 
   const assets = [
     { id: 'as-quran', type: 'android-app', nameEn: 'Quran', nameAr: 'القرآن', description: 'Quran reader', icon: '📖', packageName: 'com.demo.quran', version: '3.2', source: 'quran.apk', available: true },

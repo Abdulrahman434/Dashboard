@@ -16,7 +16,7 @@ export default function GroupingsPage() {
         </div>
         <div>
           <h2 className="text-[24px] font-semibold text-[#16274D] font-['Poppins',sans-serif]">Groupings</h2>
-          <p className="text-[14px] text-[#6B7280] font-['Poppins',sans-serif]">Device groups for this hospital, chosen per tablet in CareInn15</p>
+          <p className="text-[14px] text-[#6B7280] font-['Poppins',sans-serif]">The device groups of this hospital: every device is in Default until you move it</p>
         </div>
       </div>
       {org ? <GroupsTab org={org} db={db} /> : <div className="text-[14px] text-[#6B7280]">This site is not set up yet.</div>}

@@ -35,7 +35,7 @@ const SITE_IMAGES: Record<string, Part[]> = {
   andalusia: seven('andalusia', [2, 3, 4, 5, 6, 7, 1]),
   'bits-arabia': seven('bits-arabia', [2, 3, 7, 4, 5, 6, 1]),
   pnu: [['sites/pnu/day.jpg', 'sunrise', 'maghrib'], ['sites/pnu/night.jpg', 'maghrib', 'sunrise']],
-  burjeel: allDay('sites/burjeel/background.jpg'),
+  burjeel: seven('burjeel', [2, 3, 4, 5, 6, 7, 1]),
   slh: allDay('sites/slh/background.webp'),
   caremed: allDay('sites/caremed/background.webp'),
   imc: allDay('sites/imc/background.webp'),
@@ -55,7 +55,8 @@ const readyMade = (site: string): Moment => ({
 
 /**
  * Saves of the earlier versions: the card was for the TV only, unedited ready-made moments started the day at 06:00, not
- * at sunrise, and BITS Arabia had one photo from sunrise to Dhuhr (as everywhere, the morning now changes at 07:30).
+ * at sunrise, BITS Arabia had one photo from sunrise to Dhuhr (as everywhere, the morning now changes at 07:30), and
+ * Burjeel had one photo for the whole day.
  */
 function upgrade(d: MomentsDb) {
   const card = d.cardTypes.find(c => c.id === CARD_ID)!;
@@ -68,6 +69,8 @@ function upgrade(d: MomentsDb) {
   const own = d.moments.filter(m => m.card_type_id === CARD_ID && m.id === `m-bg-${m.hospital_id}` && m.updated_at === MADE_AT);
   const bits = own.find(m => m.hospital_id === 'bits-arabia' && m.slots?.length === 6);
   if (bits) bits.slots = slotsOf('bits-arabia');
+  const burjeel = own.find(m => m.hospital_id === 'burjeel' && m.slots?.length === 1);
+  if (burjeel) burjeel.slots = slotsOf('burjeel');
   for (const s of own.flatMap(m => m.slots ?? [])) {
     if (s.start === '06:00') s.start = 'sunrise';
     if (s.end === '06:00') s.end = 'sunrise';

@@ -88,6 +88,8 @@ export function useNotices(): NoticesData {
 
 /** Saves a new one, or a change. True once the server has it. */
 export async function saveNotice(d: NoticeDraft, id?: string): Promise<boolean> {
+  // The server finds a group's screens in the published list: have it up to date (moments/store.ts).
+  if (d.groups.length) window.dispatchEvent(new Event('careinn-tablet-group'));
   const t = supabase().from(TABLE);
   const { data: row, error } = await (id ? t.update(toRow(d)).eq('id', id) : t.insert({ ...toRow(d), site: currentSiteId() })).select().maybeSingle();
   if (error || !row) { toast.error(`Not saved: ${error?.message ?? 'the server did not accept it'}`); return false; }

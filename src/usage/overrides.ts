@@ -6,7 +6,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { sampleFields, sampleSite } from './sample';
 
-export interface TabletFields { roomNo?: string; bedNo?: string; building?: string; floor?: string; poc?: string; group?: string; tag?: string; isActive?: boolean; /** CareTV: this TV's own home layout; empty = its group's (services/tvLayouts.ts) */ layout?: string }
+export interface TabletFields { roomNo?: string; bedNo?: string; building?: string; floor?: string; poc?: string; group?: string; tag?: string; isActive?: boolean; /** This screen's own home layout; empty = its group's (services/homeLayouts.ts) */ layout?: string }
 const KEY = 'careinn-device-overrides';
 
 const read = (): Record<string, TabletFields> => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } };

@@ -268,6 +268,8 @@ export interface MomentSettings {
   feedback?: ScreenFeedback;
   /** Each tablet's device group, by serial, from CareInn15. */
   device_groups?: Record<string, { id: string; name: string }>;
+  /** The site's Default group: of every screen that device_groups does not name. */
+  default_group?: { id: string; name: string };
   /** The TVs' home layout by device group id, 'all' for the rest: what Templates has switched on (services/tvLayouts.ts). Missing = Layout 1. */
   tv_layouts?: Record<string, string>;
   /** TVs with a home layout of their own, by serial (Device Manager → CareTV). */

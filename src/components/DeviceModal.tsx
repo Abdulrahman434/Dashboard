@@ -1,10 +1,13 @@
 import { X, RefreshCw, Power, Download, RotateCcw, Monitor, Settings, Info } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { toast } from 'sonner@2.0.3';
 import { useSIPContacts } from '../contexts/SIPContext';
 import DeviceUsagePanel from '../usage/DeviceUsagePanel';
 import type { LiveDevice } from '../usage/tablets';
+import { deviceFacts, templateDevice, TemplateSelect } from '../usage/deviceInfo';
+import type { SiteDevice } from '../usage/siteDevices';
+import { fmtAgo } from '../admin/ui';
 
 type ModalTabType = 'device-info' | 'device-usage';
 type UsageTabType = 'engagement' | 'patient-services' | 'channels';
@@ -25,6 +28,8 @@ interface DeviceModalProps {
   groups?: string[];
   group?: string;
   onGroupChange?: (group: string) => void;
+  /** The device as Device Manager knows it: its template and what it reports about itself. */
+  device?: SiteDevice;
 }
 
 const getUsageData = (tab: UsageTabType) => {
@@ -207,7 +212,7 @@ const getTabSpecificPeakHours = (tab: UsageTabType) => {
  * - Update Frequency: Recalculate daily or in real-time based on performance needs
  */
 
-export default function DeviceModal({ isOpen, deviceId, isConnected = true, server = '192.156.68/api', onClose, live, real = false, info, groups, group, onGroupChange }: DeviceModalProps) {
+export default function DeviceModal({ isOpen, deviceId, isConnected = true, server = '192.156.68/api', onClose, live, real = false, info, groups, group, onGroupChange, device }: DeviceModalProps) {
   const { contacts } = useSIPContacts();
   const [activeTab, setActiveTab] = useState<ModalTabType>('device-info');
   const [usageTab, setUsageTab] = useState<UsageTabType>('engagement');
@@ -556,7 +561,6 @@ export default function DeviceModal({ isOpen, deviceId, isConnected = true, serv
                         >
                           {groups ? (
                             <>
-                              <option value="">No group</option>
                               {[...new Set([...groups, ...(selectedGroup ? [selectedGroup] : [])])].map(g => <option key={g} value={g}>{g}</option>)}
                             </>
                           ) : (
@@ -572,6 +576,16 @@ export default function DeviceModal({ isOpen, deviceId, isConnected = true, serv
                         -
                       </td>
                     </tr>
+
+                    {/* Template and what the device reports */}
+                    {device && ([['Template', <TemplateSelect serial={device.serial} device={templateDevice(device.type)} />], ...deviceFacts(device).filter(([k]) => !/^(App version|IP address)$/.test(k)),
+                      ['Last seen', device.lastSeen ? fmtAgo(device.lastSeen) : 'Never connected']] as [string, ReactNode][]).map(([k, v]) => (
+                      <tr key={k} className="border-b border-gray-200">
+                        <td className="px-6 py-4 text-[14px] text-[#16274D] font-['Poppins',sans-serif]">{k}</td>
+                        <td className="px-6 py-4 text-[14px] text-[#16274D] font-['Poppins',sans-serif]">{v}</td>
+                        <td className="px-6 py-4 text-right text-[14px] text-[#637381] font-['Poppins',sans-serif]">-</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>

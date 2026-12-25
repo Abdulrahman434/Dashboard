@@ -17,6 +17,7 @@ import { duration, fetchUsage, requestSync, useLiveDevices, type UsageRow } from
 import { useTabletFields } from '../usage/overrides';
 import { SampleTag } from '../usage/sample';
 import { hoursBy, hoursOfDay, items, secondsBySerial, SERVICE_SCREENS, type Item } from '../usage/siteUsage';
+import { groupNameOf } from '../services/deviceGroups';
 
 const RANGES = { Today: 0, 'Last 7 Days': 7, 'Last 30 Days': 30, 'Last Quarter': 90, 'Last Year': 365 } as const;
 type TimeRange = keyof typeof RANGES;
@@ -36,7 +37,8 @@ export default function AnalyticsPage({ isPrintView = false }: { onNavigate?: (p
   const [syncing, setSyncing] = useState(false);
 
   const site = currentSiteId();
-  const org = useAdminDb().organizations.find(o => o.id === site);
+  const adminDb = useAdminDb();
+  const org = adminDb.organizations.find(o => o.id === site);
   const logo = useMemo(readLogo, []);
   const { devices: live, now } = useLiveDevices();
   const siteDevices = useSiteDevices(site);
@@ -59,12 +61,12 @@ export default function AnalyticsPage({ isPrintView = false }: { onNavigate?: (p
     const serials = new Set([...live.map(d => d.serial), ...siteDevices.filter(d => d.registered && !isTvType(d.type)).map(r => r.serial)]);
     return [...serials].sort().map(serial => {
       const d = live.find(x => x.serial === serial);
-      return { serial, live: d, online: isOnlineAt([d?.last_seen, ...(siteDevices.find(x => x.serial === serial)?.beats ?? [])], now), room: fields[serial]?.roomNo || d?.room || '', group: fields[serial]?.group || '', ward: fields[serial]?.poc || '' };
+      return { serial, live: d, online: isOnlineAt([d?.last_seen, ...(siteDevices.find(x => x.serial === serial)?.beats ?? [])], now), room: fields[serial]?.roomNo || d?.room || '', group: groupNameOf(adminDb, site, fields[serial]?.group), ward: fields[serial]?.poc || '' };
     });
-  }, [live, siteDevices, fields, now]);
+  }, [live, siteDevices, fields, now, adminDb, site]);
   const online = terminals.filter(t => t.online);
 
-  const keyOf = (serial: string) => viewBy === 'By Patient Groups' ? fields[serial]?.group || 'No group' : fields[serial]?.poc || 'No ward';
+  const keyOf = (serial: string) => viewBy === 'By Patient Groups' ? groupNameOf(adminDb, site, fields[serial]?.group) : fields[serial]?.poc || 'No ward';
   const data = rows ?? [];
   const a = useMemo(() => {
     const tv = data.filter(r => r.kind === 'channel');

@@ -13,13 +13,13 @@ import { reloadBlocked, reloadContent, SAMPLE, screenName } from '../usage/reloa
 import { ConfirmDialog } from '../admin/ui';
 import { patientAt, useCurrentPatients, useOsensePolling } from '../osense/feed';
 import { useAdminDb } from '../admin/store/adminStore';
-import { orgGroups } from '../admin/org/shared';
 import InlineEditCell from './InlineEditCell';
 import TablePagination from './TablePagination';
 import MoreActionsModal from './MoreActionsModal';
 import BulkActionsModal from './BulkActionsModal';
 import UpdateAPKModal from './UpdateAPKModal';
 import SetStaticIPModal from './SetStaticIPModal';
+import { groupChoices, groupNameOf } from '../services/deviceGroups';
 
 type TabType = 'device-location';
 type ModalTabType = 'device-info' | 'device-usage';
@@ -371,7 +371,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
   useOsensePolling();
   const patients = useCurrentPatients();
   const adminDb = useAdminDb();
-  const siteGroups = orgGroups(adminDb, site).filter(g => g.active).map(g => g.name);
+  const siteGroups = groupChoices(adminDb, site).map(([, name]) => name);
   const groupNames = siteGroups.length ? siteGroups : (backendOn ? [] : ['Kids', 'Adults', 'VIP']);
   const [realSelected, setRealSelected] = useState<Set<string>>(new Set());
   const MIN_UI = '1.35.0';
@@ -391,7 +391,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
       : undefined;
     return {
       id: `real-${serial}`, deviceId: serial, mrn: p?.mrn ?? '', roomNo: room, bedNo: bed, building: f.building ?? inv?.building ?? '', floor: f.floor ?? inv?.floor ?? '',
-      poc: f.poc ?? '', group: f.group ?? '', server: 'CareInn cloud', isConnected: base.online, isActive: f.isActive ?? true, tag: f.tag ?? '',
+      poc: f.poc ?? '', group: groupNameOf(adminDb, site, f.group), server: 'CareInn cloud', isConnected: base.online, isActive: f.isActive ?? true, tag: f.tag ?? '',
       selected: realSelected.has(serial), warning,
     };
   };
@@ -1442,7 +1442,6 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
                                 backgroundSize: '10px'
                               }}
                             >
-                              <option value="">No group</option>
                               {[...new Set([...groupNames, ...(device.group ? [device.group] : [])])].map(g => <option key={g} value={g}>{g}</option>)}
                             </select>
                           ) : device.group ? (
@@ -1558,6 +1557,7 @@ export default function CareInnPage({ filters = {} }: CareInnPageProps) {
         groups={liveRows.some(r => r.deviceId === selectedDeviceId) ? groupNames : undefined}
         group={liveRows.find(r => r.deviceId === selectedDeviceId)?.group}
         onGroupChange={g => { if (liveRows.some(r => r.deviceId === selectedDeviceId)) { setTabletField(selectedDeviceId, { group: g }); toast.success('Terminal Updated', { description: 'Changes saved' }); } }}
+        device={placedOf(selectedDeviceId)}
         info={(() => { const i = realInfos.find(r => r.deviceId === selectedDeviceId); return i ? { version: i.appVersion, ip: i.ipAddress, patient: i.mrn } : undefined; })()}
       />
       {isModalOpen && false && (

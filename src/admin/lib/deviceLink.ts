@@ -20,7 +20,7 @@ export const deviceLinkConfigured = !!(URL_ && KEY);
 let client: SupabaseClient | null = null;
 const sb = () => (client ??= createClient(URL_!, KEY!));
 
-export interface DeviceState { serial: string; app?: string; version?: string; volume?: number; brightness?: number; ip?: string; mode?: string; at: string; /** When this dashboard heard the report (its own clock). */ heardAt: number; /** Site channel the device is connected on. */ site?: string }
+export interface DeviceState { serial: string; app?: string; version?: string; volume?: number; brightness?: number; ip?: string; mode?: string; /** CareInn TV 2.4.0 and newer. */ android?: string; storageFreeMb?: number; storageTotalMb?: number; memoryFreeMb?: number; memoryTotalMb?: number; at: string; /** When this dashboard heard the report (its own clock). */ heardAt: number; /** Site channel the device is connected on. */ site?: string }
 export interface CommandResult { id: string; serial: string; ok: boolean; data?: string; error?: string }
 export type CommandType = 'screenshot' | 'refresh' | 'restart-app' | 'clear-cache' | 'reboot' | 'set-volume' | 'set-brightness' | 'open-url' | 'open-app' | 'go-home' | 'live-start' | 'live-stop';
 
@@ -109,7 +109,7 @@ export const typeOfApp = (app?: string) => APP_TYPES[app ?? ''] ?? 'bedside';
 
 export interface RegistryDevice {
   serial: string; site: string | null; status: 'detected' | 'registered' | 'ignored';
-  info: { model?: string; manufacturer?: string; androidId?: string; ip?: string; app?: string; appVersion?: string; uiVersion?: string; screen?: string; language?: string };
+  info: { model?: string; manufacturer?: string; androidId?: string; ip?: string; app?: string; appVersion?: string; uiVersion?: string; screen?: string; language?: string; tizen?: string; update?: string; android?: string; storageFreeMb?: number; storageTotalMb?: number; memoryFreeMb?: number; memoryTotalMb?: number };
   first_seen: string; last_seen: string;
 }
 

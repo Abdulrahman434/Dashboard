@@ -11,12 +11,13 @@ import { fetchSiteKeys, rotateSiteKey, type SiteKey } from '../../usage/tablets'
 import { Building2, Plus, Eye, EyeOff, LayoutList, LayoutGrid, KeyRound, Copy, MonitorSmartphone } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import { useAdminDb, mutate, uid, orgDeviceStats, subscriptionStatus } from '../store/adminStore';
-import type { Organization, DeploymentType, Group } from '../store/types';
+import type { Organization, DeploymentType } from '../store/types';
 import {
   PageHeader, PageBody, Btn, IconBtn, DataTable, StatusBadge, Meter, FormDrawer, EmptyState, Modal, cx, fmtDate,
   type Column, type FormField,
 } from '../ui';
 import { navigate } from '../router';
+import { DEFAULT_GROUP } from '../../services/deviceGroups';
 
 const STATUS_TONE = { active: 'green', trial: 'blue', suspended: 'red' } as const;
 const EXPIRY_COLOR = { active: 'text-[#16274D]', expiring: 'text-amber-600', expired: 'text-red-600', none: 'text-[#6B7280]' } as const;
@@ -28,13 +29,6 @@ function Logo({ name }: { name: string }) {
 }
 
 interface NewOrg { name: string; nameAr: string; city: string; status: string }
-
-const DEFAULT_GROUPS = [
-  { code: 'GEN', name: 'General', description: 'Default group for all devices' },
-  { code: 'INP', name: 'Inpatient', description: 'Inpatient wards' },
-  { code: 'VIP', name: 'VIP', description: 'VIP suites' },
-  { code: 'NS', name: 'Nurse Station', description: 'Nurse station terminals' },
-];
 
 export default function OrganizationsPage() {
   const db = useLiveDb(useAdminDb());
@@ -61,14 +55,13 @@ export default function OrganizationsPage() {
     const base = v.name.trim().split(/\s+/).map(w => w[0]).join('').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'SITE';
     let code = base, n = 2;
     while (db.organizations.some(o => o.code.toUpperCase() === code)) code = `${base}-${n++}`;
-    const ok = mutate('org.manage', { action: 'Create organization', resource: `Organization ${code}`, orgId: id, detail: `${v.name} · 4 default groups` }, d => {
+    const ok = mutate('org.manage', { action: 'Create organization', resource: `Organization ${code}`, orgId: id, detail: v.name }, d => {
       d.organizations.push({
         id, code, name: v.name.trim(), nameAr: v.nameAr.trim(), city: v.city.trim(),
         status: v.status as Organization['status'], deploymentType: 'cloud' as DeploymentType,
         createdAt: new Date().toISOString(),
       });
-      const groups: Group[] = DEFAULT_GROUPS.map(g => ({ id: uid('grp'), orgId: id, code: g.code, name: g.name, description: g.description, active: true }));
-      d.groups.push(...groups);
+      d.groups.push({ id: uid('grp'), orgId: id, ...DEFAULT_GROUP, active: true });
     });
     if (ok) { toast.success(`${v.name} created`); setAdding(false); } else toast.error('You do not have permission to create organizations');
   };

@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { Check, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner@2.0.3';
 import { can, mutate, uid } from '../../store/adminStore';
-import { Btn, ConfirmDialog, DataTable, EmptyState, FormDrawer, IconBtn, Modal, Toggle, cx, type Column } from '../../ui';
+import { Btn, ConfirmDialog, DataTable, EmptyState, DEVICE_TYPE_LABEL, FormDrawer, IconBtn, Modal, Toggle, cx, type Column } from '../../ui';
 import type { Group } from '../../store/types';
 import { orgGroups, type OrgTabProps } from '../shared';
 import { useTerminals } from '../../../components/DashboardHome';
-import { setTabletGroups } from '../../../usage/overrides';
+import { setTabletGroups, useTabletFields } from '../../../usage/overrides';
+import { useSiteDevices } from '../../../usage/siteDevices';
+import { groupNameOf, isDefaultGroup } from '../../../services/deviceGroups';
 
 interface Form { name: string; active: boolean }
 
@@ -16,8 +18,16 @@ export default function GroupsTab({ org, db }: OrgTabProps) {
   const [deleting, setDeleting] = useState<Group | null>(null);
   const [managing, setManaging] = useState<{ group: Group; sel: string[] } | null>(null);
   const groups = orgGroups(db, org.id);
-  // The terminals of CareInn15. A terminal is in one group, kept by name in the same place CareInn15 keeps it.
-  const { terminals } = useTerminals();
+  // Every screen of the site: tablets, TVs and door signs. Each is in one group, kept by name in the same place
+  // Device Manager keeps it; Default is kept as nothing (services/deviceGroups.ts).
+  const { terminals: tablets } = useTerminals();
+  const siteDevices = useSiteDevices(org.id), fields = useTabletFields();
+  const terminals = [
+    ...tablets.map(t => ({ serial: t.serial, room: t.room, group: t.group, type: '' })),
+    ...siteDevices.filter(d => d.registered && !tablets.some(t => t.serial === d.serial)).map(d => ({
+      serial: d.serial, room: fields[d.serial]?.roomNo || d.inventory?.room || '', group: groupNameOf(db, org.id, fields[d.serial]?.group), type: DEVICE_TYPE_LABEL[d.type],
+    })),
+  ];
   const inGroup = (g: Group) => terminals.filter(t => t.group === g.name).map(t => t.serial);
   const count = (g: Group) => inGroup(g).length;
   const moveAll = (serials: string[], group: string) => setTabletGroups(Object.fromEntries(serials.map(s => [s, group])));
@@ -82,7 +92,7 @@ export default function GroupsTab({ org, db }: OrgTabProps) {
     const before = inGroup(group);
     setTabletGroups(Object.fromEntries([
       ...before.filter(s => !sel.includes(s)).map(s => [s, '']),
-      ...sel.filter(s => !before.includes(s)).map(s => [s, group.name]),
+      ...sel.filter(s => !before.includes(s)).map(s => [s, isDefaultGroup(group) ? '' : group.name]),
     ]));
     toast.success('Group devices saved');
     setManaging(null);
@@ -100,6 +110,8 @@ export default function GroupsTab({ org, db }: OrgTabProps) {
         onBlur={rename}
         onKeyDown={e => { if (e.key === 'Enter') rename(); if (e.key === 'Escape') setRenaming(null); }}
         className="h-[32px] px-2 border-2 border-[#4EBEE3] rounded-lg text-[13px] focus:outline-none" />
+    ) : isDefaultGroup(g) ? (
+      <span className="font-medium" title="Every device that is in no other group">{g.name}</span>
     ) : (
       <span className="font-medium cursor-text select-none" title="Double-click to rename"
         onDoubleClick={() => (can('device.manage') ? setRenaming({ id: g.id, name: g.name }) : deny())}>{g.name}</span>
@@ -111,10 +123,10 @@ export default function GroupsTab({ org, db }: OrgTabProps) {
       </button>
     ) },
     { key: 'status', header: 'Status', render: g => (
-      <div className="flex items-center gap-2"><Toggle label={`Activate ${g.name}`} checked={g.active} disabled={!can('device.manage')} onChange={v => setActive(g, v)} />
+      <div className="flex items-center gap-2"><Toggle label={`Activate ${g.name}`} checked={g.active} disabled={isDefaultGroup(g) || !can('device.manage')} onChange={v => setActive(g, v)} />
         <span className="text-[12px]">{g.active ? 'Active' : 'Inactive'}</span></div>
     ) },
-    { key: 'act', header: '', className: 'text-end whitespace-nowrap', render: g => (
+    { key: 'act', header: '', className: 'text-end whitespace-nowrap', render: g => !isDefaultGroup(g) && (
       <IconBtn label="Delete" tone="danger" perm="device.manage" onClick={() => setDeleting(g)}><Trash2 size={15} /></IconBtn>
     ) },
   ];
@@ -140,7 +152,7 @@ export default function GroupsTab({ org, db }: OrgTabProps) {
           message={<>
             <p>The group <b>{deleting.name}</b> is deleted from {org.name}.</p>
             <p className="mt-2">{count(deleting)
-              ? <>It is removed from <b>{count(deleting)}</b> device(s); the devices themselves stay in the organization.</>
+              ? <>Its <b>{count(deleting)}</b> device(s) move to the group Default.</>
               : 'No devices are in this group.'}</p>
             {(() => {
               const only = db.orgTemplates.filter(t => t.orgId === org.id && t.groupIds.length === 1 && t.groupIds[0] === deleting.id);
@@ -155,18 +167,20 @@ export default function GroupsTab({ org, db }: OrgTabProps) {
       {managing && (
         <Modal title={`Devices in ${managing.group.name}`} subtitle={`${managing.sel.length} of ${terminals.length} selected`} width="max-w-2xl" onClose={() => setManaging(null)}
           footer={<><Btn variant="ghost" onClick={() => setManaging(null)}>Cancel</Btn><Btn perm="device.manage" onClick={saveMembers}>Save</Btn></>}>
-          {!terminals.length ? <EmptyState title="No terminals registered yet" /> : (
+          {!terminals.length ? <EmptyState title="No devices registered yet" /> : (
             <>
               <div className="flex gap-2 mb-3">
                 <Btn variant="ghost" className="h-[30px] text-[12px]" onClick={() => setManaging(m => m && ({ ...m, sel: terminals.map(t => t.serial) }))}>Select all</Btn>
-                <Btn variant="ghost" className="h-[30px] text-[12px]" onClick={() => setManaging(m => m && ({ ...m, sel: [] }))}>Clear</Btn>
+                <Btn variant="ghost" className="h-[30px] text-[12px]" onClick={() => setManaging(m => m && ({ ...m, sel: isDefaultGroup(m.group) ? inGroup(m.group) : [] }))}>Clear</Btn>
               </div>
               <ul className="space-y-2 max-h-[420px] overflow-y-auto pe-1">
                 {terminals.map(t => {
                   const on = managing.sel.includes(t.serial);
+                  // A device leaves Default by being put in another group.
+                  const stays = isDefaultGroup(managing.group) && t.group === managing.group.name;
                   return (
                     <li key={t.serial}>
-                      <button type="button" aria-pressed={on}
+                      <button type="button" aria-pressed={on} disabled={stays} title={stays ? 'To move it, open the other group and choose it there' : undefined}
                         onClick={() => setManaging(m => m && ({ ...m, sel: on ? m.sel.filter(x => x !== t.serial) : [...m.sel, t.serial] }))}
                         className={cx('w-full flex items-center gap-3 px-4 py-3 rounded-xl border-2 text-start text-[13px] text-[#16274D] transition-colors',
                           on ? 'border-[#4EBEE3] bg-[#4EBEE3]/10' : 'border-gray-200 hover:border-[#4EBEE3]/50')}>
@@ -175,7 +189,7 @@ export default function GroupsTab({ org, db }: OrgTabProps) {
                           {on && <Check size={14} strokeWidth={3} />}
                         </span>
                         <span className="font-medium">{t.serial}</span>
-                        <span className="text-[#6B7280]">{t.room ? `Room ${t.room}` : 'No room'}</span>
+                        <span className="text-[#6B7280]">{[t.type, t.room ? `Room ${t.room}` : 'No room'].filter(Boolean).join(' · ')}</span>
                         {t.group && t.group !== managing.group.name && (
                           <span className="ms-auto text-[11px] text-[#6B7280]">{on ? `moves from ${t.group}` : `in ${t.group}`}</span>
                         )}

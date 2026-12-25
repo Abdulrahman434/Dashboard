@@ -7,6 +7,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { DEVICE_TEMPLATES } from '../../data/deviceTemplates';
+import { oneDefaultGroup } from '../../services/deviceGroups';
 import { buildSeed, CARETV_211, ORGS } from './seed';
 import type { AdminDb, ID, Role } from './types';
 
@@ -46,6 +47,9 @@ function load(): AdminDb {
       // The sites are the hospitals with a sign-in; the old sample sites are hidden (sites are never deleted).
       ORGS.forEach(o => { if (!raw.organizations.some((x: { id: string }) => x.id === o.id)) raw.organizations.push({ ...o, createdAt: new Date().toISOString() }); });
       raw.organizations.forEach((x: { id: string; demo?: boolean; hidden?: boolean }) => { if (x.demo && (x.id === 'org-north' || x.id === 'org-gulf')) x.hidden = true; });
+      // One group named Default at every site. Moments may name a group by its id: such a group stays.
+      const used = ['careinn_moments', 'careinn_moment_settings', 'careinn-device-overrides'].map(k => localStorage.getItem(k) ?? '').join();
+      oneDefaultGroup(raw, g => used.includes(`"${g.id}"`) || used.includes(`"group":${JSON.stringify(g.name)}`));
       // Test devices from the remote-control POC are not real terminals.
       if (Array.isArray(raw.devices)) raw.devices = raw.devices.filter((d: { serial?: string }) => !/^CT-TEST-/i.test(d.serial ?? ''));
       const careinn163 = raw.software.find((x: { id: string }) => x.id === 'sw-163');

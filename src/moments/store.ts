@@ -13,7 +13,8 @@ import { getTabletFields } from '../usage/overrides';
 import { getDb as getAdminDb } from '../admin/store/adminStore';
 import { ALADHAN_API, TIMED_NAME, isTimed, tri } from './catalog';
 import { schedulePublish } from './publish';
-import { tvLayoutsOf } from '../services/tvLayouts';
+import { layoutsOf } from '../services/homeLayouts';
+import { groupOf } from '../services/deviceGroups';
 import { emptySettings } from '../services/screenDefaults';
 import { BACKGROUND_GROUP, FADE_MIN, addBackgrounds } from './backgrounds';
 import { builtIn } from './builtin';
@@ -328,7 +329,7 @@ if (typeof window !== 'undefined') {
     const site = (e as CustomEvent<string>).detail;
     let s = d.settings.find(x => x.hospital_id === site);
     if (!s) { s = settingsFor(d, site); d.settings.push(s); }
-    s.tv_layouts = tvLayoutsOf(getAdminDb(), site);
+    s.tv_layouts = layoutsOf(getAdminDb(), site, 'tv');
   }));
   // Screens get the current moments once per session too, not only after an edit.
   schedulePublish(() => db);
@@ -351,18 +352,21 @@ export function useMomentsDb(): MomentsDb {
 }
 export const getMomentsDb = () => db;
 
-/** Each tablet's group, so a screen knows which groups it is in, and the TVs with a layout of their own. Only for the site whose tablets are loaded here. */
+/** The group of each screen at the site (Default unless staff chose another), and the TVs with a layout of their own.
+ *  default_group is for a screen that is not in the list yet. Only for the site whose tablets are loaded here. */
 function syncDeviceGroups(d: MomentsDb) {
-  const fields = Object.entries(getTabletFields());
-  if (!fields.length) return;
-  const site = currentHospitalId();
-  const ids = getAdminDb().groups.filter(g => g.orgId === site);
-  const map = Object.fromEntries(fields.filter(([, f]) => f.group).map(([serial, f]) => [serial, { id: ids.find(g => g.name === f.group)?.id ?? '', name: f.group! }]));
+  const saved = getTabletFields(), fields = Object.entries(saved), site = currentHospitalId(), adminDb = getAdminDb();
+  const serials = [...new Set([...fields.map(([serial]) => serial), ...adminDb.devices.filter(x => x.orgId === site).map(x => x.serial)])].sort();
+  const pick = (name?: string) => { const g = groupOf(adminDb, site, name); return g && { id: g.id, name: g.name }; };
+  const standard = pick();
+  if (!standard) return;
+  const map = Object.fromEntries(serials.map(serial => [serial, pick(saved[serial]?.group)!]));
   let s = d.settings.find(x => x.hospital_id === site);
   const layouts = Object.fromEntries(fields.filter(([, f]) => f.layout).map(([serial, f]) => [serial, f.layout!]));
-  if (JSON.stringify([s?.device_groups ?? {}, s?.device_layouts ?? {}]) === JSON.stringify([map, layouts])) return;
+  if (JSON.stringify([s?.device_groups ?? {}, s?.device_layouts ?? {}, s?.default_group]) === JSON.stringify([map, layouts, standard])) return;
   if (!s) { s = settingsFor(d, site); d.settings.push(s); }
   s.device_groups = map;
+  s.default_group = standard;
   s.device_layouts = layouts;
 }
 
