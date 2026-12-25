@@ -187,9 +187,9 @@ export function schedulePublish(current: () => MomentsDb) {
     if (backendOn) await saveNow();
     const db = current();
     const left = await uploadLocalImages(db);
-    // Sites with moments, integrations, or something else for their screens: a Hospital Profile (About us), a section switched off, a survey.
+    // Sites with moments, integrations, or something else for their screens: a Hospital Profile (About us), a section switched off, a survey, a TV layout.
     const sites = [...new Set([...db.moments.map(m => m.hospital_id), ...db.integrations.map(i => i.hospital_id),
-      ...db.settings.filter(s => s.profile?.categories?.length || Object.keys(s.sections_hidden ?? {}).length || s.feedback).map(s => s.hospital_id), ...Object.keys(HOSPITAL_PROFILES)])];
+      ...db.settings.filter(s => s.profile?.categories?.length || Object.keys(s.sections_hidden ?? {}).length || s.feedback || s.tv_layouts || Object.keys(s.device_layouts ?? {}).length).map(s => s.hospital_id), ...Object.keys(HOSPITAL_PROFILES)])];
     const rows = sites.map(site => ({ site, payload: payloadFor(db, site), updated_at: new Date().toISOString() }));
     try {
       // One row at a time, so one site's problem doesn't hold back the others.

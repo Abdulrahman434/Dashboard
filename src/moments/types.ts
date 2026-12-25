@@ -268,6 +268,10 @@ export interface MomentSettings {
   feedback?: ScreenFeedback;
   /** Each tablet's device group, by serial, from CareInn15. */
   device_groups?: Record<string, { id: string; name: string }>;
+  /** The TVs' home layout by device group id, 'all' for the rest: what Templates has switched on (services/tvLayouts.ts). Missing = Layout 1. */
+  tv_layouts?: Record<string, string>;
+  /** TVs with a home layout of their own, by serial (Device Manager → CareTV). */
+  device_layouts?: Record<string, string>;
   /** ROL-3 codes that mean "nurse" in this hospital's messages (O-Sense CareConnect uses RN, NUR, NURSE). */
   nurse_role_codes?: string[];
   /** Card colour on screens: the hospital's brand identity colour, or a custom one. */

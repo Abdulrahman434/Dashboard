@@ -5,9 +5,10 @@ import { can, mutate } from '../../store/adminStore';
 import { Btn, Card, ConfirmDialog, DEVICE_TYPE_LABEL, EmptyState, FilterSelect, Modal, StatusBadge, Toggle } from '../../ui';
 import type { AdminDb, ID, Template } from '../../store/types';
 import { DEVICE_TYPES, orgGroups, type OrgTabProps } from '../shared';
+import { sendLayouts } from '../../../services/tvLayouts';
 
-/** Empty group list = all groups, which overlaps with everything. */
-const overlaps = (a: ID[], b: ID[]) => !a.length || !b.length || a.some(g => b.includes(g));
+/** An empty list = all groups. A layout chosen for a group wins over the one for all groups, so those two don't clash. */
+const overlaps = (a: ID[], b: ID[]) => (a.length && b.length ? a.some(g => b.includes(g)) : !a.length && !b.length);
 
 function conflictsFor(db: AdminDb, orgId: string, t: Template, groupIds: ID[]) {
   return db.orgTemplates
@@ -40,6 +41,7 @@ export default function TemplatesTab({ org, db }: OrgTabProps) {
       d.orgTemplates.forEach(o => { if (o.orgId === org.id && conflicts.some(c => c.id === o.templateId)) o.active = false; });
     });
     if (!ok) return toast.error('You do not have permission to manage content.');
+    if (tpl.deviceType === 'tv') sendLayouts(org.id);
     toast.success(conflicts.length ? `${tpl.name} active; ${conflicts.length} conflicting template(s) deactivated` : `${tpl.name} saved`);
   };
 
@@ -52,6 +54,7 @@ export default function TemplatesTab({ org, db }: OrgTabProps) {
         else d.orgTemplates.push({ orgId: org.id, templateId: tpl.id, active: false, groupIds });
       });
       if (!ok) toast.error('You do not have permission to manage content.');
+      else if (tpl.deviceType === 'tv') sendLayouts(org.id);
       return;
     }
     const conflicts = conflictsFor(db, org.id, tpl, groupIds);
@@ -101,7 +104,7 @@ export default function TemplatesTab({ org, db }: OrgTabProps) {
       )}
 
       {groupEdit && (
-        <Modal title={`${groupEdit.tpl.name} — groups`} subtitle="Leave all unchecked to apply to every group." onClose={() => setGroupEdit(null)}
+        <Modal title={`${groupEdit.tpl.name} — groups`} subtitle="Leave all unchecked to apply to every group without a template of its own." onClose={() => setGroupEdit(null)}
           footer={<>
             <Btn variant="ghost" onClick={() => setGroupEdit(null)}>Cancel</Btn>
             <Btn perm="content.manage" onClick={() => { request(groupEdit.tpl, !!row(groupEdit.tpl.id)?.active, groupEdit.sel); setGroupEdit(null); }}>Save</Btn>

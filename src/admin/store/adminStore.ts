@@ -6,6 +6,7 @@
  * group-per-device rules, dependency checks) — the checks here are UX only.
  */
 import { useSyncExternalStore } from 'react';
+import { DEVICE_TEMPLATES } from '../../data/deviceTemplates';
 import { buildSeed, CARETV_211, ORGS } from './seed';
 import type { AdminDb, ID, Role } from './types';
 
@@ -26,6 +27,12 @@ function load(): AdminDb {
       }
       // add the CareInn TV app (Android TV / set-top box) to data saved before it existed
       if (!raw.software.some((x: { id: string }) => x.id === CARETV_211.id)) raw.software.push(CARETV_211);
+      // The TV layouts are the ones the TVs can draw: add new ones, and replace the saved text and picture of the others.
+      DEVICE_TEMPLATES.filter(t => t.device === 'tv').forEach(t => {
+        const now = { id: t.id, name: t.name, deviceType: t.device, thumbnail: t.thumbnail, description: t.description };
+        const i = raw.templates.findIndex((x: { id: string }) => x.id === t.id);
+        if (i < 0) raw.templates.push(now); else raw.templates[i] = now;
+      });
       // add device settings introduced later, and keep labels in sync
       const seedDefs = buildSeed().configDefs;
       seedDefs.forEach((def, i) => {
@@ -55,7 +62,10 @@ function load(): AdminDb {
   return seed;
 }
 
-// Saved by someone else: follow it, so the next save here starts from theirs.
+// Saved in another tab, or by someone else: follow it, so the next save here starts from theirs.
+if (typeof window !== 'undefined') window.addEventListener('storage', e => {
+  if (e.key === KEY && e.newValue !== null) { db = load(); listeners.forEach(l => l()); }
+});
 if (typeof window !== 'undefined') window.addEventListener('careinn-backend-remote', e => {
   if ((e as CustomEvent).detail?.key !== KEY || localStorage.getItem(KEY) === null) return;
   db = load(); listeners.forEach(l => l());

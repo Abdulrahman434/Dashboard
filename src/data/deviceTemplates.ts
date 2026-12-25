@@ -1,12 +1,15 @@
 /**
  * Device layout templates — shared by the Templates page and the Wallpaper
  * day timelines (each timeline targets one template).
+ * The TV layouts are real: the TV draws them under the same id (CareInn-TV hospital/home-layouts.js), and
+ * services/tvLayouts.ts says which TV shows which. Add one here only once the TV has it.
  */
 import careinn15Layout1 from '../assets/templates/careinn15-layout1.webp';
 import careinn15Layout2 from '../assets/templates/careinn15-layout2.webp';
 import careinn15Layout3 from '../assets/templates/careinn15-layout3.webp';
 import caretvLayout1 from '../assets/templates/caretv-layout1.webp';
 import caretvLayout2 from '../assets/templates/caretv-layout2.webp';
+import caretvLayout2Light from '../assets/templates/caretv-layout2-light.webp';
 
 export type DeviceType = 'bedside' | 'tv' | 'signage';
 
@@ -51,14 +54,21 @@ export const DEVICE_TEMPLATES: DeviceTemplate[] = [
     name: 'TV Layout 1 (CareTV)',
     device: 'tv',
     thumbnail: caretvLayout1,
-    description: 'Greeting, care team card, prayer countdown and a service row with ticker.',
+    description: 'Tiles, buttons and news bar in the hospital\'s own colours.',
   },
   {
     id: 'caretv-layout2',
-    name: 'TV Layout 2 (CareTV)',
+    name: 'TV Layout 2 · Dark (CareTV)',
     device: 'tv',
     thumbnail: caretvLayout2,
-    description: 'Wallpaper with bottom menu tiles, side panel for clock, weather and world clocks.',
+    description: 'Black see-through tiles. The primary colour is on the icons, CareMe and Settings, moments and the news.',
+  },
+  {
+    id: 'caretv-layout2-light',
+    name: 'TV Layout 2 · Light (CareTV)',
+    device: 'tv',
+    thumbnail: caretvLayout2Light,
+    description: 'The same with white tiles: the primary colour on the icons, CareMe and Settings, moments and the news.',
   },
 ];
 

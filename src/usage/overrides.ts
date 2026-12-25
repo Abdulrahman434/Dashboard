@@ -1,12 +1,12 @@
 /**
  * What staff set on a real tablet in CareInn15 (room, bed, building, floor, point of contact,
- * group, tag, active). Saved per site (synced with the backend like other dashboard data),
+ * group, tag, active; the home layout of a TV). Saved per site (synced with the backend like other dashboard data),
  * keyed by serial. The room and bed are also how an O-sense patient is matched to a tablet.
  */
 import { useMemo, useSyncExternalStore } from 'react';
 import { sampleFields, sampleSite } from './sample';
 
-export interface TabletFields { roomNo?: string; bedNo?: string; building?: string; floor?: string; poc?: string; group?: string; tag?: string; isActive?: boolean }
+export interface TabletFields { roomNo?: string; bedNo?: string; building?: string; floor?: string; poc?: string; group?: string; tag?: string; isActive?: boolean; /** CareTV: this TV's own home layout; empty = its group's (services/tvLayouts.ts) */ layout?: string }
 const KEY = 'careinn-device-overrides';
 
 const read = (): Record<string, TabletFields> => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } };
@@ -20,7 +20,7 @@ export function setTabletField(serial: string, patch: TabletFields) {
   cache = { ...cache, [serial]: { ...cache[serial], ...patch } };
   localStorage.setItem(KEY, JSON.stringify(cache));
   emit();
-  if ('group' in patch) window.dispatchEvent(new Event('careinn-tablet-group'));
+  if ('group' in patch || 'layout' in patch) window.dispatchEvent(new Event('careinn-tablet-group'));
 }
 /** Puts tablets in a group ('' = none), saved once. The same value CareInn15 shows and edits. */
 export function setTabletGroups(groups: Record<string, string>) {

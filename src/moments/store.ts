@@ -13,6 +13,7 @@ import { getTabletFields } from '../usage/overrides';
 import { getDb as getAdminDb } from '../admin/store/adminStore';
 import { ALADHAN_API, TIMED_NAME, isTimed, tri } from './catalog';
 import { schedulePublish } from './publish';
+import { tvLayoutsOf } from '../services/tvLayouts';
 import { emptySettings } from '../services/screenDefaults';
 import { BACKGROUND_GROUP, FADE_MIN, addBackgrounds } from './backgrounds';
 import { builtIn } from './builtin';
@@ -321,6 +322,14 @@ function save(prev: MomentsDb): boolean {
 if (typeof window !== 'undefined') {
   // A tablet moved to another group in CareInn15.
   window.addEventListener('careinn-tablet-group', () => updateMoments(() => {}));
+  // Another layout for the TVs of a site or group. Kept in the site's settings, which are merged with the saved ones:
+  // a dashboard left open elsewhere can't send the old layout again.
+  window.addEventListener('careinn-tv-layout', e => updateMoments(d => {
+    const site = (e as CustomEvent<string>).detail;
+    let s = d.settings.find(x => x.hospital_id === site);
+    if (!s) { s = settingsFor(d, site); d.settings.push(s); }
+    s.tv_layouts = tvLayoutsOf(getAdminDb(), site);
+  }));
   // Screens get the current moments once per session too, not only after an edit.
   schedulePublish(() => db);
   // The admin portal and the hospital dashboard are often open side by side.
@@ -342,7 +351,7 @@ export function useMomentsDb(): MomentsDb {
 }
 export const getMomentsDb = () => db;
 
-/** Each tablet's group, so a screen knows which groups it is in. Only for the site whose tablets are loaded here. */
+/** Each tablet's group, so a screen knows which groups it is in, and the TVs with a layout of their own. Only for the site whose tablets are loaded here. */
 function syncDeviceGroups(d: MomentsDb) {
   const fields = Object.entries(getTabletFields());
   if (!fields.length) return;
@@ -350,9 +359,11 @@ function syncDeviceGroups(d: MomentsDb) {
   const ids = getAdminDb().groups.filter(g => g.orgId === site);
   const map = Object.fromEntries(fields.filter(([, f]) => f.group).map(([serial, f]) => [serial, { id: ids.find(g => g.name === f.group)?.id ?? '', name: f.group! }]));
   let s = d.settings.find(x => x.hospital_id === site);
-  if (JSON.stringify(s?.device_groups ?? {}) === JSON.stringify(map)) return;
+  const layouts = Object.fromEntries(fields.filter(([, f]) => f.layout).map(([serial, f]) => [serial, f.layout!]));
+  if (JSON.stringify([s?.device_groups ?? {}, s?.device_layouts ?? {}]) === JSON.stringify([map, layouts])) return;
   if (!s) { s = settingsFor(d, site); d.settings.push(s); }
   s.device_groups = map;
+  s.device_layouts = layouts;
 }
 
 /** Apply a change to a copy of the store and persist it. False = it could not be saved and was undone. */

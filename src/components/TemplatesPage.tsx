@@ -1,9 +1,17 @@
+/**
+ * Templates. For TVs the choice is real: Apply saves the layout for all TVs or one device group and the TVs show it
+ * (services/tvLayouts.ts, the same data as admin → organization → Templates). The other devices are still a preview.
+ */
 import { useState } from 'react';
 import { Eye, Check, X, Palette, FileText } from 'lucide-react';
 import PillTabs from './PillTabs';
 import imgTemplate1 from 'figma:asset/f769ef7183e837fc09a89b05e1f616ca5c218e23.png';
 import imgTemplate2 from 'figma:asset/0d17d5493f56eee9f0ea25a8f66106a8e836f6e9.png';
 import { DEVICE_TYPES, DEVICE_TEMPLATES, type DeviceType } from '../data/deviceTemplates';
+import { toast } from 'sonner@2.0.3';
+import { currentSiteId } from '../backend/sync';
+import { useAdminDb } from '../admin/store/adminStore';
+import { layoutFor, setTvLayout, TV_LAYOUTS, tvLayoutName, tvLayoutsOf } from '../services/tvLayouts';
 
 interface Template {
   id: string;
@@ -113,13 +121,25 @@ export default function TemplatesPage() {
   ];
 
   const showDevices = activeTab !== 'Nurse Station';
+
+  // TVs: one tab for all of them and one per device group of this hospital
+  const site = currentSiteId(), adminDb = useAdminDb();
+  const isTv = showDevices && activeDevice === 'tv';
+  const tvGroups = adminDb.groups.filter(g => g.orgId === site && g.active);
+  const [tvTab, setTvTab] = useState('all');
+  const tvLayouts = tvLayoutsOf(adminDb, site), tvNow = layoutFor(tvLayouts, tvTab);
+  const applyTv = (layout: string | null) => {
+    const who = tvTab === 'all' ? 'all TVs' : `the TVs in ${tvGroups.find(g => g.id === tvTab)?.name}`;
+    if (!setTvLayout(site, tvTab, layout)) { toast.error('You do not have permission to change templates.'); return; }
+    toast.success(layout ? `${tvLayoutName(layout)} set for ${who}` : `Default layout for ${who}`, { description: 'The TVs change once it is sent, within a minute.' });
+  };
   // Device layouts are offered to every patient audience; each audience applies its own.
   const deviceTemplates: Template[] = DEVICE_TEMPLATES.map(d => ({
     ...d,
     id: `${activeTab}:${d.id}`,
     category: activeTab as Template['category'],
   }));
-  const filteredTemplates = showDevices
+  const filteredTemplates = isTv ? TV_LAYOUTS.map((t): Template => ({ ...t, category: 'Adults' })) : showDevices
     ? [
         ...deviceTemplates.filter(t => t.device === activeDevice),
         ...templates.filter(t => t.category === activeTab && activeDevice === 'bedside'),
@@ -171,9 +191,9 @@ export default function TemplatesPage() {
 
         {/* Tabs */}
         <PillTabs
-          tabs={tabs}
-          activeTab={activeTab}
-          onChange={setActiveTab}
+          tabs={isTv ? [{ id: 'all', label: 'All TVs' }, ...tvGroups.map(g => ({ id: g.id, label: g.name }))] : tabs}
+          activeTab={isTv ? tvTab : activeTab}
+          onChange={isTv ? setTvTab : setActiveTab}
         />
       </div>
 
@@ -233,7 +253,24 @@ export default function TemplatesPage() {
                 </p>
 
                 {/* Action Buttons */}
-                {isApplied(template.id) ? (
+                {isTv && template.id === tvNow ? (
+                  <div className="flex gap-2">
+                    <div className="flex-1 h-[40px] px-4 bg-green-50 text-green-700 rounded-lg flex items-center justify-center gap-2 font-['Poppins',sans-serif] font-medium text-[14px]">
+                      <Check size={18} strokeWidth={2} />
+                      {tvTab === 'all' || tvLayouts[tvTab] ? 'Applied' : 'Applied (all TVs)'}
+                    </div>
+                    {tvTab !== 'all' && tvLayouts[tvTab] && (
+                      <button
+                        onClick={() => applyTv(null)}
+                        title="Follow the layout for all TVs again"
+                        className="flex-1 h-[40px] px-4 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg flex items-center justify-center gap-2 transition-colors duration-200 font-['Poppins',sans-serif] font-medium text-[14px]"
+                      >
+                        <X size={18} strokeWidth={2} />
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                ) : isApplied(template.id) ? (
                   <div className="flex gap-2">
                     <button
                       onClick={() => handleRemoveTemplate(template.id)}
@@ -252,7 +289,7 @@ export default function TemplatesPage() {
                   </div>
                 ) : (
                   <button
-                    onClick={() => handleApplyTemplate(template.id)}
+                    onClick={() => (isTv ? applyTv(template.id) : handleApplyTemplate(template.id))}
                     className="w-full h-[40px] px-4 bg-[#4ebee3] hover:bg-[#3da5ca] text-white rounded-lg flex items-center justify-center gap-2 transition-colors duration-200 font-['Poppins',sans-serif] font-medium text-[14px]"
                   >
                     <Check size={18} strokeWidth={2} />
@@ -312,10 +349,10 @@ export default function TemplatesPage() {
               >
                 Close
               </button>
-              {!isApplied(previewTemplate.id) && (
+              {(isTv ? previewTemplate.id !== tvNow : !isApplied(previewTemplate.id)) && (
                 <button
                   onClick={() => {
-                    handleApplyTemplate(previewTemplate.id);
+                    if (isTv) applyTv(previewTemplate.id); else handleApplyTemplate(previewTemplate.id);
                     setPreviewTemplate(null);
                   }}
                   className="h-[40px] px-6 bg-[#4ebee3] hover:bg-[#3da5ca] text-white rounded-lg flex items-center gap-2 font-['Poppins',sans-serif] font-medium text-[14px] transition-colors"
