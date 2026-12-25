@@ -23,8 +23,8 @@ export const groupChoices = (db: AdminDb, site: ID, current = ''): [string, stri
 
 /**
  * Data saved before the Default group: the starter group General becomes it, and the other starter groups (Inpatient,
- * VIP, Nurse Station) go where nothing uses them, so a site starts with Default alone. Groups staff made, renamed or
- * use stay as they are. Done once per site.
+ * VIP, Nurse Station) are switched off where nothing uses them, never deleted: staff can switch them on again. Groups
+ * staff made, renamed or use stay as they are. Done once per site.
  */
 const STARTERS: Record<string, string> = { INP: 'Inpatient', VIP: 'VIP', NS: 'Nurse Station' };
 export function oneDefaultGroup(db: AdminDb, usedElsewhere: (g: Group) => boolean) {
@@ -34,8 +34,8 @@ export function oneDefaultGroup(db: AdminDb, usedElsewhere: (g: Group) => boolea
     const general = own.find(g => g.code === 'GEN' && g.name === 'General');
     if (general) Object.assign(general, DEFAULT_GROUP, { active: true });
     else db.groups.push({ id: `${o.id}-g-default`, orgId: o.id, ...DEFAULT_GROUP, active: true });
-    const gone = own.filter(g => STARTERS[g.code] === g.name && !usedElsewhere(g) && !db.orgTemplates.some(t => t.active && t.groupIds.includes(g.id)));
-    db.groups = db.groups.filter(g => !gone.includes(g));
-    db.devices.forEach(d => { d.groupIds = d.groupIds.filter(id => !gone.some(g => g.id === id)); });
+    own.forEach(g => {
+      if (STARTERS[g.code] === g.name && !usedElsewhere(g) && !db.orgTemplates.some(t => t.active && t.groupIds.includes(g.id))) g.active = false;
+    });
   });
 }
