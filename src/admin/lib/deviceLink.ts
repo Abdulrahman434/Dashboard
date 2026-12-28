@@ -71,7 +71,9 @@ export function useLiveDevices(orgId: string) {
 /** Send a command and wait for the device's result (or time out). */
 export async function sendCommand(orgId: string, serial: string, type: CommandType, params: Record<string, unknown> = {}, timeoutMs = 20_000): Promise<CommandResult> {
   const s = site(orgId);
-  await s.ready;
+  // The channel reconnects by itself after a lost connection; `ready` only knows the first try, so ask the channel.
+  for (let i = 0; i < 40 && s.ch.state !== 'joined'; i++) await new Promise(r => setTimeout(r, 250));
+  if (s.ch.state !== 'joined') return { id: '', serial, ok: false, error: 'This dashboard is not connected to the devices. Check the internet and try again' };
   const id = crypto.randomUUID();
   return new Promise((resolve) => {
     // An older bedside page may answer "Unknown command" for commands the app itself handles: wait for the app.
